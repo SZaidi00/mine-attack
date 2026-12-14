@@ -359,6 +359,7 @@ func _build_card() -> void:
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_theme_font_size_override("font_size", 11)
 	header.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
+	UIThemeTokens.apply_display_font(header)
 	vbox.add_child(header)
 
 	var title := Label.new()
@@ -368,6 +369,7 @@ func _build_card() -> void:
 	title.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
 	title.add_theme_color_override("font_outline_color", Color("#0b1120"))
 	title.add_theme_constant_override("outline_size", 10)
+	UIThemeTokens.apply_display_font(title)
 	vbox.add_child(title)
 
 	var subtitle := Label.new()
@@ -375,6 +377,7 @@ func _build_card() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 18)
 	subtitle.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
+	UIThemeTokens.apply_display_font(subtitle)
 	vbox.add_child(subtitle)
 
 	var separator := HSeparator.new()
@@ -421,6 +424,22 @@ func _build_card() -> void:
 		res_option.item_selected.connect(func(index: int): SettingsManager.set_resolution(available[index]))
 		res_row.add_child(res_option)
 		vbox.add_child(res_row)
+
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	mode_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var mode_label := Label.new()
+	mode_label.text = "Mode:"
+	mode_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	mode_row.add_child(mode_label)
+	var mode_option := OptionButton.new()
+	mode_option.custom_minimum_size = Vector2(160, 0)
+	mode_option.add_item("3D (recommended)")
+	mode_option.add_item("2D legacy")
+	mode_option.selected = 0 if SettingsManager.get_play_mode() == "3d" else 1
+	mode_option.item_selected.connect(func(index: int): SettingsManager.set_play_mode("3d" if index == 0 else "2d"))
+	mode_row.add_child(mode_option)
+	vbox.add_child(mode_row)
 
 	_add_menu_button(vbox, "Next", _show_faction_select, true)
 	_add_menu_button(vbox, "Tutorial", func(): _tutorial_panel.visible = true, false)
@@ -528,6 +547,7 @@ func _build_faction_select() -> void:
 	title.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
 	title.add_theme_color_override("font_outline_color", Color("#0b1120"))
 	title.add_theme_constant_override("outline_size", 8)
+	UIThemeTokens.apply_display_font(title)
 	vbox.add_child(title)
 
 	var hint := Label.new()
@@ -747,7 +767,29 @@ func _on_play() -> void:
 	FactionManager.set_player_faction(_selected_faction_id)
 	FactionManager.pick_random_enemy_faction()
 	GameManager.roll_ai_opener()
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	# The Play target comes from the persisted Mode setting: "3d" enters the
+	# main_3d shell, which mounts the untouched main.tscn sim itself; "2d"
+	# loads main.tscn directly (the legacy 2D presentation). The matching
+	# world profile rides along as launch intent: main.gd's _enter_tree
+	# resolves the MapDefinition (wide authored board vs. the 81x1 legacy
+	# resource) and applies it before the grid initializes.
+	GameManager.set_world_profile_request(_play_world_profile())
+	get_tree().change_scene_to_file(_play_scene_path())
+
+
+## World profile the Play button requests alongside the scene, from the
+## persisted play-mode setting: the legacy 81x1 main-style board for "2d",
+## the wide authored board for "3d". main.gd's _enter_tree resolves the
+## matching MapDefinition from this launch intent.
+func _play_world_profile() -> String:
+	return "legacy" if SettingsManager.get_play_mode() == "2d" else "wide"
+
+
+## Scene the Play button loads, from the persisted play-mode setting: the 3D
+## shell by default, the standalone 2D sim for the legacy mode.
+func _play_scene_path() -> String:
+	return "res://scenes/main_3d.tscn" if SettingsManager.get_play_mode() == "3d" \
+			else "res://scenes/main.tscn"
 
 
 ## Empty or non-numeric seed field = fresh random map every match; a parsed

@@ -3,10 +3,14 @@ extends Node2D
 
 ## Sentry tower (Revamp Phase 3): a static surface defense that auto-attacks
 ## the highest-priority enemy in range (fighters > miners > buildings).
-## Only lanterns lift fog; towers do not provide vision. Towers are
-## invulnerable while under construction; a destroyed tower drops half its
-## build cost as a coin pickup. Faction variants (Arcane cheaper-HP magic
-## missiles, Brute heavy bolts, Industrial fast build) come from FactionData.
+## Built towers also lift surface fog within vision_radius (TOWER_VISION —
+## deliberately shorter than attack range so a lone tower out-shoots its own
+## sight; spotting far targets is the lanterns'/pigeons'/units' job, and range
+## research widens attack range only).
+## Towers are invulnerable while under construction; a destroyed tower drops
+## half its build cost as a coin pickup. Faction variants (Arcane cheaper-HP
+## magic missiles, Brute heavy bolts, Industrial fast build) come from
+## FactionData.
 
 signal hp_changed(current: int, maximum: int)
 signal destroyed(tower: Tower)
@@ -376,9 +380,10 @@ func _count_team_pigeons() -> int:
 
 
 ## Interaction rect for unit.attack_building(): a zero-height strip at the
-## tower's ground line so the stand point lands on the walkable surface row.
+## tower's own cell row so the stand point lands on a walkable band cell.
 func get_bounds_rect() -> Rect2:
-	return Rect2(global_position.x - 24.0, 0.0, 48.0, 0.0)
+	var top: float = floorf(global_position.y / GridWorld.CELL_SIZE) * GridWorld.CELL_SIZE
+	return Rect2(global_position.x - 24.0, top, 48.0, 0.0)
 
 
 func _draw() -> void:

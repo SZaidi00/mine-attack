@@ -16,6 +16,9 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 	if pc._rally_armed:
 		pc._rally_armed = false
 		return
+	if pc._spawn_point_armed:
+		pc._spawn_point_armed = false
+		return
 
 	# Drop dead units from the selection before issuing anything.
 	pc._selected_units = pc._selected_units.filter(func(u): return is_instance_valid(u))
@@ -49,6 +52,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		for u in capable:
 			_issue_or_queue(u, {"type": "attack_unit", "target": enemy_unit}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#B91C1C"), 0.75 if shift_queued else 1.0)
+		_spawn_attack_telegraph(capable, world_pos)
 		return
 
 	# 2. Enemy building clicked -> attack with fighters.
@@ -62,6 +66,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		for u in fighters:
 			_issue_or_queue(u, {"type": "attack_building", "target": enemy_building}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#B91C1C"), 0.75 if shift_queued else 1.0)
+		_spawn_attack_telegraph(fighters, world_pos)
 		return
 
 	# 2b. Enemy structure clicked (lantern/tower/wall) -> attack with fighters.
@@ -75,6 +80,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		for u in fighters:
 			_issue_or_queue(u, {"type": "attack_building", "target": enemy_structure}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#B91C1C"), 0.75 if shift_queued else 1.0)
+		_spawn_attack_telegraph(fighters, world_pos)
 		return
 
 	# 2c. Damaged friendly structure clicked with engineers selected -> repair.
@@ -212,9 +218,8 @@ func _formation_destinations(fighters: Array, click: Vector2, mode: String) -> A
 ## Nearest walkable point to a formation destination: the raw point when it is
 ## walkable, otherwise the closest candidate of the two surrounding cell rings,
 ## otherwise the raw point (a blocked slot is still a coherent order). Slots in
-## `claimed` are skipped — on the one-cell-tall surface row a perpendicular
-## "line" cannot stand abreast, so this lets the squad file along the axis it
-## can actually occupy instead of stacking every slot onto the same cell.
+## `claimed` are skipped so the squad spreads across the surface band instead
+## of stacking every slot onto the same cell.
 func _snap_walkable(fighter: Unit, point: Vector2, claimed: Array) -> Vector2:
 	if fighter._is_walkable_point(point) and not claimed.has(point):
 		return point
@@ -241,11 +246,31 @@ func _snap_walkable(fighter: Unit, point: Vector2, claimed: Array) -> Vector2:
 ## Brief expanding ring flashed at the world destination of a player order.
 ## Player-only feedback: this command path never runs for the AI. Queued
 ## (Shift) orders use a smaller ring so they read as waypoints, not orders.
+## In 3D mode (main_3d shell running the scene) the ring is a terrain-
+## projected 3D marker; the 2D canvas marker stays for the standalone scene.
 func _spawn_order_marker(at: Vector2, color: Color, scale_mult: float = 1.0) -> void:
+	if OrderMarker3D.spawn(pc.get_tree(), at, color, scale_mult):
+		return
 	var marker: Node2D = _ORDER_MARKER_SCENE.instantiate()
 	marker.global_position = at
 	marker.setup(color, scale_mult)
 	pc.get_tree().current_scene.add_child(marker)
+
+
+## 3D rework Phase 5: on an explicit attack order, flash a red telegraph arc
+## from the attacker group's centroid to the target — 3D mode only (the
+## static spawn no-ops without the shell), presentation-only, sim untouched.
+func _spawn_attack_telegraph(attackers: Array, target: Vector2) -> void:
+	var centroid := Vector2.ZERO
+	var count := 0
+	for u in attackers:
+		if is_instance_valid(u):
+			centroid += u.global_position
+			count += 1
+	if count == 0:
+		return
+	centroid /= count
+	Telegraph3D.spawn_attack(pc.get_tree(), centroid, target)
 
 
 func _reject_command(action: String, reason: String, at: Vector2) -> void:
@@ -256,6 +281,17 @@ func _reject_command(action: String, reason: String, at: Vector2) -> void:
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	# 3D shell: the 2D canvas transform belongs to the hidden sim camera, which
+	# no longer tracks the 3D rig (edge pan and zoom-to-cursor exist only on the
+	# rig), so map the click through the 3D camera ray against the sculpted
+	# terrain instead. Null hit (ray misses the ground) falls back to the 2D
+	# transform. Standalone main.tscn and the GUT suite have no shell and keep
+	# the 2D path.
+	var shell := Presentation3D.shell(pc.get_tree())
+	if shell != null:
+		var hit: Variant = shell._terrain_point_at(screen_pos)
+		if hit != null:
+			return Vector2(hit.x, hit.z) / Presentation3D.WORLD_SCALE
 	# Camera2D has no project_position() (that is a Camera3D API); convert via
 	# the viewport's canvas transform, which also handles zoom and stretch.
 	return pc.get_viewport().get_canvas_transform().affine_inverse() * screen_pos
@@ -292,6 +328,7 @@ func upgrade_fighter(unit_id: String) -> void:
 ## with the screen position of the confirming left-click.
 func _set_rally_point(screen_pos: Vector2) -> void:
 	pc._rally_armed = false
+	pc._spawn_point_armed = false
 	var world_pos: Vector2 = _screen_to_world(screen_pos)
 	var fighters: Array = pc._selection._filter_fighters(pc.get_tree().get_nodes_in_group("player"))
 	if fighters.is_empty():
@@ -310,10 +347,60 @@ func _handle_rally_input(event: InputEvent) -> void:
 		DebugLog.log_command("PlayerController", "rally", "placement cancelled")
 
 
+## Spawn point (HUD "Set Spawn"): a building-level muster destination for
+## newly trained fighters and engineers. Toggle the armed state; the next
+## left-click on a surface cell sets it, right-click or Esc cancels. Arming
+## cancels the other armed modes; the other modes cancel this one on entry.
+func toggle_spawn_point_armed() -> void:
+	pc._spawn_point_armed = not pc._spawn_point_armed
+	if pc._spawn_point_armed:
+		pc._rally_armed = false
+		pc._attack_move_armed = false
+		pc._build_placement._cancel_build_mode()
+	DebugLog.log_command("PlayerController", "spawn_point", "armed" if pc._spawn_point_armed else "disarmed")
+
+
+func _set_spawn_point(screen_pos: Vector2) -> void:
+	_set_spawn_point_at(_screen_to_world(screen_pos))
+
+
+func _set_spawn_point_at(world_pos: Vector2) -> void:
+	pc._spawn_point_armed = false
+	# Surface cells only: spawned units live on the surface band and cannot
+	# path to an underground target.
+	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
+	if not pc._grid.is_surface_row(grid_pos.y):
+		_reject_command("spawn_point", "must be a surface cell", world_pos)
+		return
+	var building: Node2D = _player_building()
+	if building == null:
+		DebugLog.log_reject("PlayerController", "spawn_point", "no player building")
+		return
+	building.call("set_spawn_point", world_pos)
+	DebugLog.log_command("PlayerController", "spawn_point", "point=%s" % str(world_pos))
+	_spawn_order_marker(world_pos, Color("#FBBF24"))
+
+
+func _handle_spawn_point_input(event: InputEvent) -> void:
+	if event.is_action_pressed(pc._Constants.INPUT_SELECT):
+		_set_spawn_point(pc.get_viewport().get_mouse_position())
+	elif event.is_action_pressed(pc._Constants.INPUT_COMMAND) or event.is_action_pressed(pc._Constants.INPUT_PAUSE):
+		pc._spawn_point_armed = false
+		DebugLog.log_command("PlayerController", "spawn_point", "placement cancelled")
+
+
+func _player_building() -> Node2D:
+	for b in pc.get_tree().get_nodes_in_group("buildings"):
+		if b.get("team") == GameManager.Team.PLAYER:
+			return b
+	return null
+
+
 ## Attack-move: order every selected fighter to attack-move to the click. The
 ## order marker is red, matching the explicit attack branches.
 func attack_move_order(screen_pos: Vector2) -> void:
 	pc._attack_move_armed = false
+	pc._spawn_point_armed = false
 	var world_pos: Vector2 = _screen_to_world(screen_pos)
 	var fighters: Array = pc._selection._filter_fighters(pc._selected_units.filter(func(u): return is_instance_valid(u)))
 	if fighters.is_empty():
@@ -329,6 +416,7 @@ func attack_move_order(screen_pos: Vector2) -> void:
 		for u in fighters:
 			u.attack_move_to(world_pos)
 	_spawn_order_marker(world_pos, Color("#B91C1C"))
+	_spawn_attack_telegraph(fighters, world_pos)
 
 
 ## Attack-move armed: left-click issues the order, right-click or Esc cancels.
@@ -349,8 +437,10 @@ func set_stance(stance: String) -> void:
 	# to every fighter trained afterwards (see _on_fighter_spawned), so setting
 	# a mode with zero fighters is valid.
 	if stance in ["attack", "defend", "garrison"]:
-		# Choosing any stance cancels a pending rally-point placement.
+		# Choosing any stance cancels a pending rally-point or spawn-point
+		# placement.
 		pc._rally_armed = false
+		pc._spawn_point_armed = false
 		pc._build_placement._cancel_build_mode()
 		pc._current_stance = stance
 	var fighters: Array = pc._selection._filter_fighters(pc.get_tree().get_nodes_in_group("player"))
