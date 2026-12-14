@@ -347,5 +347,5 @@ func _on_lava_risen(_layers: int) -> void:
 	_lava_event = true
 
 
-func _on_lava_receded(_layers: int) -> void:
+func _on_lava_receded() -> void:
 	_lava_event = false
