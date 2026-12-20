@@ -106,6 +106,14 @@ var map_seed_locked: bool = false
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
 var world_profile_request: String = "wide"
+# Endless mode (main-menu pick): a grace period with no enemy aggression, then
+# endless escalating waves until the player's base falls. Survives reset() like
+# the difficulty pick so Play Again replays the same mode.
+var endless_mode: bool = false
+# Per-match endless state, driven by EndlessDirector and cleared by reset().
+var endless_grace_active: bool = false
+var endless_wave: int = 0
+var endless_survived: float = 0.0
 # Soft pause (separate from the tree-pausing pause menu): a temporary 0x speed
 # the player can toggle from the HUD without bringing up the exit menu. It is
 # cleared on match reset so Play Again does not start paused.
@@ -216,6 +224,9 @@ func reset() -> void:
 	Engine.time_scale = game_speed
 	_difficulty_offset = 0.0
 	_cached_modifiers_key = ""
+	endless_grace_active = false
+	endless_wave = 0
+	endless_survived = 0.0
 	# Note: difficulty, adaptive_difficulty and game_speed are intentionally
 	# kept so Play Again preserves all three choices. soft_paused is cleared so
 	# Play Again never starts in a paused state. world_profile_request is launch
@@ -274,6 +285,12 @@ func clear_map_seed() -> void:
 ## Sets the world-profile launch intent for the next scene load (main menu
 ## Play, capture driver). Only "wide"/"legacy" are meaningful; anything else
 ## falls back to "wide" so a bad request can never select a nonexistent map.
+## Picks Endless mode (true) or a standard match (false) for the next Play.
+func set_endless_mode(on: bool) -> void:
+	endless_mode = on
+	DebugLog.log_command("GameManager", "set_endless_mode", str(on))
+
+
 func set_world_profile_request(request: String) -> void:
 	world_profile_request = "legacy" if request == "legacy" else "wide"
 	DebugLog.log_command("GameManager", "set_world_profile_request", world_profile_request)

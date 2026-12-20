@@ -25,6 +25,9 @@ signal spawn_point_changed(has_point: bool)
 @export var width_cells: int = 6
 @export var height_cells: int = 5
 
+# Endless mode: the enemy base cannot fall (the match ends only when the
+# player's base does). Set by EndlessDirector.
+var invulnerable: bool = false
 var _hp: int = max_hp
 var _base_max_hp: int = max_hp  # Earth Shield research adds on top of this.
 var _queue: Array = []  # { id: String, data: UnitData, remaining: float }
@@ -410,7 +413,7 @@ func _spawn_coin_popup(amount: int) -> void:
 
 
 func take_damage(amount: int) -> void:
-	if _destroyed:
+	if _destroyed or invulnerable:
 		return
 	_hp -= amount
 	_last_damage_time = GameManager.match_time

@@ -31,6 +31,11 @@ const _FACTION_PARTICLE_COLORS: Dictionary = {
 }
 var _diorama: Control
 var _title_label: Label
+# Endless mode pick: set by the PLAY / ENDLESS MODE buttons before the faction
+# screen, committed to GameManager in _on_play.
+var _endless_pick: bool = false
+var _faction_title: Label
+var _faction_hint: Label
 var _time: float = 0.0
 
 
@@ -182,7 +187,8 @@ func _build_card() -> void:
 	spacer.custom_minimum_size = Vector2(0, 10)
 	column.add_child(spacer)
 
-	_add_menu_button(column, "PLAY", _show_faction_select, true)
+	_add_menu_button(column, "PLAY", func(): _choose_mode(false), true)
+	_add_menu_button(column, "Endless Mode", func(): _choose_mode(true), false)
 	_add_menu_button(column, "Tutorial", func(): _tutorial_panel.visible = true, false)
 	_add_menu_button(column, "Settings", func(): _settings_panel.visible = true, false)
 	_add_menu_button(column, "Quit", func(): get_tree().quit(), false)
@@ -325,6 +331,7 @@ func _build_faction_select() -> void:
 	card.add_child(vbox)
 
 	var title := Label.new()
+	_faction_title = title
 	title.text = "CHOOSE YOUR FACTION"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 32)
@@ -335,6 +342,7 @@ func _build_faction_select() -> void:
 	vbox.add_child(title)
 
 	var hint := Label.new()
+	_faction_hint = hint
 	hint.text = "The enemy's faction is hidden — scout their base to identify it"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 13)
@@ -526,6 +534,25 @@ func _select_faction(faction_id: String) -> void:
 		_faction_particles.emitting = _faction_center.visible
 
 
+## PLAY (standard) or ENDLESS MODE: remembers the pick and opens the
+## faction screen, retitled for the mode.
+func _choose_mode(endless: bool) -> void:
+	_endless_pick = endless
+	if _faction_title != null:
+		_faction_title.text = "ENDLESS MODE — CHOOSE YOUR FACTION" if endless else "CHOOSE YOUR FACTION"
+	if _faction_hint != null:
+		if endless:
+			var key := str(_difficulty_option.selected)
+			var best: float = SettingsManager.get_endless_best(key)
+			var text := "5 quiet minutes to build up, then the enemy attacks without end. How long can you last?"
+			if best > 0.0:
+				text += "   Best: %d:%02d (wave %d)" % [int(best) / 60, int(best) % 60, SettingsManager.get_endless_best_wave(key)]
+			_faction_hint.text = text
+		else:
+			_faction_hint.text = "The enemy's faction is hidden — scout their base to identify it"
+	_show_faction_select()
+
+
 func _show_faction_select() -> void:
 	_main_center.visible = false
 	_faction_dim.visible = true
@@ -544,6 +571,7 @@ func _show_main_card() -> void:
 func _on_play() -> void:
 	GameManager.set_difficulty(_difficulty_option.selected as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(_adaptive_check.button_pressed)
+	GameManager.set_endless_mode(_endless_pick)
 	_commit_map_seed()
 	FactionManager.set_player_faction(_selected_faction_id)
 	FactionManager.pick_random_enemy_faction()

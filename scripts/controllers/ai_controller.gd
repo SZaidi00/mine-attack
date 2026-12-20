@@ -149,6 +149,12 @@ func _process(delta: float) -> void:
 		_mining_tick = 0.0
 		_mining._run_mining()
 
+	# Endless mode grace period: economy and mining only — no waves, raids,
+	# scouting, harassment or aggression marches; the base still defends.
+	if GameManager.endless_grace_active:
+		_combat._defend_building()
+		return
+
 	_attack_tick += delta
 	# Wave tick scales with the difficulty attack tempo (higher difficulty
 	# checks for a launch more often).

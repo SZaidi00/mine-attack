@@ -914,6 +914,24 @@ const ENEMY_AGGRESSION_INTERVAL: float = 10.0
 # The effective wave tick is this base interval scaled by the difficulty's
 # "wave" attack-tempo multiplier (see GameManager.DIFFICULTY_MODIFIERS).
 const ENEMY_ATTACK_WAVE_INTERVAL: float = 18.0
+
+# ─── Endless mode (EndlessDirector) ───
+# Grace period (sim seconds) with no enemy aggression, weather or terrain
+# events; afterwards waves spawn at the enemy base and march on the player's.
+const ENDLESS_GRACE_SEC: float = 300.0
+const ENDLESS_FIRST_WAVE_DELAY: float = 4.0
+# Gap between waves: shrinks by STEP per wave down to MIN.
+const ENDLESS_WAVE_INTERVAL: float = 45.0
+const ENDLESS_WAVE_INTERVAL_STEP: float = 1.5
+const ENDLESS_WAVE_INTERVAL_MIN: float = 18.0
+# Wave size: BASE + wave * GROWTH units, capped; live raiders are capped too
+# so a stalled defense can't flood the sim.
+const ENDLESS_WAVE_BASE: int = 3
+const ENDLESS_WAVE_GROWTH: float = 1.2
+const ENDLESS_WAVE_MAX: int = 22
+const ENDLESS_MAX_LIVE: int = 60
+# Per-wave stat scaling for HP and damage (wave 10 = +60%).
+const ENDLESS_STAT_SCALE_PER_WAVE: float = 0.06
 # Smart-behavior tuning (gated by the difficulty "smarts" tier — see
 # GameManager.DIFFICULTY_MODIFIERS).
 const ENEMY_HARASS_INTERVAL: float = 20.0  # seconds between miner-raid formations (tier 2+)

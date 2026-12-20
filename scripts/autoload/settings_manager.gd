@@ -303,6 +303,23 @@ func _apply_key_binding(action: String, binding: Dictionary) -> void:
 	InputMap.action_add_event(action, key)
 
 
+# ─── Endless mode records ───
+
+## Best endless survival time (seconds past the grace period) for a
+## difficulty key (str(GameManager.Difficulty)); 0 when never played.
+func get_endless_best(difficulty_key: String) -> float:
+	return float(_load_value("endless", "best_" + difficulty_key, 0.0))
+
+
+func get_endless_best_wave(difficulty_key: String) -> int:
+	return int(_load_value("endless", "wave_" + difficulty_key, 0))
+
+
+func set_endless_best(difficulty_key: String, seconds: float, wave: int) -> void:
+	_save_value("endless", "best_" + difficulty_key, seconds)
+	_save_value("endless", "wave_" + difficulty_key, wave)
+
+
 func _load_value(section: String, key: String, default: Variant) -> Variant:
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:

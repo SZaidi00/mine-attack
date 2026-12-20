@@ -155,6 +155,7 @@ func _ready() -> void:
 	_build_raise_button()
 	_build_spawn_point_button()
 	_build_possess_controls()
+	_build_endless_pill()
 
 	_upgrade_button.pressed.connect(_upgrade_miner)
 	for unit_id: String in _fighter_upgrade_buttons:
@@ -378,6 +379,7 @@ func _process(delta: float) -> void:
 	_update_lava_banner()
 	_update_weather_banner()
 	_update_volcano_banner()
+	_update_endless_pill()
 	# Formation-mode readout: brief label, hidden again after ~2s.
 	if _formation_label != null and _formation_label_timer > 0.0:
 		_formation_label_timer -= delta
@@ -1004,6 +1006,62 @@ func _sync_possession(pc: PlayerController) -> void:
 		_possess_hp.value = clampf(float(unit.hp) / float(maxi(unit.data.max_hp, 1)), 0.0, 1.0)
 
 
+# ─── Endless mode status ───
+
+var _endless_pill: PanelContainer = null
+var _endless_label: Label = null
+
+
+func _build_endless_pill() -> void:
+	_endless_pill = PanelContainer.new()
+	_endless_pill.name = "EndlessPill"
+	_endless_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := UIThemeTokens.make_panel_style()
+	style.border_color = UIThemeTokens.COLOR_ENEMY
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	_endless_pill.add_theme_stylebox_override("panel", style)
+	_endless_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_endless_pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_endless_pill.position.y = 100
+	_endless_pill.visible = false
+	_endless_label = Label.new()
+	_endless_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_endless_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_endless_label.add_theme_font_size_override("font_size", 17)
+	_endless_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
+	UIThemeTokens.apply_display_font(_endless_label)
+	_endless_pill.add_child(_endless_label)
+	add_child(_endless_pill)
+
+
+func _endless_director() -> EndlessDirector:
+	return get_node_or_null("/root/Main/EndlessDirector") as EndlessDirector
+
+
+static func _clock(seconds: float) -> String:
+	var t: int = int(seconds)
+	return "%d:%02d" % [t / 60, t % 60]
+
+
+func _update_endless_pill() -> void:
+	if _endless_pill == null:
+		return
+	var director := _endless_director()
+	_endless_pill.visible = director != null
+	if director == null:
+		return
+	if GameManager.endless_grace_active:
+		_endless_label.text = "ENDLESS  ·  Calm before the storm  %s" % _clock(director.grace_left())
+	else:
+		_endless_label.text = "ENDLESS  ·  Survived %s  ·  Wave %d" % [_clock(GameManager.endless_survived), GameManager.endless_wave]
+	# Keep the possession banner clear of the pill.
+	if _possess_banner != null:
+		_possess_banner.position.y = 148
+
+
 func _build_formation_label() -> void:
 	_formation_label = Label.new()
 	_formation_label.name = "FormationLabel"
@@ -1162,7 +1220,22 @@ func _on_game_over(winner: GameManager.Team) -> void:
 	var label: Label = $GameOverPanel/MarginContainer/VBoxContainer/ResultLabel
 	UIThemeTokens.apply_display_font(label)
 	label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_TITLE)
-	if winner == GameManager.Team.PLAYER:
+	var director := _endless_director()
+	if director != null:
+		label.text = "SURVIVED %s" % _clock(GameManager.endless_survived)
+		label.modulate = UIThemeTokens.COLOR_TEXT_GOLD
+		var record := Label.new()
+		record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		record.add_theme_font_size_override("font_size", 18)
+		if director.new_best:
+			record.text = "Wave %d reached  ·  NEW BEST!" % GameManager.endless_wave
+			record.add_theme_color_override("font_color", UIThemeTokens.COLOR_VICTORY)
+		else:
+			record.text = "Wave %d reached  ·  Best %s" % [GameManager.endless_wave, _clock(director.previous_best)]
+			record.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+		container.add_child(record)
+		container.move_child(record, 1)
+	elif winner == GameManager.Team.PLAYER:
 		label.text = "VICTORY"
 		label.modulate = UIThemeTokens.COLOR_VICTORY
 	else:
