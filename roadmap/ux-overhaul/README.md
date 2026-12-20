@@ -38,8 +38,8 @@ Already good, so do not redo:
 - WASD pan, wheel zoom (x1.1 steps, 0.65-2.0), edge pan with a 24 px margin in `main_3d.gd`, minimap, control groups, attack-move, formations, threat-alert arrows, radial build menu, build ghost + range discs, per-mood lighting with storm/volcano moods and gust-modulated fog (`lighting_3d.gd`), storm snow and volcano ember/ash particles (`effects_3d.gd`).
 
 Gaps compared with the references:
-- Zoom is stepped and clamped; no smoothing, no zoom-to-cursor, no vignette at far zoom (to verify in-game).
-- Edge pan margin is small for ultrawide and has no acceleration curve (to verify in-game).
+- Zoom already dollies toward the cursor (`_zoom_toward` in `main_3d.gd`), but each wheel tick applied instantly and there was no vignette at far zoom. *(Correction: an earlier draft of this report said zoom-to-cursor was missing; it was not.)*
+- Edge pan already existed, but with a fixed 24 px margin, full speed immediately, and its bounds read from the physical window size rather than the viewport.
 - Build menu is a radial fan from one button; TAB's category -> grid -> tooltip flow shows cost and outcome before commit.
 - Placement mode does not appear to dim or grid the whole world, and has no persistent hint line or Cancel affordance (to verify).
 - Storm and volcano change colour and particles, but not the whole-screen read: no directional wind streaks across the ground, no edge frost/ash vignette, no focal readout.
@@ -76,7 +76,7 @@ Gaps compared with the references:
 
 | Stage | Contents | Risk |
 |---|---|---|
-| 1 | A1-A4: camera feel | Low; no sim changes |
+| 1 | A1-A4: camera feel (**implemented**: smooth zoom, ramped ultrawide edge pan, zoom vignette, Home = base, End = last alert; click-to-jump on the arrows not done) | Low; no sim changes |
 | 2 | B2: placement mode polish | Low-medium; `player_build_placement.gd` + ghost |
 | 3 | C1-C3: storm presentation | Medium; new shader/overlay, perf gating |
 | 4 | C4-C5: volcano mirror | Medium; reuses stage-3 plumbing |

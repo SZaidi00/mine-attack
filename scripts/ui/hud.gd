@@ -87,6 +87,8 @@ const _THREAT_PING_COOLDOWN_MS: int = 1750
 const _THREAT_MAX: int = 10
 
 var _threats: Array = []  # { pos: Vector2, kind: String, age: float }
+## World position of the most recent threat (miner hit / base damage), kept past the arrow's 4s fade so End can jump back to it.
+var last_threat_pos: Variant = null
 var _threat_layer: ThreatAlertLayer = null
 var _last_ping_msec: int = -100000
 var _ping_count: int = 0  # test hook: how many pings have actually sounded
@@ -584,6 +586,7 @@ func report_threat(world_pos: Vector2, kind: String) -> void:
 		return
 	if _threat_layer == null:
 		return
+	last_threat_pos = world_pos
 	if _threats.size() >= _THREAT_MAX:
 		_threats.pop_front()
 	_threats.append({"pos": world_pos, "kind": kind, "age": 0.0})

@@ -38,7 +38,16 @@ const DOLLY_WHEEL_STEP: float = 1.1
 const DOLLY_START: float = 12.0
 const VIEW_TWEEN_DURATION: float = 0.25
 const PAN_SPEED: float = 10.0
+## Edge pan: the hot zone is at least EDGE_PAN_MARGIN px and grows with the
+## viewport width (ultrawide), and pan speed ramps from EDGE_PAN_MIN_STRENGTH
+## at the zone's inner edge to full speed at the screen border.
 const EDGE_PAN_MARGIN: float = 24.0
+const EDGE_PAN_MARGIN_FRACTION: float = 0.012
+const EDGE_PAN_MIN_STRENGTH: float = 0.35
+## Wheel/keyboard zoom eases toward its target at this exponential rate (1/s).
+const ZOOM_SMOOTH_RATE: float = 14.0
+## Home / End jump glides.
+const GLIDE_DURATION: float = 0.35
 ## Endgame cinematic: on game_over the rig swoops to the collapsing base and
 ## pushes in while GameManager's win slow-mo owns the time scale. The swoop
 ## runs on wall-clock time (the slow-mo must not stretch it) and is skipped
@@ -67,6 +76,11 @@ var _dolly: float = DOLLY_START
 var _pitch_degrees: float = SURFACE_PITCH_DEGREES
 var _underground_view: bool = false
 var _view_tween: Tween
+## Smooth-zoom state: target dolly (-1 = idle) and the cursor the zoom anchors on.
+var _zoom_target: float = -1.0
+var _zoom_screen: Variant = null
+var _glide_tween: Tween
+var _vignette: ZoomVignette
 var _shake: float = 0.0
 var _breach_played: bool = false
 ## Endgame cinematic state: the ground point of the first base collapse
@@ -87,6 +101,9 @@ func _ready() -> void:
 	ArtStyle3D.apply_quality(ArtStyle3D.quality_from_string(SettingsManager.get_graphics_quality()))
 	_camera = $CameraRig/Camera3D
 	_camera.fov = CAMERA_FOV
+	_vignette = ZoomVignette.new()
+	_vignette.name = "ZoomVignette"
+	add_child(_vignette)
 	_terrain = $World3D/Terrain3D
 	_proxies = $World3D/EntityProxies
 
@@ -230,9 +247,11 @@ func _to_ground(pos2d: Vector2) -> Vector3:
 
 func _process(delta: float) -> void:
 	if _cine_active:
+		_zoom_target = -1.0
 		_step_cinematic()
 	else:
 		_pan(delta)
+		_step_zoom(delta)
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - 4.0 * delta)
 	_sync_camera()
@@ -245,6 +264,8 @@ func _sync_camera() -> void:
 	$CameraRig.position = _focus + _shake_offset()
 	_camera.position = Vector3(0.0, height, _dolly)
 	_camera.rotation_degrees = Vector3(-_pitch_degrees, 0.0, 0.0)
+	if _vignette != null:
+		_vignette.set_dolly(_dolly)
 
 
 ## §2.5 juice: register a world-event rumble. Max-wins like the 2D
@@ -345,6 +366,9 @@ func _pan(delta: float) -> void:
 		dir = _edge_pan_dir()
 	if dir == Vector2.ZERO:
 		return
+	# Manual panning takes over from any Home/End glide in flight.
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
 	# Pan speed scales with dolly so zoomed-out traversal isn't tedious.
 	var speed: float = PAN_SPEED * (_dolly / DOLLY_START)
 	_focus.x += dir.x * speed * delta
@@ -369,22 +393,38 @@ func _edge_pan_dir() -> Vector2:
 	# Hovering an interactive HUD control (buttons, menus) must not pan.
 	if get_viewport().gui_get_hovered_control() != null:
 		return Vector2.ZERO
-	var window_size: Vector2i = get_window().size
-	if window_size.x <= 0:
+	# Viewport coordinates (mouse and visible rect share a space, unlike the
+	# physical window size under canvas_items stretch).
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	if view.x <= 0.0:
 		return Vector2.ZERO
 	var mouse: Vector2 = get_viewport().get_mouse_position()
-	if mouse.x < 0.0 or mouse.y < 0.0 or mouse.x > window_size.x or mouse.y > window_size.y:
+	return edge_pan_vector(mouse, view)
+
+
+## Pure edge-pan math (testable): per-axis ramped pan input in [-1, 1] for a
+## mouse position inside a viewport, or zero outside it / in the interior.
+static func edge_pan_vector(mouse: Vector2, view: Vector2) -> Vector2:
+	if mouse.x < 0.0 or mouse.y < 0.0 or mouse.x > view.x or mouse.y > view.y:
 		return Vector2.ZERO
-	var dir := Vector2.ZERO
-	if mouse.x < EDGE_PAN_MARGIN:
-		dir.x -= 1.0
-	elif mouse.x > window_size.x - EDGE_PAN_MARGIN:
-		dir.x += 1.0
-	if mouse.y < EDGE_PAN_MARGIN:
-		dir.y -= 1.0
-	elif mouse.y > window_size.y - EDGE_PAN_MARGIN:
-		dir.y += 1.0
-	return dir
+	var margin: float = maxf(EDGE_PAN_MARGIN, view.x * EDGE_PAN_MARGIN_FRACTION)
+	return Vector2(
+		_edge_axis(mouse.x, view.x, margin),
+		_edge_axis(mouse.y, view.y, margin))
+
+
+static func _edge_axis(pos: float, size: float, margin: float) -> float:
+	var depth: float
+	var sign_: float
+	if pos < margin:
+		depth = (margin - pos) / margin
+		sign_ = -1.0
+	elif pos > size - margin:
+		depth = (pos - (size - margin)) / margin
+		sign_ = 1.0
+	else:
+		return 0.0
+	return sign_ * lerpf(EDGE_PAN_MIN_STRENGTH, 1.0, clampf(depth, 0.0, 1.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -393,13 +433,82 @@ func _unhandled_input(event: InputEvent) -> void:
 		# map; handling the raw button covers both bindings in one branch and
 		# hands us the cursor position for zoom-to-cursor.
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_toward(event.position, 1.0 / DOLLY_WHEEL_STEP)
+			_request_zoom(event.position, 1.0 / DOLLY_WHEEL_STEP)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_toward(event.position, DOLLY_WHEEL_STEP)
+			_request_zoom(event.position, DOLLY_WHEEL_STEP)
 	elif event.is_action_pressed(Constants.INPUT_CAMERA_ZOOM_IN):
-		_zoom_toward(null, 1.0 / DOLLY_WHEEL_STEP)
+		_request_zoom(null, 1.0 / DOLLY_WHEEL_STEP)
 	elif event.is_action_pressed(Constants.INPUT_CAMERA_ZOOM_OUT):
-		_zoom_toward(null, DOLLY_WHEEL_STEP)
+		_request_zoom(null, DOLLY_WHEEL_STEP)
+	elif event is InputEventKey and event.pressed and not event.echo and not _cine_active:
+		# Fixed camera keys (not remappable): Home = back to base, End = last alert.
+		if event.keycode == KEY_HOME:
+			jump_to_base()
+		elif event.keycode == KEY_END:
+			jump_to_last_alert()
+
+
+## Queue a smooth zoom: the target dolly accumulates across wheel ticks and
+## _step_zoom eases toward it, anchored on the cursor. Reduced motion applies
+## the step instantly (the old behavior).
+func _request_zoom(screen_pos: Variant, factor: float) -> void:
+	if SettingsManager.get_reduced_motion():
+		_zoom_toward(screen_pos, factor)
+		return
+	var base: float = _zoom_target if _zoom_target > 0.0 else _dolly
+	_zoom_target = clampf(base * factor, DOLLY_MIN, _dolly_max_for_view())
+	_zoom_screen = screen_pos
+
+
+func _step_zoom(delta: float) -> void:
+	if _zoom_target < 0.0:
+		return
+	_zoom_target = clampf(_zoom_target, DOLLY_MIN, _dolly_max_for_view())
+	var next: float = lerpf(_dolly, _zoom_target, 1.0 - exp(-ZOOM_SMOOTH_RATE * delta))
+	if absf(next - _zoom_target) < 0.01:
+		next = _zoom_target
+	if next > 0.0 and not is_equal_approx(next, _dolly):
+		_zoom_toward(_zoom_screen, next / _dolly)
+	if absf(_dolly - _zoom_target) < 0.005:
+		_zoom_target = -1.0
+
+
+## Glide the focus to a ground point (a Vector2 in sim/world pixels).
+func _glide_to(world_pos: Vector2) -> void:
+	_zoom_target = -1.0
+	var target := _to_ground(world_pos)
+	target.y = 0.0
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	if SettingsManager.get_reduced_motion():
+		_focus = target
+		_clamp_focus()
+		return
+	_glide_tween = create_tween()
+	_glide_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_glide_tween.tween_property(self, "_focus", target, GLIDE_DURATION)
+
+
+## Home: glide back to the player's base (surface) or mine entry (underground).
+func jump_to_base() -> void:
+	if _sim == null:
+		return
+	if _underground_view:
+		_glide_to(_sim.get_node("World/PlayerMineEntry").call("get_underground_position"))
+		return
+	var base: Node2D = _sim.get_node_or_null("World/PlayerBuilding") as Node2D
+	if base != null:
+		_glide_to(base.global_position)
+
+
+## End: glide to where the player was last hit (miners or base), if anywhere.
+func jump_to_last_alert() -> void:
+	var hud: Node = _sim.get_node_or_null("UI/HUD") if _sim != null else null
+	if hud == null:
+		return
+	var pos: Variant = hud.get("last_threat_pos")
+	if pos is Vector2:
+		_glide_to(pos)
 
 
 func _dolly_max_for_view() -> float:
@@ -465,6 +574,9 @@ func pose_camera(focus: Vector3, dolly: float, pitch: float = SURFACE_PITCH_DEGR
 	if is_instance_valid(_view_tween):
 		_view_tween.kill()
 	_cine_active = false
+	_zoom_target = -1.0
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
 	_focus = focus
 	_dolly = clampf(dolly, DOLLY_MIN, _dolly_max_for_view())
 	_pitch_degrees = pitch
@@ -484,6 +596,9 @@ func _apply_view(underground: bool, initial: bool) -> void:
 	var target_dolly := clampf(_dolly, DOLLY_MIN, _dolly_max_for_view())
 	if is_instance_valid(_view_tween):
 		_view_tween.kill()
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	_zoom_target = -1.0
 	if initial:
 		_focus = target_focus
 		_dolly = target_dolly
