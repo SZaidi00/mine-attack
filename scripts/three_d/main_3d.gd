@@ -185,6 +185,10 @@ func _ready() -> void:
 	_selection_rings = $World3D/SelectionRings3D
 	_projectile_proxies = $World3D/ProjectileProxies3D
 	_projectile_proxies.setup(grid)
+	# Dragon breath sets the board's trees alight (presentation only).
+	var detail: TerrainDetail3D = _terrain.get("detail")
+	if detail != null and detail.fire != null:
+		_projectile_proxies.flame_landed.connect(detail.fire.ignite_at)
 	# 3D rework Phase 5: meteors/burning-ground decals/event-zone warnings.
 	_event_proxies = $World3D/EventProxies3D
 	_event_proxies.setup(grid)

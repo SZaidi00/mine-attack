@@ -10,6 +10,7 @@ extends RefCounted
 const HEIGHTS := {
 	"foliage_pine_tall": 0.60,
 	"foliage_pine_broad": 0.47,
+	"foliage_pine_slim": 0.68,
 	"foliage_shrub": 0.13,
 	"foliage_log": 0.09,
 	"foliage_mound": 0.10,
@@ -41,6 +42,8 @@ static func mesh(key: String) -> ArrayMesh:
 				_pine(st, 5, 0.21, 0.0)
 			"foliage_pine_broad":
 				_pine(st, 4, 0.33, 0.5)
+			"foliage_pine_slim":
+				_pine(st, 6, 0.16, 0.25)
 			"foliage_shrub":
 				_shrub(st)
 			"foliage_log":

@@ -34,6 +34,10 @@ const ARROW_ARC_MAX: float = 0.55
 const ORB_COLOR := Color(1.0, 0.6, 0.2)
 const FLAME_COLOR := Color(1.0, 0.45, 0.1)
 
+## A dragon flame burst at a 3D point (radius in world units); TreeFire3D
+## sets nearby trees alight (presentation only).
+signal flame_landed(at: Vector3, radius: float)
+
 enum _Kind { ARROW, ORB, FLAME }
 enum HitStyle { ARROW, ORB, FLAME, MELEE, CAST }
 
@@ -355,8 +359,9 @@ func _spawn_landing(tracer: MeshInstance3D) -> void:
 			spawn_hit(at, HitStyle.ORB, tracer.get_meta("color", ORB_COLOR),
 				maxf(float(tracer.get_meta("aoe", 0.0)) * Presentation3D.WORLD_SCALE, 0.18))
 		_:
-			spawn_hit(at, HitStyle.FLAME, FLAME_COLOR,
-				maxf(float(tracer.get_meta("aoe", 0.0)) * Presentation3D.WORLD_SCALE, 0.25))
+			var blast := maxf(float(tracer.get_meta("aoe", 0.0)) * Presentation3D.WORLD_SCALE, 0.25)
+			spawn_hit(at, HitStyle.FLAME, FLAME_COLOR, blast)
+			flame_landed.emit(at, blast)
 
 
 ## Spawn a pooled hit/cast effect at a 3D point. size ~ blast radius (world).
