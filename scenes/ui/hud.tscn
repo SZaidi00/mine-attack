@@ -727,7 +727,7 @@ tooltip_text = "Disband the selected units (K / Delete): they die immediately â€
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 70)
 layout_mode = 2
-text = "Research\n(R)"
+text = "Research (R)"
 tooltip_text = "Open the research tree (R): timed techs â€” fortify the base, sonar-scan for ore, and unit-specific upgrades"
 
 [node name="BuildButton" type="Button" parent="BottomBar/MarginContainer/VBoxContainer/CommandRow"]

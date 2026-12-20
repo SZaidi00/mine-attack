@@ -42,6 +42,14 @@ var _empty_label: Label = null
 var _pause_button: Button = null
 var _clear_button: Button = null
 
+var _scroll: ScrollContainer = null
+var _actions: HBoxContainer = null
+var _collapsed: bool = false
+
+## Maximum height of the queued-items list before it scrolls.
+const QUEUE_LIST_MAX_HEIGHT: float = 240.0
+const QUEUE_ROW_HEIGHT: float = 34.0
+
 var _queued_rows: Array[Control] = []
 var _last_queue_size: int = -1
 var _last_paused: bool = false
@@ -55,7 +63,18 @@ func _ready() -> void:
 		if _building.has_signal("queue_paused_changed"):
 			_building.queue_paused_changed.connect(_on_queue_paused_changed)
 	_build_ui()
+	_make_compact_anchor()
 	_refresh()
+
+
+## The scene stretches this panel down the right edge; it now hugs its
+## content instead (header-only when idle, growing with the queue up to
+## QUEUE_LIST_MAX_HEIGHT) so an empty queue no longer walls off the map.
+func _make_compact_anchor() -> void:
+	anchor_bottom = anchor_top
+	offset_bottom = offset_top
+	grow_vertical = Control.GROW_DIRECTION_END
+	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _process(_delta: float) -> void:
@@ -149,6 +168,7 @@ func _build_ui() -> void:
 	# Queued items list: wrapped in a ScrollContainer so long queues scroll
 	# inside the panel instead of overflowing past its bottom edge.
 	var scroll := ScrollContainer.new()
+	_scroll = scroll
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -168,6 +188,7 @@ func _build_ui() -> void:
 
 	# Actions footer.
 	var actions := HBoxContainer.new()
+	_actions = actions
 	actions.add_theme_constant_override("separation", 8)
 	vbox.add_child(actions)
 
@@ -280,6 +301,7 @@ func _refresh() -> void:
 	# Rebuild queued rows only when the queue size/order changes.
 	if queue.size() != _last_queue_size or paused != _last_paused:
 		_rebuild_queued_rows(queue, active)
+		_set_collapsed(false, queue.size() - 1)
 		_last_queue_size = queue.size()
 		_last_paused = paused
 
@@ -349,6 +371,18 @@ func _cancel_index(index: int) -> void:
 		AudioManager.play("click")
 
 
+func _set_collapsed(collapsed: bool, queued_rows: int = 0) -> void:
+	if _scroll:
+		_scroll.custom_minimum_size.y = minf(QUEUE_LIST_MAX_HEIGHT,
+				float(maxi(queued_rows, 0)) * QUEUE_ROW_HEIGHT)
+		_scroll.visible = not collapsed and queued_rows > 0
+	if _actions:
+		_actions.visible = not collapsed
+	_collapsed = collapsed
+	# Shrink back to the (possibly smaller) content minimum.
+	reset_size()
+
+
 func _set_empty_state() -> void:
 	_active_panel.visible = false
 	_progress_bar.visible = false
@@ -360,6 +394,8 @@ func _set_empty_state() -> void:
 		row.queue_free()
 	_queued_rows.clear()
 	_empty_label.visible = true
+	if _last_queue_size != 0 or not _collapsed:
+		_set_collapsed(true)
 	_last_queue_size = 0
 
 

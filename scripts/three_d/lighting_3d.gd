@@ -75,7 +75,7 @@ const _MOODS: Dictionary = {
 		"sun_color": Color("#E9A483"),
 		"sun_energy": 0.74,
 		"ambient_color": Color("#463640"),
-		"ambient_energy": 0.55,
+		"ambient_energy": 0.5,
 		"background_color": Color("#1E1416"),
 		"fog_color": Color("#2C2226"),
 		"fog_density": 0.034,

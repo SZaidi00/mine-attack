@@ -31,7 +31,7 @@ const _COL_EDGE_OPEN: Color = Color(0.98, 0.75, 0.14, 0.75)
 const _NODE_SIZE: Vector2 = Vector2(200, 88)
 const _COL_PITCH: float = 250.0
 const _ROW_PITCH: float = 96.0
-const _TREE_ORIGIN: Vector2 = Vector2(10, 10)
+const _TREE_ORIGIN: Vector2 = Vector2(26, 40)
 
 # Discipline identity: the five tier-1 roots carry the branch hues (Industrial
 # amber, Brute red, steel blue, Arcane violet, frost). Tier 2/3 techs inherit
@@ -108,19 +108,49 @@ const _TECH_ICONS: Dictionary = {
 }
 
 
-## The map canvas: draws the prerequisite edges behind the tech cards.
-## The panel fills `edges` on every refresh and calls queue_redraw().
+## The map canvas: draws discipline lanes, tier headers and the
+## prerequisite edges behind the tech cards. The panel fills `edges` on every
+## refresh and calls queue_redraw(); `lanes`/`tiers` are set once at build.
 class TreeCanvas:
 	extends Control
-	# Each edge: { from: Vector2, to: Vector2, unlocked: bool, either: bool }.
-	# "either" marks a requires_any (OR) edge and is drawn dashed.
+	# Each edge: { from, to, unlocked, either, color }. "either" marks a
+	# requires_any (OR) edge and is drawn dashed.
 	var edges: Array = []
+	# Each lane: { rect: Rect2, color: Color, name: String }.
+	var lanes: Array = []
+	# Each tier header: { x: float, w: float, text: String }.
+	var tiers: Array = []
 	var col_open: Color = Color.GOLD
 	var col_locked: Color = Color.GRAY
+	var font: Font = null
 
 	func _draw() -> void:
+		var f: Font = font if font != null else ThemeDB.fallback_font
+		# Discipline lanes: a faint tinted band with a colored spine on the
+		# left and the discipline name running down it.
+		for lane in lanes:
+			var r: Rect2 = lane.rect
+			if r.size.x < 0.0:
+				r.size.x = size.x - r.position.x - 2.0
+			var c: Color = lane.color
+			draw_rect(r, Color(c, 0.055))
+			draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), Color(c, 0.18))
+			draw_rect(Rect2(r.position, Vector2(3, r.size.y)), Color(c, 0.75))
+			draw_set_transform(r.position + Vector2(17, r.size.y * 0.5), -PI * 0.5)
+			var label: String = String(lane.name).to_upper()
+			var lw: float = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			draw_string(f, Vector2(-lw * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(c, 0.85))
+			draw_set_transform(Vector2.ZERO, 0.0)
+		# Tier headers across the top.
+		for t in tiers:
+			var tw: float = f.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var tx: float = t.x + (t.w - tw) * 0.5
+			draw_string(f, Vector2(tx, 22), t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.75, 0.5, 0.85))
+			draw_line(Vector2(t.x + 12, 30), Vector2(t.x + t.w - 12, 30), Color(0.98, 0.75, 0.14, 0.25), 1.0)
+		# Edges: unlocked paths glow in their discipline color.
 		for e in edges:
-			var col: Color = col_open if e.unlocked else col_locked
+			var unlocked: bool = e.unlocked
+			var col: Color = (e.get("color", col_open) as Color) if unlocked else col_locked
 			var from: Vector2 = e["from"]
 			var to: Vector2 = e["to"]
 			# Elbow connector: horizontal out of the prereq, vertical, then
@@ -135,7 +165,11 @@ class TreeCanvas:
 				if e.get("either", false):
 					draw_dashed_line(seg[0], seg[1], col, 2.0, 6.0)
 				else:
+					if unlocked:
+						draw_line(seg[0], seg[1], Color(col, 0.18), 7.0)
 					draw_line(seg[0], seg[1], col, 2.0)
+			# Arrival nub on the dependent card.
+			draw_circle(to, 3.5 if unlocked else 2.5, col)
 
 
 # tech_id -> { panel, icon, name_label, badge, level_label, desc, progress }.
@@ -341,6 +375,8 @@ func _build_map(body: HBoxContainer) -> void:
 	# Decorative connector layer: clicks on empty canvas fall through to the
 	# ScrollContainer (drag scroll); the tech cards stay clickable on top.
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_canvas.resized.connect(_canvas.queue_redraw)
 	# Four tier columns (0-3) plus rows for five disciplines and cross-path
 	# capstones. The canvas lives in a ScrollContainer so the tree can be
 	# taller than the card without pushing the footer off-screen.
@@ -363,6 +399,45 @@ func _build_map(body: HBoxContainer) -> void:
 			_NODE_SIZE)
 		_tech_rects[tech_id] = rect
 		_tech_cards[tech_id] = _build_tech_card(tech_id, tech, rect)
+	_canvas.font = UIThemeTokens.DISPLAY_FONT
+	_build_lanes(max_col)
+
+
+const _TIER_NAMES: Array[String] = ["Tier I · Doctrine", "Tier II · Branch", "Tier III · Capstone", "Cross-path"]
+
+
+## Groups the cards into one tinted lane per discipline (plus the cross-path
+## capstones) and labels the tier columns.
+func _build_lanes(max_col: int) -> void:
+	var spans: Dictionary = {}  # key -> [min_y, max_y, color, name]
+	for tech_id in _tech_rects:
+		var rect: Rect2 = _tech_rects[tech_id]
+		var root: String = _discipline_of(tech_id)
+		var key: String = root if root != "" else "_cross"
+		if not spans.has(key):
+			spans[key] = [rect.position.y, rect.end.y, _branch_color(tech_id), _branch_label(tech_id)]
+		else:
+			spans[key][0] = minf(spans[key][0], rect.position.y)
+			spans[key][1] = maxf(spans[key][1], rect.end.y)
+	for key in spans:
+		var span: Array = spans[key]
+		if key == "_cross":
+			# Capstones sit inside other lanes' rows: mark only their column.
+			var x0: float = _TREE_ORIGIN.x + _COL_PITCH * max_col - 10.0
+			_canvas.lanes.append({"rect": Rect2(x0, span[0] - 6.0, _NODE_SIZE.x + 20.0, span[1] - span[0] + 12.0),
+					"color": span[2], "name": ""})
+			continue
+		_canvas.lanes.append({
+			"rect": Rect2(2.0, span[0] - 5.0, -1.0, span[1] - span[0] + 10.0),
+			"color": span[2],
+			"name": span[3],
+		})
+	for col in range(max_col + 1):
+		_canvas.tiers.append({
+			"x": _TREE_ORIGIN.x + _COL_PITCH * col - 10.0,
+			"w": _NODE_SIZE.x + 20.0,
+			"text": _TIER_NAMES[mini(col, _TIER_NAMES.size() - 1)],
+		})
 
 
 ## A doctrine-map tech card: discipline-colored left accent, icon + name, a
@@ -387,7 +462,7 @@ func _build_tech_card(tech_id: String, tech: Dictionary, rect: Rect2) -> Diction
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(top)
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(22, 22)
+	icon.custom_minimum_size = Vector2(26, 26)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture = _TECH_ICONS.get(tech_id)
@@ -397,6 +472,7 @@ func _build_tech_card(tech_id: String, tech: Dictionary, rect: Rect2) -> Diction
 	name_label.text = tech.name
 	name_label.add_theme_font_size_override("font_size", 13)
 	name_label.add_theme_color_override("font_color", _COL_TEXT)
+	UIThemeTokens.apply_display_font(name_label)
 	name_label.clip_text = true
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -742,20 +818,21 @@ func _rebuild_edges() -> void:
 		var to_rect: Rect2 = _tech_rects[tech_id]
 		var unlocked: bool = ResearchManager.are_prerequisites_met(_TEAM, tech_id)
 		for prereq_id in tech.get("requires", {}):
-			_add_edge(prereq_id, to_rect, unlocked, false)
+			_add_edge(prereq_id, to_rect, unlocked, false, _branch_color(prereq_id))
 		for prereq_id in tech.get("requires_any", []):
 			# OR prerequisite: dashed edge — any one of them unlocks the node.
-			_add_edge(prereq_id, to_rect, unlocked, true)
+			_add_edge(prereq_id, to_rect, unlocked, true, _branch_color(prereq_id))
 	_canvas.queue_redraw()
 
 
-func _add_edge(prereq_id: String, to_rect: Rect2, unlocked: bool, either: bool) -> void:
+func _add_edge(prereq_id: String, to_rect: Rect2, unlocked: bool, either: bool, color: Color = _COL_EDGE_OPEN) -> void:
 	var from_rect: Rect2 = _tech_rects[prereq_id]
 	_canvas.edges.append({
 		"from": Vector2(from_rect.end.x, from_rect.get_center().y),
 		"to": Vector2(to_rect.position.x, to_rect.get_center().y),
 		"unlocked": unlocked,
 		"either": either,
+		"color": color,
 	})
 
 
@@ -1051,38 +1128,62 @@ func _apply_card_style(card: PanelContainer, state: _NodeState, accent: Color, s
 	var style := StyleBoxFlat.new()
 	style.set_corner_radius_all(UIThemeTokens.RADIUS_BUTTON)
 	style.set_border_width_all(1)
-	style.border_width_left = 3
-	style.content_margin_left = 8
+	style.border_width_left = 4
+	style.content_margin_left = 9
 	style.content_margin_top = 6
 	style.content_margin_right = 8
 	style.content_margin_bottom = 6
+	style.anti_aliasing = true
 	var border: Color
+	var spine: Color = accent
 	match state:
 		_NodeState.AVAILABLE:
-			style.bg_color = UIThemeTokens.COLOR_BUTTON_NORMAL
-			border = Color(accent, 0.55)
+			# Discipline-tinted steel with an accent glow: "you can buy this".
+			style.bg_color = UIThemeTokens.COLOR_BUTTON_NORMAL.lerp(accent, 0.12)
+			border = Color(accent, 0.7)
+			style.shadow_color = Color(accent, 0.16)
+			style.shadow_size = 6
 		_NodeState.ACTIVE:
 			style.bg_color = UIThemeTokens.COLOR_UPGRADE_BG
 			border = UIThemeTokens.COLOR_TEXT_GOLD
-			style.shadow_color = Color(UIThemeTokens.COLOR_TEXT_GOLD, 0.3)
-			style.shadow_size = 10
+			spine = UIThemeTokens.COLOR_TEXT_GOLD
+			style.shadow_color = Color(UIThemeTokens.COLOR_TEXT_GOLD, 0.35)
+			style.shadow_size = 12
 		_NodeState.QUEUED:
 			style.bg_color = UIThemeTokens.COLOR_TAB_ACTIVE
 			border = UIThemeTokens.COLOR_TAB_ACTIVE_BORDER
 		_NodeState.COMPLETE:
-			style.bg_color = UIThemeTokens.COLOR_SUCCESS_BG
+			style.bg_color = UIThemeTokens.COLOR_SUCCESS_BG.lerp(accent, 0.08)
 			border = UIThemeTokens.COLOR_SUCCESS_BORDER
 		_NodeState.EXCLUDED:
-			style.bg_color = Color(0.12, 0.09, 0.09, 0.65)
-			border = Color(1, 1, 1, 0.05)
+			style.bg_color = Color(0.12, 0.08, 0.08, 0.7)
+			border = Color(0.72, 0.45, 0.45, 0.18)
+			spine = Color(accent, 0.25)
 		_NodeState.LOCKED, _:
-			style.bg_color = Color(0.09, 0.1, 0.13, 0.65)
-			border = Color(1, 1, 1, 0.06)
+			style.bg_color = Color(0.085, 0.095, 0.125, 0.82)
+			border = Color(1, 1, 1, 0.07)
+			spine = Color(accent, 0.38)
 	if selected:
-		style.border_color = border.lightened(0.35)
-		if style.shadow_size == 0:
-			style.shadow_color = Color(accent, 0.35)
-			style.shadow_size = 8
+		style.border_color = border.lightened(0.45)
+		style.set_border_width_all(2)
+		style.border_width_left = 4
+		style.shadow_color = Color(accent.lightened(0.2), 0.45)
+		style.shadow_size = maxi(style.shadow_size, 10)
 	else:
 		style.border_color = border
+	# Left spine keeps the discipline color regardless of state.
 	card.add_theme_stylebox_override("panel", style)
+	card.set_meta("spine_color", spine)
+	_apply_spine(card, spine)
+
+
+## StyleBoxFlat has a single border color, so the discipline spine is drawn
+## over the card's left border from its draw signal (after the stylebox,
+## before the children).
+func _apply_spine(card: PanelContainer, color: Color) -> void:
+	if not card.has_meta("spine_hooked"):
+		card.set_meta("spine_hooked", true)
+		card.draw.connect(func() -> void:
+			var c: Color = card.get_meta("spine_color", Color.WHITE)
+			card.draw_rect(Rect2(1, 3, 3, card.size.y - 6), c))
+	card.queue_redraw()
