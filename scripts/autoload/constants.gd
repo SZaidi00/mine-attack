@@ -969,13 +969,17 @@ const ENEMY_WAVE_HUNT_RANGE: float = 1000.0
 # waves and all-ins against a nearly-dead enemy base never retreat.
 const ENEMY_WAVE_RETREAT_SIM_RATIO: float = 0.35
 const ENEMY_WAVE_RETREAT_MIN_AGE: float = 4.0
-const ENEMY_WAVE_ACTIVE_WINDOW: float = 45.0
+# Wide-board retune (bases at x=±42, ~84 cells apart): a march takes ~35-50s,
+# so the active window covers arrival plus the first exchange.
+const ENEMY_WAVE_ACTIVE_WINDOW: float = 60.0
 # Miner raids (tier 2+): a small squad camps the enemy mine entry to ambush
 # deposit trips (fighters cannot enter the enemy mine, so the raid lives on
 # the surface). The squad retreats home when outnumbered at the camp or when
 # the raid outstays its welcome, and joins the next wave naturally.
 const ENEMY_RAID_SIZE: int = 3
-const ENEMY_RAID_MAX_DURATION: float = 30.0
+# Counted from launch: the ~75-cell walk to the enemy mine entry alone takes
+# ~30s on the wide board, so the camp needs time left once it arrives.
+const ENEMY_RAID_MAX_DURATION: float = 50.0
 const ENEMY_RAID_RETREAT_RADIUS: float = 550.0
 const ENEMY_RAID_RETREAT_ODDS: int = 2  # retreat when local defenders exceed raiders by this many
 # AI-team miners re-scan for diggable cells this often while waiting at an
@@ -984,7 +988,9 @@ const ENEMY_MINER_RESCAN_INTERVAL: float = 2.0
 # Scouting (Revamp Phase 8): the first swordsman scout marches on the enemy
 # base at the 1:00 mark to identify the hidden faction; a replacement goes
 # out this long after the previous scout dies.
-const ENEMY_SCOUT_TIME: float = 60.0
+# 48s: on the wide board the scout still reaches the enemy base (and the
+# faction reveal lands) around the old ~1:20 mark.
+const ENEMY_SCOUT_TIME: float = 48.0
 const ENEMY_SCOUT_RETRY_DELAY: float = 30.0
 # AI lantern placement (Phase 8): decision cadence, plus coin buffers for
 # second-and-later lanterns and upgrades (the first lantern is a save-goal
