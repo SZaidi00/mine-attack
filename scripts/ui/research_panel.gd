@@ -23,14 +23,24 @@ const _Constants = preload("res://scripts/autoload/constants.gd")
 
 const _TEAM: GameManager.Team = GameManager.Team.PLAYER
 
+# Readability: the overlay is read at a glance mid-match (and is usually
+# shown scaled down on smaller windows), so it runs a size above the HUD.
+const _FS_SMALL: int = 14
+const _FS_BODY: int = 16
+const _FS_HEADER: int = 24
+const _FS_CARD_NAME: int = 16
+const _FS_CARD_META: int = 13
+const _FS_CARD_DESC: int = 13
+const _COL_CARD_DESC: Color = Color(0.80, 0.84, 0.90)
+
 const _COL_TEXT: Color = UIThemeTokens.COLOR_TEXT_PRIMARY
 const _COL_TEXT_DIM: Color = UIThemeTokens.COLOR_TEXT_DIM
 const _COL_EDGE_LOCKED: Color = Color(1, 1, 1, 0.12)
 const _COL_EDGE_OPEN: Color = Color(0.98, 0.75, 0.14, 0.75)
 
-const _NODE_SIZE: Vector2 = Vector2(200, 88)
-const _COL_PITCH: float = 250.0
-const _ROW_PITCH: float = 96.0
+const _NODE_SIZE: Vector2 = Vector2(260, 128)
+const _COL_PITCH: float = 300.0
+const _ROW_PITCH: float = 138.0
 const _TREE_ORIGIN: Vector2 = Vector2(26, 40)
 
 # Discipline identity: the five tier-1 roots carry the branch hues (Industrial
@@ -57,7 +67,7 @@ const _BADGE_TEXT: Dictionary = {
 	_NodeState.EXCLUDED: "Excluded",
 }
 const _BADGE_COLOR: Dictionary = {
-	_NodeState.AVAILABLE: Color("#4A86C8"),
+	_NodeState.AVAILABLE: Color("#86C0F5"),
 	_NodeState.ACTIVE: Color("#FBBF24"),
 	_NodeState.QUEUED: Color("#7FB2E5"),
 	_NodeState.COMPLETE: Color("#6FBF82"),
@@ -74,6 +84,7 @@ const _TECH_ICONS: Dictionary = {
 	"longbow": preload("res://frost_mines_assets/icons/icon_archer.png"),
 	"rapid_fire": preload("res://frost_mines_assets/icons/icon_archer.png"),
 	"crystal_forge": preload("res://frost_mines_assets/icons/tech_crystal_forge.png"),
+	"necromancy": preload("res://frost_mines_assets/icons/icon_wizard.png"),
 	"earth_shield": preload("res://frost_mines_assets/icons/icon_hp.png"),
 	"siege_master": preload("res://frost_mines_assets/icons/tech_siege_master.png"),
 	"guerrilla": preload("res://frost_mines_assets/icons/icon_swordsman.png"),
@@ -136,16 +147,16 @@ class TreeCanvas:
 			draw_rect(r, Color(c, 0.055))
 			draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), Color(c, 0.18))
 			draw_rect(Rect2(r.position, Vector2(3, r.size.y)), Color(c, 0.75))
-			draw_set_transform(r.position + Vector2(17, r.size.y * 0.5), -PI * 0.5)
+			draw_set_transform(r.position + Vector2(19, r.size.y * 0.5), -PI * 0.5)
 			var label: String = String(lane.name).to_upper()
-			var lw: float = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			draw_string(f, Vector2(-lw * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(c, 0.85))
+			var lw: float = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			draw_string(f, Vector2(-lw * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(c, 0.95))
 			draw_set_transform(Vector2.ZERO, 0.0)
 		# Tier headers across the top.
 		for t in tiers:
-			var tw: float = f.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var tw: float = f.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 			var tx: float = t.x + (t.w - tw) * 0.5
-			draw_string(f, Vector2(tx, 22), t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.75, 0.5, 0.85))
+			draw_string(f, Vector2(tx, 22), t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.95, 0.84, 0.58, 0.95))
 			draw_line(Vector2(t.x + 12, 30), Vector2(t.x + t.w - 12, 30), Color(0.98, 0.75, 0.14, 0.25), 1.0)
 		# Edges: unlocked paths glow in their discipline color.
 		for e in edges:
@@ -258,7 +269,7 @@ func _process(_delta: float) -> void:
 func _build_ui() -> void:
 	# Full-screen dim: clicking outside the card closes the overlay.
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.06, 0.75)
+	dim.color = Color(0.015, 0.02, 0.04, 0.9)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
@@ -273,7 +284,7 @@ func _build_ui() -> void:
 	# off-screen — grow both ways so it stays centered on its anchor.
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	card.custom_minimum_size = Vector2(1480, 920)
+	card.custom_minimum_size = Vector2(1720, 980)
 	var card_style := UIThemeTokens.make_panel_style()
 	card_style.content_margin_left = UIThemeTokens.PANEL_PADDING
 	card_style.content_margin_top = UIThemeTokens.DENSE_PADDING
@@ -316,7 +327,7 @@ func _build_header(vbox: VBoxContainer) -> void:
 	header.add_child(title_vbox)
 	var eyebrow := Label.new()
 	eyebrow.text = "RESEARCH"
-	eyebrow.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	eyebrow.add_theme_font_size_override("font_size", _FS_SMALL)
 	eyebrow.add_theme_color_override("font_color", _COL_TEXT_DIM)
 	title_vbox.add_child(eyebrow)
 	var title := Label.new()
@@ -341,18 +352,18 @@ func _build_header(vbox: VBoxContainer) -> void:
 	status_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	status_row.add_child(status_vbox)
 	_active_label = Label.new()
-	_active_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_active_label.add_theme_font_size_override("font_size", _FS_BODY)
 	_active_label.add_theme_color_override("font_color", _COL_TEXT)
 	UIThemeTokens.apply_display_font(_active_label)
 	status_vbox.add_child(_active_label)
 	_completed_label = Label.new()
-	_completed_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	_completed_label.add_theme_font_size_override("font_size", _FS_SMALL)
 	_completed_label.add_theme_color_override("font_color", _COL_TEXT_DIM)
 	status_vbox.add_child(_completed_label)
 
 	var close_button := Button.new()
 	close_button.text = "Close (R)"
-	close_button.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	close_button.add_theme_font_size_override("font_size", _FS_SMALL)
 	UIThemeTokens.apply_button_theme(close_button, UIThemeTokens.ButtonVariant.SECONDARY)
 	close_button.pressed.connect(func() -> void: visible = false)
 	header.add_child(close_button)
@@ -462,7 +473,7 @@ func _build_tech_card(tech_id: String, tech: Dictionary, rect: Rect2) -> Diction
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(top)
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(26, 26)
+	icon.custom_minimum_size = Vector2(30, 30)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture = _TECH_ICONS.get(tech_id)
@@ -470,7 +481,7 @@ func _build_tech_card(tech_id: String, tech: Dictionary, rect: Rect2) -> Diction
 	top.add_child(icon)
 	var name_label := Label.new()
 	name_label.text = tech.name
-	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.add_theme_font_size_override("font_size", _FS_CARD_NAME)
 	name_label.add_theme_color_override("font_color", _COL_TEXT)
 	UIThemeTokens.apply_display_font(name_label)
 	name_label.clip_text = true
@@ -482,22 +493,22 @@ func _build_tech_card(tech_id: String, tech: Dictionary, rect: Rect2) -> Diction
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(mid)
 	var badge := Label.new()
-	badge.add_theme_font_size_override("font_size", 10)
+	badge.add_theme_font_size_override("font_size", _FS_CARD_META)
 	badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(badge)
 	var level_label := Label.new()
-	level_label.add_theme_font_size_override("font_size", 10)
+	level_label.add_theme_font_size_override("font_size", _FS_CARD_META)
 	level_label.add_theme_color_override("font_color", _COL_TEXT_DIM)
 	level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(level_label)
 
 	var desc := Label.new()
-	desc.add_theme_font_size_override("font_size", 10)
-	desc.add_theme_color_override("font_color", _COL_TEXT_DIM)
+	desc.add_theme_font_size_override("font_size", _FS_CARD_DESC)
+	desc.add_theme_color_override("font_color", _COL_CARD_DESC)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.clip_text = true
-	desc.custom_minimum_size = Vector2(0, 26)
+	desc.custom_minimum_size = Vector2(0, 52)
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(desc)
@@ -524,7 +535,7 @@ func _build_tech_card(tech_id: String, tech: Dictionary, rect: Rect2) -> Diction
 
 func _build_detail_rail(body: HBoxContainer) -> void:
 	var rail := PanelContainer.new()
-	rail.custom_minimum_size = Vector2(300, 0)
+	rail.custom_minimum_size = Vector2(380, 0)
 	rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var rail_style := UIThemeTokens.make_recessed_panel_style()
 	rail_style.content_margin_left = 12
@@ -542,7 +553,7 @@ func _build_detail_rail(body: HBoxContainer) -> void:
 	head.add_theme_constant_override("separation", 10)
 	vbox.add_child(head)
 	_detail_icon = TextureRect.new()
-	_detail_icon.custom_minimum_size = Vector2(40, 40)
+	_detail_icon.custom_minimum_size = Vector2(52, 52)
 	_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	head.add_child(_detail_icon)
@@ -551,20 +562,20 @@ func _build_detail_rail(body: HBoxContainer) -> void:
 	title_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title_vbox)
 	_detail_branch = Label.new()
-	_detail_branch.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	_detail_branch.add_theme_font_size_override("font_size", _FS_SMALL)
 	title_vbox.add_child(_detail_branch)
 	_detail_name = Label.new()
-	_detail_name.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_HEADER)
+	_detail_name.add_theme_font_size_override("font_size", _FS_HEADER)
 	_detail_name.add_theme_color_override("font_color", _COL_TEXT)
 	_detail_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_vbox.add_child(_detail_name)
 
 	_detail_badge = Label.new()
-	_detail_badge.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	_detail_badge.add_theme_font_size_override("font_size", _FS_SMALL)
 	vbox.add_child(_detail_badge)
 
 	_detail_desc = Label.new()
-	_detail_desc.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_detail_desc.add_theme_font_size_override("font_size", _FS_BODY)
 	_detail_desc.add_theme_color_override("font_color", _COL_TEXT)
 	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_detail_desc)
@@ -582,7 +593,7 @@ func _build_detail_rail(body: HBoxContainer) -> void:
 	_detail_excludes = _add_detail_row(grid, "Excludes")
 
 	_detail_status = Label.new()
-	_detail_status.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	_detail_status.add_theme_font_size_override("font_size", _FS_SMALL)
 	_detail_status.add_theme_color_override("font_color", _COL_TEXT_DIM)
 	_detail_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_detail_status)
@@ -596,7 +607,7 @@ func _build_detail_rail(body: HBoxContainer) -> void:
 	vbox.add_child(_detail_progress)
 
 	_detail_warning = Label.new()
-	_detail_warning.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	_detail_warning.add_theme_font_size_override("font_size", _FS_SMALL)
 	_detail_warning.add_theme_color_override("font_color", UIThemeTokens.COLOR_SNOWSTORM_WARNING)
 	_detail_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_warning.visible = false
@@ -607,7 +618,7 @@ func _build_detail_rail(body: HBoxContainer) -> void:
 	vbox.add_child(spacer)
 
 	_detail_action = Button.new()
-	_detail_action.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_detail_action.add_theme_font_size_override("font_size", _FS_BODY)
 	UIThemeTokens.apply_button_theme(_detail_action, UIThemeTokens.ButtonVariant.PRIMARY)
 	_detail_action.pressed.connect(_on_detail_action_pressed)
 	vbox.add_child(_detail_action)
@@ -616,11 +627,11 @@ func _build_detail_rail(body: HBoxContainer) -> void:
 func _add_detail_row(grid: GridContainer, key: String) -> Label:
 	var key_label := Label.new()
 	key_label.text = key
-	key_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	key_label.add_theme_font_size_override("font_size", _FS_SMALL)
 	key_label.add_theme_color_override("font_color", _COL_TEXT_DIM)
 	grid.add_child(key_label)
 	var value_label := Label.new()
-	value_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	value_label.add_theme_font_size_override("font_size", _FS_SMALL)
 	value_label.add_theme_color_override("font_color", _COL_TEXT)
 	value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -635,7 +646,7 @@ func _build_footer(vbox: VBoxContainer) -> void:
 	vbox.add_child(footer)
 
 	_queue_label = Label.new()
-	_queue_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_queue_label.add_theme_font_size_override("font_size", _FS_BODY)
 	_queue_label.add_theme_color_override("font_color", _COL_TEXT_DIM)
 	footer.add_child(_queue_label)
 
@@ -649,7 +660,7 @@ func _build_footer(vbox: VBoxContainer) -> void:
 
 	_cancel_button = Button.new()
 	_cancel_button.text = "Cancel research (100% refund)"
-	_cancel_button.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_cancel_button.add_theme_font_size_override("font_size", _FS_BODY)
 	UIThemeTokens.apply_button_theme(_cancel_button, UIThemeTokens.ButtonVariant.DANGER)
 	_cancel_button.pressed.connect(_cancel_research)
 	footer.add_child(_cancel_button)
@@ -657,13 +668,13 @@ func _build_footer(vbox: VBoxContainer) -> void:
 	_respec_button = Button.new()
 	_respec_button.text = "Respec (%dg)" % _Constants.BRANCH_RESPEC_COST
 	_respec_button.tooltip_text = "Reset all researched branches — one-time use per match"
-	_respec_button.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_respec_button.add_theme_font_size_override("font_size", _FS_BODY)
 	UIThemeTokens.apply_button_theme(_respec_button, UIThemeTokens.ButtonVariant.PRIMARY)
 	_respec_button.pressed.connect(_respec)
 	footer.add_child(_respec_button)
 
 	_scan_button = Button.new()
-	_scan_button.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_scan_button.add_theme_font_size_override("font_size", _FS_BODY)
 	UIThemeTokens.apply_button_theme(_scan_button, UIThemeTokens.ButtonVariant.SECONDARY)
 	_scan_button.pressed.connect(_scan)
 	footer.add_child(_scan_button)
@@ -853,13 +864,13 @@ func _refresh_queue() -> void:
 		chip.add_child(row)
 		var label := Label.new()
 		label.text = "%d. %s — %ds" % [i + 1, tech_name, int(entry.time)]
-		label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+		label.add_theme_font_size_override("font_size", _FS_SMALL)
 		label.add_theme_color_override("font_color", _COL_TEXT_DIM)
 		row.add_child(label)
 		var remove_button := Button.new()
 		remove_button.text = "×"
 		remove_button.tooltip_text = "Cancel queued research (100% refund)"
-		remove_button.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+		remove_button.add_theme_font_size_override("font_size", _FS_SMALL)
 		UIThemeTokens.apply_button_theme(remove_button, UIThemeTokens.ButtonVariant.DANGER)
 		remove_button.pressed.connect(_cancel_queue_entry.bind(i))
 		row.add_child(remove_button)
@@ -1164,11 +1175,16 @@ func _apply_card_style(card: PanelContainer, state: _NodeState, accent: Color, s
 			border = Color(1, 1, 1, 0.07)
 			spine = Color(accent, 0.38)
 	if selected:
-		style.border_color = border.lightened(0.45)
+		# Selection = crisp bright frame on an opaque, slightly lifted plate.
+		# No big colored glow: it bled over the neighbours and washed out the
+		# card's own text.
+		style.bg_color = Color(style.bg_color.lightened(0.08), 1.0)
+		style.border_color = Color(0.96, 0.92, 0.80)
 		style.set_border_width_all(2)
 		style.border_width_left = 4
-		style.shadow_color = Color(accent.lightened(0.2), 0.45)
-		style.shadow_size = maxi(style.shadow_size, 10)
+		style.shadow_color = Color(0, 0, 0, 0.6)
+		style.shadow_size = 6
+		style.shadow_offset = Vector2(0, 2)
 	else:
 		style.border_color = border
 	# Left spine keeps the discipline color regardless of state.
