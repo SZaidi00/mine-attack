@@ -95,7 +95,10 @@ mine-attack/
 │   │                  # real mining and engineer repair clips, in-place movement,
 │   │                  # cooldown-scaled actions, bone-mounted tools and badges.
 │   │                  # unit_skeletal_3d.gd validates clips/rigs and attachments;
-│   │                  # unit_palette_3d.gdshader recolors garment regions only.
+│   │                  # unit_palette_3d.gdshader recolors garment regions only,
+│   │                  # plus a ground-contact AO gradient (UnitModelLoader binds the
+│   │                  # mesh->instance transform and feet/height), accent-trim sheen
+│   │                  # and a subtle team fresnel; proxies add a soft team ground pool.
 │   │                  # plan-08 unit_animation_clips.gd and procedural recipes
 │   │                  # remain the generated/Potato/incomplete-rig fallbacks;
 │   │                  # non-humanoids keep procedural motion. Visible proxy syncs
@@ -161,7 +164,21 @@ mine-attack/
 │   │                  # drifts: TerrainDetail3D scatters them on visible surface cells with
 │   │                  # small companions, Backdrop3D uses them for the mountain-foot forest
 │   │                  # and the snowfield in front of the board, where tall trees keep
-│   │                  # FOREST_GAP from the front lane),
+│   │                  # FOREST_GAP from the front lane; tall/broad/slim pine variants,
+│   │                  # seeded per-tree MultiMesh tint variation),
+│   │                  # tree_fire_3d.gd (presentation-only: ProjectileProxies3D's
+│   │                  # flame_landed sets scattered trees in the blast alight — flames,
+│   │                  # smoke, flicker light, ember crowns, limited spread to adjacent
+│   │                  # groves — then the husk chars and, after 60s, greens back to life
+│   │                  # by 80s; state keyed by cell via TerrainDetail3D.tree_slots and
+│   │                  # re-applied on chunk rebuilds),
+│   │                  # batch-2 dunes/fog: height_field.gd shapes wind-sculpted transverse
+│   │                  # dunes (windward ramp + slip face, warped crests), terrain_3d.gd adds
+│   │                  # a ridged wind-ripple normal map and crest/trough tints, fog_3d.gd
+│   │                  # draws lit billows and turns remembered surface into thin mist,
+│   │                  # lighting_3d.gd adds aerial perspective/sun scatter/height fog, and
+│   │                  # backdrop_3d.gd drifts ValleyMist strips (the generated crate prop is
+│   │                  # no longer scattered — its merged surfaces shade black),
 │   │                  # plus the 3D-rework Phase 1 feedback layer:
 │   │                  # presentation_3d.gd (3D-shell detection + 2D->3D conversion
 │   │                  # for sim-side spawn points), flat_geo_3d.gd (shared unshaded
@@ -221,7 +238,7 @@ mine-attack/
 │   │                  # unexplored information)
 │   └── world/         # grid_world.gd + helper modules, building.gd, mine_entry.gd,
 │                      # ladder.gd, lantern.gd, tower.gd, wall_segment.gd, trap.gd
-├── tests/             # GUT test suite (89 test scripts)
+├── tests/             # GUT test suite (92 test scripts)
 ├── tools/             # export_all.sh, serve_web.py, gen_engineer_sprites.gd,
 │                      # gen_crawler_sprites.gd, gen_unit_glbs.py (R7 deterministic
 │                      # sculpted/textured unit GLBs), gen_prop_glbs.py
