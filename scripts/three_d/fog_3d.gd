@@ -49,6 +49,10 @@ uniform vec3 shadow_color = vec3(0.1, 0.1, 0.12);
 uniform vec3 cloud_dark = vec3(0.16, 0.19, 0.25);
 uniform vec3 cloud_light = vec3(0.35, 0.40, 0.49);
 uniform vec3 cloud_rim = vec3(0.58, 0.64, 0.74);
+// Snowstorm blend (0..1, eased by Fog3D) and the theme's storm tint. Colors
+// only — opacity never depends on it, so a storm hides exactly what calm does.
+uniform float storm = 0.0;
+uniform vec3 storm_tint = vec3(0.97, 0.98, 1.0);
 
 varying vec3 local_pos;
 
@@ -126,6 +130,13 @@ void fragment() {
 	// they suggest movement without revealing any.
 	float lurk = fbm(local_pos.xz * 0.55 + vec2(t * 0.06, -t * 0.025) + warp * 0.8);
 	cloud *= 1.0 - 0.3 * smoothstep(0.58, 0.74, lurk);
+	// Snowstorm: the dark bank becomes a wind-driven whiteout — grey-white
+	// snow sheets streaming sideways, matching the bleached world around it.
+	float sheet = fbm(vec2(local_pos.x * 0.45 - t * 0.85, local_pos.z * 2.6 + t * 0.05) + warp * 0.5);
+	vec3 white = mix(vec3(0.56, 0.61, 0.68), vec3(0.86, 0.89, 0.93), smoothstep(0.28, 0.78, sheet));
+	white *= storm_tint * (0.9 + 0.2 * bank);
+	float storm_g = storm * (1.0 - underground);
+	cloud = mix(cloud, white, storm_g * 0.88);
 	float thin = clamp(1.0 - fog.r, 0.0, 1.0) * fog.r * 4.0;  // peaks mid-boundary
 	cloud = mix(cloud, cloud_rim, clamp(thin * 0.45 * (0.6 + 0.4 * c), 0.0, 1.0));
 	// Underground keeps the solid-rock void (lightly mottled) so the mine
@@ -136,6 +147,7 @@ void fragment() {
 	// terrain shows through dimmed (never darker than the unexplored bank).
 	float wisp = fbm(local_pos.xz * 1.3 + vec2(t * 0.05, -t * 0.02));
 	vec3 mist = mix(cloud_dark * 0.82, cloud_light * 0.9, wisp * 0.7);
+	mist = mix(mist, white * 0.82, storm_g * 0.7);
 	vec3 memory_col = mix(mist, shadow_color, underground);
 	float w = fog.r + fog.g;
 	vec3 col = w > 0.001 ? (hidden_col * fog.r + memory_col * fog.g) / w : void_color;
@@ -151,6 +163,9 @@ var _mat: ShaderMaterial
 var _texture: ImageTexture
 var _underground_view := false
 var _accum := 0.0
+## Eased snowstorm blend fed to the shader's `storm` uniform (colors only).
+var storm_blend := 0.0
+const STORM_FADE_PER_SEC: float = 0.5
 var _mesh_underground := false
 ## Per-cell fog states (0 hidden / 1 remembered / 2 visible) from the last
 ## rebuild, stored as per-column Arrays indexed [x - (X_MIN-1)][y - (SURFACE_TOP-1)]
@@ -181,6 +196,12 @@ func setup(grid: GridWorld) -> void:
 	_mat.set_shader_parameter("void_color", Vector3(VOID_COLOR.r, VOID_COLOR.g, VOID_COLOR.b))
 	_mat.set_shader_parameter("shadow_color", Vector3(SHADOW_COLOR.r, SHADOW_COLOR.g, SHADOW_COLOR.b))
 	_mat.set_shader_parameter("underground", 0.0)
+	# Hue only: the particle tints are dim (they ride on alpha), but the
+	# whiteout must stay as bright as the bleached world around the board.
+	var tint := ThemeAmbience3D.storm_tint(MapTheme3D.current)
+	var peak := maxf(tint.r, maxf(tint.g, tint.b))
+	var hue := Vector3(tint.r, tint.g, tint.b) / maxf(peak, 0.01)
+	_mat.set_shader_parameter("storm_tint", Vector3.ONE.lerp(hue, 0.5))
 	set_material_override(_mat)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rebuild()
@@ -220,6 +241,7 @@ func color_at_cell(pos: Vector2i) -> Color:
 
 
 func _process(delta: float) -> void:
+	_update_storm_blend(delta)
 	_accum += delta
 	if _accum < REFRESH_INTERVAL:
 		return
@@ -239,6 +261,16 @@ func _process(delta: float) -> void:
 	# lands per overflowed revision instead of letting stale tint linger.
 	_grid.consume_player_fog_overflow()
 	_rebuild()
+
+
+func _update_storm_blend(delta: float) -> void:
+	if _mat == null:
+		return
+	var target := 1.0 if WeatherManager.is_snowstorm_active() else 0.0
+	if is_equal_approx(storm_blend, target):
+		return
+	storm_blend = move_toward(storm_blend, target, delta * STORM_FADE_PER_SEC)
+	_mat.set_shader_parameter("storm", storm_blend)
 
 
 ## Fog state at grid-space corner coordinates; off-map counts hidden (the old

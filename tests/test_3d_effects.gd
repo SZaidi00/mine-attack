@@ -95,11 +95,16 @@ func test_storm_snow_tracks_weather_state() -> void:
 	WeatherManager.force_snowstorm_start()
 	await _frames(3)
 	assert_true(storm.emitting, "storm snow emits while a snowstorm is active")
+	var gusts: GPUParticles3D = _effects().get_node(String(Effects3D.STORM_GUST_NAME))
+	assert_true(gusts.emitting, "blizzard gust sheets blow with the storm")
+	assert_eq((storm.draw_pass_1 as QuadMesh).size.x, (storm.draw_pass_1 as QuadMesh).size.y,
+		"snow falls as round flakes, not rain streaks")
 	assert_eq(storm.amount, int(Effects3D.STORM_SNOW_BASE_AMOUNT * ArtStyle3D.particle_mult()),
 		"storm count scales with ArtStyle3D.particle_mult()")
 	WeatherManager.force_snowstorm_end()
 	await _frames(3)
 	assert_false(storm.emitting, "storm snow stops when the snowstorm ends")
+	assert_false(gusts.emitting, "gusts stop with the storm")
 
 
 func test_weather_emitters_cover_camera_local_depth_volumes() -> void:

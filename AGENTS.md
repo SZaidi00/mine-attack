@@ -131,7 +131,8 @@ mine-attack/
 │   │                  # bloom on Standard+, per-mood color grading — saturation/
 │   │                  # contrast/brightness Environment adjustments on Standard+,
 │   │                  # SSAO/shadows on Fancy), effects_3d.gd
-│   │                  # (camera-local full-depth storm snow and eruption cinders/ash,
+│   │                  # (camera-local full-depth storm snow — soft round flakes driven sideways
+│   │                  # plus faint StormGusts whiteout sheets — and eruption cinders/ash,
 │   │                  # underground dust motes, world-space cave-in bursts + R6
 │   │                  # first-breach dust pool and fading ground-crack decal;
 │   │                  # Plan 13 adds a throttled mining-dust burst on GridWorld's
@@ -267,7 +268,9 @@ mine-attack/
 │   │                  # flash), surface lamps get a warm ground pool, and remembered
 │   │                  # enemy lamps go dark;
 │   │                  # deep-rock remembered shadow, corner-averaged RGBA quads;
-│   │                  # edge-only shader drift never reduces hidden opacity;
+│   │                  # edge-only shader drift never reduces hidden opacity; during a snowstorm
+│   │                  # the surface bank eases (storm_blend) into a grey-white wind-streaked
+│   │                  # whiteout tinted by the theme hue — colors only, opacity unchanged;
 │   │                  # underground lanterns add warm OmniLights + static radial
 │   │                  # ground pools at the sim vision radius, hidden by fog and
 │   │                  # construction state; first central-wall breach triggers

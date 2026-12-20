@@ -288,3 +288,22 @@ func test_built_tower_clears_surface_fog_but_not_the_cell_below() -> void:
 		"Fog3D keeps the underground cell opaque")
 	tower.demolish()
 	await _frames(2)
+
+
+func test_snowstorm_whitens_the_bank_without_thinning_it() -> void:
+	await _frames(10)
+	var fog := _fog()
+	var far_cell := Vector2i(35, 0)
+	fog._rebuild()
+	var calm_alpha := fog.alpha_at_cell(far_cell)
+	WeatherManager.force_snowstorm_start()
+	for i in range(8):
+		fog._update_storm_blend(0.5)
+	assert_almost_eq(fog.storm_blend, 1.0, 0.001, "the whiteout fades fully in")
+	assert_almost_eq(float(fog._mat.get_shader_parameter("storm")), 1.0, 0.001)
+	fog._rebuild()
+	assert_eq(fog.alpha_at_cell(far_cell), calm_alpha, "the storm never changes what the fog hides")
+	WeatherManager.force_snowstorm_end()
+	for i in range(8):
+		fog._update_storm_blend(0.5)
+	assert_almost_eq(fog.storm_blend, 0.0, 0.001, "and fades back out after the storm")
