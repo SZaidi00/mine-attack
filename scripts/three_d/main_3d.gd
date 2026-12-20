@@ -81,6 +81,8 @@ var _zoom_target: float = -1.0
 var _zoom_screen: Variant = null
 var _glide_tween: Tween
 var _vignette: ZoomVignette
+var _storm_overlay: StormOverlay
+var _storm_readout: StormReadout
 var _shake: float = 0.0
 var _breach_played: bool = false
 ## Endgame cinematic state: the ground point of the first base collapse
@@ -104,6 +106,12 @@ func _ready() -> void:
 	_vignette = ZoomVignette.new()
 	_vignette.name = "ZoomVignette"
 	add_child(_vignette)
+	_storm_overlay = StormOverlay.new()
+	_storm_overlay.name = "StormOverlay"
+	add_child(_storm_overlay)
+	_storm_readout = StormReadout.new()
+	_storm_readout.name = "StormReadout"
+	add_child(_storm_readout)
 	_terrain = $World3D/Terrain3D
 	_proxies = $World3D/EntityProxies
 
@@ -610,6 +618,10 @@ func _apply_view(underground: bool, initial: bool) -> void:
 		_view_tween.tween_property(self, "_dolly", target_dolly, VIEW_TWEEN_DURATION)
 		_view_tween.tween_property(self, "_pitch_degrees", target_pitch, VIEW_TWEEN_DURATION)
 	_terrain.set_underground_view(underground)
+	if _storm_overlay != null:
+		_storm_overlay.set_underground_view(underground)
+	if _storm_readout != null:
+		_storm_readout.set_underground_view(underground)
 	if _backdrop != null:
 		_backdrop.set_underground_view(underground)
 	_proxies.set_underground_view(underground)
