@@ -174,6 +174,12 @@ mine-attack/
 │   │                  # groves — then the husk chars and, after 60s, greens back to life
 │   │                  # by 80s; state keyed by cell via TerrainDetail3D.tree_slots and
 │   │                  # re-applied on chunk rebuilds),
+│   │                  # code-health splits: terrain_palette_3d.gd (TerrainPalette3D — the
+│   │                  # per-cell color recipes Terrain3D delegates to), mine_portal_model_3d.gd
+│   │                  # (MinePortalModel3D — the procedural mine-entry portal),
+│   │                  # event_telegraphs_3d.gd (EventTelegraphs3D — lava-rise shimmer +
+│   │                  # cave-in zone, ticked by EventProxies3D, whose old field names stay
+│   │                  # as read-through properties),
 │   │                  # rock_mesher_3d.gd (RockMesher3D: Terrain3D's carved-rock
 │   │                  # builder — domed block tops, two-band bulging walls with a
 │   │                  # splayed foot, smoothed normals, corner_occlusion() for the
@@ -620,6 +626,16 @@ skeletal humanoids use `python3 tools/curate_skeletal_units.py --characters
 `--validate-only` checks the curated skins, required clips, root motion, and
 triangles). Raw packs stay in `.gdignore`d staging; exact licenses/hashes belong
 in `frost_mines_assets/models/packs/SOURCES.md`. Re-run the budget gate afterward.
+
+### Fast smoke subset
+
+```bash
+tools/run_smoke.sh
+```
+
+Runs ~12 core GUT scripts (grid, economy, structures, placement, fog, world
+profile, AI strategy, minimap, 3D port/terrain/fog, map themes) in about 30s
+for quick iteration; the full suite below stays the pre-push gate.
 
 ### Run all repo checks
 

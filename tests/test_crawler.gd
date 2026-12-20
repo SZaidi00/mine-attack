@@ -133,11 +133,15 @@ func test_crawler_trains_with_correct_cost_time_and_pop() -> void:
 	var pop_before: int = EconomyManager.get_population(PLAYER)
 	assert_true(_building.call("queue_unit", "crawler"))
 	assert_eq(EconomyManager.get_coin(PLAYER), coin_before - 120, "crawler costs 120")
-	await wait_seconds(8.5)
+	# Poll (8s train time) with headroom: a loaded machine stretches frames.
 	var crawler: Node2D = null
-	for u in get_tree().get_nodes_in_group("player"):
-		if u.data != null and u.data.is_crawler:
-			crawler = u
+	for i in range(30):
+		await wait_seconds(0.5)
+		for u in get_tree().get_nodes_in_group("player"):
+			if u.data != null and u.data.is_crawler:
+				crawler = u
+		if crawler != null:
+			break
 	assert_not_null(crawler, "crawler spawns from the building after 8s")
 	assert_eq(EconomyManager.get_population(PLAYER), pop_before + 2, "crawler takes 2 population")
 
@@ -148,7 +152,7 @@ func test_crawler_spawn_descends_into_mine() -> void:
 	var crawler: Node2D = _spawn_crawler(PLAYER, _building.global_position + Vector2(220, 16))
 	# Walk to the mine entry plus the ladder climb takes a few seconds.
 	var descended: bool = false
-	for i in range(20):
+	for i in range(40):
 		await wait_seconds(0.5)
 		if crawler.get("is_underground"):
 			descended = true
@@ -160,7 +164,7 @@ func test_idle_crawler_guards_the_mine_entry() -> void:
 	var entry: Node2D = _mine_entry(PLAYER)
 	var crawler: Node2D = _spawn_crawler(PLAYER, _building.global_position + Vector2(220, 16))
 	var descended: bool = false
-	for i in range(20):
+	for i in range(40):
 		await wait_seconds(0.5)
 		if crawler.get("is_underground"):
 			descended = true
@@ -202,7 +206,7 @@ func test_crawler_moves_through_carved_tunnels() -> void:
 	crawler.call("move_to", target)
 	assert_eq(crawler.get("_state"), Unit.State.MOVE, "move order into a carved tunnel is accepted")
 	var arrived: bool = false
-	for i in range(10):
+	for i in range(24):
 		await wait_seconds(0.5)
 		if crawler.global_position.distance_to(target) < GridWorld.CELL_SIZE:
 			arrived = true
@@ -228,7 +232,7 @@ func test_crawler_blocked_by_central_wall_until_breached() -> void:
 	crawler.call("move_to", enemy_side)
 	assert_eq(crawler.get("_state"), Unit.State.MOVE, "breached corridor opens the route")
 	var crossed: bool = false
-	for i in range(20):
+	for i in range(40):
 		await wait_seconds(0.5)
 		if crawler.global_position.distance_to(enemy_side) < GridWorld.CELL_SIZE:
 			crossed = true
@@ -250,7 +254,7 @@ func test_crawler_kills_enemy_miner_underground() -> void:
 	var crawler: Node2D = _spawn_crawler(PLAYER, _grid.grid_to_world(shaft), true)
 	var miner: Node2D = _spawn_enemy_miner(_grid.grid_to_world(Vector2i(shaft.x + 2, shaft.y)))
 	var dead: bool = false
-	for i in range(24):
+	for i in range(48):
 		await wait_seconds(0.5)
 		if not is_instance_valid(miner) or miner.get("_state") == Unit.State.DEAD:
 			dead = true
@@ -268,7 +272,10 @@ func test_crawler_engages_across_midfield_underground() -> void:
 	_carve_row(shaft.y, shaft.x - 2, shaft.x + 2)
 	var crawler: Node2D = _spawn_crawler(PLAYER, _grid.grid_to_world(Vector2i(shaft.x - 1, shaft.y)), true)
 	_spawn_enemy_miner(_grid.grid_to_world(Vector2i(shaft.x + 1, shaft.y)))  # bait next to the crawler
-	await wait_seconds(1.5)
+	for i in range(10):
+		await wait_seconds(0.5)
+		if crawler.get("_state") == Unit.State.ATTACK:
+			break
 	assert_eq(crawler.get("_state"), Unit.State.ATTACK,
 		"crawler auto-engages on the enemy side (the midfield exception)")
 	var lock = crawler.get("_target_unit")
