@@ -22,7 +22,8 @@ const EFFECTS_3D_SCRIPT: GDScript = preload("res://scripts/three_d/effects_3d.gd
 ## 3D units per 2D pixel. The map is ~3232x1000 px, i.e. ~32x10 units.
 const WORLD_SCALE: float = 0.01
 const SURFACE_PITCH_DEGREES: float = 55.0
-const UNDERGROUND_PITCH_DEGREES: float = 82.5
+## Steep enough to read the mine as a plan, shallow enough to show tunnel walls.
+const UNDERGROUND_PITCH_DEGREES: float = 68.0
 ## 3D rework Phase 2: narrow vertical FOV (Godot's default is 75). The SC2/
 ## TAB trick — apparent size at the same dolly jumps ~1.6x and the board
 ## stops reading like a tilted diorama. Same for every quality preset;
@@ -36,6 +37,8 @@ const DOLLY_MAX: float = 16.0
 const UNDERGROUND_DOLLY_MAX: float = 10.0
 const DOLLY_WHEEL_STEP: float = 1.1
 const DOLLY_START: float = 12.0
+## Each layer keeps its own zoom; the mine opens closer than the battlefield.
+const UNDERGROUND_DOLLY_START: float = 7.0
 const VIEW_TWEEN_DURATION: float = 0.25
 const PAN_SPEED: float = 10.0
 ## Edge pan: the hot zone is at least EDGE_PAN_MARGIN px and grows with the
@@ -73,6 +76,8 @@ var _focus: Vector3 = Vector3.ZERO
 var _surface_focus: Vector3
 var _underground_focus: Vector3
 var _dolly: float = DOLLY_START
+## Zoom remembered for the layer that is not on screen.
+var _other_view_dolly: float = UNDERGROUND_DOLLY_START
 var _pitch_degrees: float = SURFACE_PITCH_DEGREES
 var _underground_view: bool = false
 var _view_tween: Tween
@@ -80,6 +85,8 @@ var _view_tween: Tween
 var _zoom_target: float = -1.0
 var _zoom_screen: Variant = null
 var _glide_tween: Tween
+var _mine_lights: MineLights3D
+var _depth_ruler: DepthRuler
 var _vignette: ZoomVignette
 var _storm_overlay: StormOverlay
 var _storm_readout: StormReadout
@@ -188,6 +195,14 @@ func _ready() -> void:
 	# underground view (snapshots on the Tab switch, hidden on the surface).
 	_ghost = $World3D/GhostLayer3D
 	_ghost.setup(grid)
+	_mine_lights = MineLights3D.new()
+	_mine_lights.name = "MineLights3D"
+	$World3D.add_child(_mine_lights)
+	_mine_lights.setup(entry)
+	_depth_ruler = DepthRuler.new()
+	_depth_ruler.name = "DepthRuler"
+	add_child(_depth_ruler)
+	_depth_ruler.setup(_camera)
 
 	# Endgame cinematic wiring: the losing building leaves the "buildings"
 	# group before GameManager.game_over fires, so the collapse site comes
@@ -266,11 +281,13 @@ func _process(delta: float) -> void:
 
 
 func _sync_camera() -> void:
-	# Dolly is the horizontal distance; pitch controls the derived height and
-	# tweens from the surface dolly to the near-top-down underground plane.
-	var height: float = _dolly * tan(deg_to_rad(_pitch_degrees))
+	# Dolly is the horizontal distance at the surface pitch. The slant distance
+	# it implies is kept at every pitch, so a steeper view looks down more
+	# without also backing away from the board.
+	var distance: float = _dolly / cos(deg_to_rad(SURFACE_PITCH_DEGREES))
+	var pitch: float = deg_to_rad(_pitch_degrees)
 	$CameraRig.position = _focus + _shake_offset()
-	_camera.position = Vector3(0.0, height, _dolly)
+	_camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * distance
 	_camera.rotation_degrees = Vector3(-_pitch_degrees, 0.0, 0.0)
 	if _vignette != null:
 		_vignette.set_dolly(_dolly)
@@ -558,6 +575,13 @@ func _terrain_point_at(screen_pos: Variant) -> Variant:
 	var dir := _camera.project_ray_normal(pos)
 	if dir.y > -0.001:
 		return null
+	if _underground_view:
+		# Two-level ground: the rock top if the ray lands on undug rock there,
+		# else the tunnel floor behind it.
+		var top := origin + dir * ((Presentation3D.ROCK_HEIGHT - origin.y) / dir.y)
+		if float(_terrain.call("world_height_at", top.x, top.z)) > 0.0:
+			return top
+		return origin + dir * (-origin.y / dir.y)
 	var ground_y := 0.0
 	var hit := Vector3.ZERO
 	for i in range(3):
@@ -595,13 +619,16 @@ func pose_camera(focus: Vector3, dolly: float, pitch: float = SURFACE_PITCH_DEGR
 func _apply_view(underground: bool, initial: bool) -> void:
 	_underground_view = underground
 	var target_focus := _underground_focus if underground else _surface_focus
+	var target_dolly := _dolly
 	if not initial:
 		if underground:
 			_surface_focus = _focus
 		else:
 			_underground_focus = _focus
+		target_dolly = _other_view_dolly
+		_other_view_dolly = _dolly
 	var target_pitch := UNDERGROUND_PITCH_DEGREES if underground else SURFACE_PITCH_DEGREES
-	var target_dolly := clampf(_dolly, DOLLY_MIN, _dolly_max_for_view())
+	target_dolly = clampf(target_dolly, DOLLY_MIN, _dolly_max_for_view())
 	if is_instance_valid(_view_tween):
 		_view_tween.kill()
 	if is_instance_valid(_glide_tween):
@@ -630,6 +657,10 @@ func _apply_view(underground: bool, initial: bool) -> void:
 	_event_proxies.set_underground_view(underground)
 	if _fog != null:
 		_fog.set_underground_view(underground)
+	if _mine_lights != null:
+		_mine_lights.set_underground_view(underground)
+	if _depth_ruler != null:
+		_depth_ruler.set_underground_view(underground)
 	if _ghost != null:
 		_ghost.set_underground_view(underground)
 	if _lighting != null:

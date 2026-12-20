@@ -40,19 +40,20 @@ const _MOODS: Dictionary = {
 		"grade_bri": 1.0,
 	},
 	"underground": {
-		"sun_color": Color("#6C7684"),
-		"sun_energy": 0.3,
-		"ambient_color": ArtStyle3D.PALETTE.rock_dark,
-		# Plan 13: a near-dark, cool ambient floor for readable strata at RTS
-		# zoom; lanterns and lava still own the warmth, and hidden fog stays opaque.
-		"ambient_energy": 0.6,
-		"background_color": ArtStyle3D.PALETTE.rock_dark,
-		"fog_color": ArtStyle3D.PALETTE.rock_dark,
-		"fog_density": 0.022,
-		# Claustrophobic grade: desaturated, contrasty, slightly crushed.
-		"grade_sat": 0.82,
+		# A dim raking key gives the carved rock its shape; headlamps, lanterns
+		# and lava still own the warmth. The background matches the fog-of-war
+		# void, so the mine sits in solid unexplored rock without a board edge.
+		"sun_color": Color("#B4B8C2"),
+		"sun_energy": 0.5,
+		"ambient_color": Color("#6E6C72"),
+		"ambient_energy": 0.5,
+		"background_color": ArtStyle3D.PALETTE.fog_void,
+		"fog_color": ArtStyle3D.PALETTE.fog_void,
+		"fog_density": 0.01,
+		# Claustrophobic grade: slightly desaturated and contrasty.
+		"grade_sat": 0.92,
 		"grade_con": 1.08,
-		"grade_bri": 0.92,
+		"grade_bri": 1.0,
 	},
 	"storm": {
 		"sun_color": ArtStyle3D.PALETTE.storm_gloom,

@@ -56,7 +56,6 @@ var source_id: int = 0
 
 var _kind: int = _Kind.GENERIC
 var _underground_structure := false
-var _shows_in_both_layers := false
 var _grid: GridWorld
 var _cell: Vector2i
 var _enemy := false
@@ -162,11 +161,12 @@ static func create(s: Node2D, grid: GridWorld) -> StructureProxy3D:
 		p._build_trap()
 	elif s.is_in_group("mine_entries"):
 		p._kind = _Kind.MINE_ENTRY
-		p._shows_in_both_layers = true
 		p._build_mine_entry()
 	elif s.is_in_group("ladders"):
+		# The portal tells the surface half of the story; the ladder only
+		# exists in the shaft below the crust.
 		p._kind = _Kind.LADDER
-		p._shows_in_both_layers = true
+		p._underground_structure = true
 		p._build_ladder(s)
 	else:
 		p._kind = _Kind.GENERIC
@@ -193,7 +193,7 @@ static func create(s: Node2D, grid: GridWorld) -> StructureProxy3D:
 	if s.has_signal("destroyed"):
 		s.connect("destroyed", p._on_destroyed)
 	s.tree_exiting.connect(p._on_destroyed)
-	p._ground_snap = not p._underground_structure and not p._shows_in_both_layers
+	p._ground_snap = not p._underground_structure
 	return p
 
 
@@ -572,7 +572,7 @@ func _apply_lantern_tier(tier: int) -> void:
 	var energy: float
 	if _lantern_underground:
 		cells = Constants.UNDERGROUND_LANTERN_VISION
-		energy = 2.4
+		energy = 0.9
 	else:
 		match tier:
 			1:
@@ -599,35 +599,135 @@ func _on_lantern_upgraded(tier: int) -> void:
 	_apply_lantern_tier(clampi(tier, 1, 3))
 
 
-# ─── Mine entry: wooden A-frame headframe over a dark shaft ───
+# ─── Mine entry: timbered portal in a snowy rock mound ───
+
+## The portal leans back so its dark mouth faces the 55-degree RTS camera.
+const PORTAL_LEAN: float = 0.5
+const PORTAL_FOOT := Vector3(0.0, 0.0, 0.2)
 
 
 func _build_mine_entry() -> void:
 	var wood: Color = ArtStyle3D.PALETTE.wood
 	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
+	var rock: Color = ArtStyle3D.PALETTE.steel
+	var snow: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, 0.35)
 	var team := ArtStyle3D.team_color(_team)
-	# The entry node is centered on its surface cell and shaft column.
-	var cx := 0.0
-	var cz := 0.0
 
-	# Dark recessed shaft hole, sunk into the ground. Kept procedural in both
-	# recipes — it reads as the pit the headframe stands over.
-	_add_body(ArtStyle3D.make_cylinder(CELL * 0.62, 0.08, ArtStyle3D.PALETTE.coal, 8,
-		Vector3(cx, -0.015, cz)), ArtStyle3D.PALETTE.coal)
+	# Rock outcrop behind the mouth, with snow lying on its crown.
+	_add_body(_make_outcrop(1.0, 0.0), rock)
+	_add_body(_make_outcrop(0.66, 0.05), snow)
+	for boulder: Vector3 in [Vector3(-0.42, 0.11, 0.2), Vector3(0.44, 0.09, 0.16), Vector3(0.36, 0.06, 0.34)]:
+		var stone := ArtStyle3D.make_cylinder(boulder.y * 1.5, boulder.y * 1.5, rock, 5,
+			Vector3(boulder.x, boulder.y * 0.6, boulder.z))
+		(stone.mesh as CylinderMesh).top_radius = boulder.y * 0.6
+		stone.rotation = Vector3(0.2, boulder.x * 9.0, 0.15)
+		_add_body(stone, rock.darkened(0.12))
 
-	if _try_build_glb("mine_entry"):
-		return
-	# A-frame legs leaning together over the hole.
-	for side in [-1.0, 1.0]:
-		var leg := ArtStyle3D.make_box(Vector3(0.07, 0.95, 0.07), wood,
-			Vector3(cx + side * 0.24, 0.42, cz))
-		leg.rotation.z = -side * 0.28
-		_add_body(leg, wood)
-	# Crossbar + team trim band.
-	_add_body(ArtStyle3D.make_box(Vector3(0.62, 0.07, 0.07), wood_dark, Vector3(cx, 0.72, cz)), wood_dark)
-	_add_body(ArtStyle3D.make_box(Vector3(0.2, 0.075, 0.075), team, Vector3(cx, 0.72, cz)), team)
-	# Pulley wheel under the apex.
-	_add_body(ArtStyle3D.make_cylinder(0.07, 0.04, wood_dark, 8, Vector3(cx, 0.62, cz)), wood_dark)
+	# Everything on the portal plane shares the leaning frame.
+	var frame := Node3D.new()
+	frame.name = "PortalFrame"
+	frame.position = PORTAL_FOOT
+	frame.rotation.x = -PORTAL_LEAN
+	add_child(frame)
+	_add_body(ArtStyle3D.make_box(Vector3(0.36, 0.46, 0.03), Color.BLACK,
+		Vector3(0.0, 0.23, -0.01)), Color("#06080C"), frame)
+	for side: float in [-1.0, 1.0]:
+		_add_body(ArtStyle3D.make_box(Vector3(0.075, 0.52, 0.09), wood, Vector3(side * 0.2, 0.25, 0.03)), wood, frame)
+		# Second timber set, receding into the dark.
+		_add_body(ArtStyle3D.make_box(Vector3(0.035, 0.38, 0.02), wood_dark, Vector3(side * 0.125, 0.19, 0.012)), wood_dark, frame)
+		# Diagonal knee braces.
+		var brace := ArtStyle3D.make_box(Vector3(0.035, 0.17, 0.045), wood_dark, Vector3(side * 0.13, 0.42, 0.03))
+		brace.rotation.z = -side * 0.8
+		_add_body(brace, wood_dark, frame)
+	_add_body(ArtStyle3D.make_box(Vector3(0.25, 0.03, 0.02), wood_dark, Vector3(0.0, 0.37, 0.012)), wood_dark, frame)
+	_add_body(ArtStyle3D.make_box(Vector3(0.58, 0.09, 0.11), wood, Vector3(0.0, 0.52, 0.035)), wood, frame)
+	_add_body(ArtStyle3D.make_box(Vector3(0.54, 0.035, 0.1), snow, Vector3(0.0, 0.575, 0.03)), snow, frame)
+	# Team nameboard across the lintel, the ownership read at any zoom.
+	_add_body(ArtStyle3D.make_box(Vector3(0.26, 0.075, 0.03), team, Vector3(0.0, 0.52, 0.1)), team, frame)
+
+	_build_portal_rails(wood_dark)
+	if ArtStyle3D.detail_enabled():
+		_build_minecart(Vector3(0.0, 0.0, 0.5))
+		_build_portal_lamp(Vector3(0.3, 0.0, 0.3))
+
+
+func _build_portal_rails(wood_dark: Color) -> void:
+	for i in range(5):
+		_add_body(ArtStyle3D.make_box(Vector3(0.24, 0.02, 0.035), wood_dark,
+			Vector3(0.0, 0.012, 0.22 + i * 0.1)), wood_dark)
+	for side: float in [-1.0, 1.0]:
+		_add_body(ArtStyle3D.make_box(Vector3(0.018, 0.025, 0.5), ArtStyle3D.PALETTE.steel,
+			Vector3(side * 0.075, 0.032, 0.42)), ArtStyle3D.PALETTE.steel)
+
+
+func _build_minecart(at: Vector3) -> void:
+	var steel: Color = ArtStyle3D.PALETTE.steel
+	var coal: Color = ArtStyle3D.PALETTE.coal
+	var ore: Color = ArtStyle3D.PALETTE.ore_bright
+	_add_body(ArtStyle3D.make_box(Vector3(0.17, 0.1, 0.22), steel, at + Vector3(0.0, 0.12, 0.0)), steel.darkened(0.25))
+	_add_body(ArtStyle3D.make_box(Vector3(0.19, 0.022, 0.24), steel, at + Vector3(0.0, 0.175, 0.0)), steel)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			var wheel := ArtStyle3D.make_cylinder(0.034, 0.02, coal, 8, at + Vector3(x * 0.08, 0.055, z * 0.065))
+			wheel.rotation.z = PI * 0.5
+			_add_body(wheel, coal)
+	# Heaped ore.
+	for i in range(5):
+		var chunk := ArtStyle3D.make_cone(0.045, 0.07, ore, 5,
+			at + Vector3((i % 3 - 1) * 0.045, 0.205, (i / 3) * 0.08 - 0.045))
+		chunk.rotation = Vector3(0.3 * (i - 2), i * 1.3, 0.2)
+		_add_body(chunk, ore)
+
+
+func _build_portal_lamp(at: Vector3) -> void:
+	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
+	_add_body(ArtStyle3D.make_cylinder(0.018, 0.4, wood_dark, 5, at + Vector3(0.0, 0.2, 0.0)), wood_dark)
+	var head := ArtStyle3D.make_box(Vector3(0.07, 0.09, 0.07), Color.WHITE, at + Vector3(0.0, 0.43, 0.0))
+	head.name = "PortalLamp"
+	head.set_material_override(_lantern_head_material(true))
+	add_child(head)
+	var light := OmniLight3D.new()
+	light.name = "PortalLight"
+	light.light_color = ArtStyle3D.PALETTE.lamp_warm
+	light.light_energy = 0.35
+	light.omni_range = 1.1
+	light.position = at + Vector3(-0.08, 0.42, 0.08)
+	add_child(light)
+
+
+## Faceted half-dome of rock; `reach` trims it to the crown for the snow cap.
+static func _make_outcrop(reach: float, lift: float) -> MeshInstance3D:
+	const RINGS := 5
+	const SIDES := 11
+	var rings: Array[PackedVector3Array] = []
+	for ring in range(RINGS + 1):
+		var r := reach * ring / RINGS
+		var line := PackedVector3Array()
+		for side in range(SIDES):
+			var id := Vector2i(side, roundi(r * 10.0))
+			var angle := TAU * (side + (ArtStyle3D.cell_hash(id, 941) - 0.5) * 0.5) / SIDES
+			var wobble := 1.0 + (ArtStyle3D.cell_hash(id, 942) - 0.5) * 0.2 * r
+			var rough := 1.0 if ring == 0 else 0.93 + 0.14 * ArtStyle3D.cell_hash(id, 943)
+			var height := 0.56 * pow(maxf(0.0, 1.0 - r * r), 0.7) * rough
+			var y := height + lift * (1.0 - r * 0.6)
+			# The rock stops short of the leaning portal plane, so nothing
+			# grows through the mouth.
+			var front := PORTAL_FOOT.z - 0.06 + lift * 0.6 - y * tan(PORTAL_LEAN)
+			line.append(Vector3(cos(angle) * r * wobble * 0.5, y, minf(sin(angle) * r * wobble * 0.42 - 0.2, front)))
+		rings.append(line)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for ring in range(RINGS):
+		for side in range(SIDES):
+			var next := (side + 1) % SIDES
+			for v: Vector3 in [rings[ring][side], rings[ring + 1][side], rings[ring + 1][next],
+					rings[ring][side], rings[ring + 1][next], rings[ring][next]]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	return mi
 
 
 # ─── Ladder: two rails + detail-gated rungs ───
@@ -636,6 +736,8 @@ func _build_mine_entry() -> void:
 func _build_ladder(s: Node2D) -> void:
 	var top: Vector2 = s.get("top_position")
 	var bottom: Vector2 = s.get("bottom_position")
+	if bottom.y > GridWorld.CELL_SIZE:
+		top.y = maxf(top.y, GridWorld.CELL_SIZE)
 	var top3 := Vector3(top.x * WORLD_SCALE, 0.0, top.y * WORLD_SCALE)
 	var bottom3 := Vector3(bottom.x * WORLD_SCALE, 0.0, bottom.y * WORLD_SCALE)
 	var dir := bottom3 - top3
@@ -768,9 +870,7 @@ func refresh(underground_view: bool) -> void:
 		if _ground_terrain != null:
 			var gp: Vector2 = entity.global_position
 			position.y = float(_ground_terrain.call("world_height_at", gp.x * WORLD_SCALE, gp.y * WORLD_SCALE))
-	var layer_ok := true
-	if not _shows_in_both_layers:
-		layer_ok = (_underground_structure == underground_view)
+	var layer_ok := _underground_structure == underground_view
 	# The 2D sim only flips .visible per fog on enemy buildings/traps; every
 	# other enemy structure stays visible and is merely covered by the fog
 	# overlay. Mirror the fog honestly here: unexplored hides, remembered

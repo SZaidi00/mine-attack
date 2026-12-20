@@ -39,9 +39,7 @@ const DEPLETED_ORE_COLOR := ArtStyle3D.PALETTE.wood_dark
 const WALL_DAMAGED_COLOR := Color("#8E3228")
 const BORDER_WALL_COLOR := ArtStyle3D.PALETTE.night
 const ORE_TIER_BRIGHT := ArtStyle3D.PALETTE.ore_bright
-const DIRT_SHALLOW_COLOR := Color("#4A4850")
-const DIRT_MID_COLOR := ArtStyle3D.PALETTE.rock
-const DIRT_DEEP_COLOR := ArtStyle3D.PALETTE.rock_dark
+const ORE_VEIN_MIX: float = 0.2
 const FOG_VOID_TINT := ArtStyle3D.PALETTE.fog_void
 const FOG_SHADOW_TINT := ArtStyle3D.PALETTE.rock_dark
 ## Plan 13 floor décor lifts: seams sit just above the flat floor but stay
@@ -50,6 +48,14 @@ const FLOOR_SEAM_LIFT: float = 0.002
 const FLOOR_SEAM_SALT := 913
 const FLOOR_SEAM_CHANCE: float = 0.42
 const FLOOR_COLOR_SALT := 911
+## Carved-rock relief: undug cells are extruded to Presentation3D.ROCK_HEIGHT
+## and their top corners pull back from every open neighbor, which leaves
+## sloped, watertight tunnel walls that stay readable from above.
+const WALL_SLOPE: float = 0.075
+const ROCK_JITTER: float = 0.022
+const ROCK_SALT := 921
+const CRUST_COLOR := ArtStyle3D.PALETTE.snow_shadow
+const OPEN_STRIDE: int = CHUNK_COLS + 2
 
 var _grid: GridWorld
 var _map_definition: MapDefinition
@@ -71,6 +77,9 @@ var _last_snow_step := -1
 ## spawning/culling a structure proxy (signal from main_3d); true at setup so
 ## the first rebuild batch stamps the initial board.
 var _clearances_dirty := true
+## Open/solid scratch map of the chunk being rebuilt plus a one-cell border.
+var _open := PackedByteArray()
+var _open_origin := Vector2i.ZERO
 var _snow_level := 0.0  # 0..1 surface snow accumulation (presentation only)
 var _snow_target := 0.0
 var _pulse_time := 0.0
@@ -187,9 +196,16 @@ func uses_lit_terrain() -> bool:
 ## deterministic height field the render pass samples, so a query lands on
 ## the visible ground (the underground layer is flat 0). The camera rig's
 ## zoom-to-cursor ray marches against this.
+##
+## While the underground view is up, undug rock answers with its block height
+## and tunnels with 0, so order markers and clicks land on what is drawn.
 func world_height_at(world_x: float, world_z: float) -> float:
 	if height_field == null:
 		return 0.0
+	if _underground_view and world_z > 0.0 and _grid != null:
+		var cell := Vector2i(floori(world_x / HeightField3D.CELL_WORLD), floori(world_z / HeightField3D.CELL_WORLD))
+		if cell.y > GridWorld.Y_MIN:
+			return 0.0 if _is_open(cell) else Presentation3D.ROCK_HEIGHT
 	return height_field.height_at(world_x, world_z)
 
 
@@ -246,18 +262,26 @@ func set_underground_view(underground: bool) -> void:
 
 
 func _on_cell_destroyed(grid_pos: Vector2i) -> void:
-	_dirty[_chunk_key_for(grid_pos)] = true
+	_mark_cell_dirty(grid_pos)
+
+
+## A cell also shapes its neighbors' walls, so a change on a chunk border has
+## to rebuild the chunk next door as well.
+func _mark_cell_dirty(pos: Vector2i) -> void:
+	for dy in [-1, 1]:
+		for dx in [-1, 1]:
+			_dirty[_chunk_key_for(pos + Vector2i(dx, dy))] = true
 
 
 func _on_cells_revealed(cells: Array) -> void:
 	for pos in cells:
-		_dirty[_chunk_key_for(pos)] = true
+		_mark_cell_dirty(pos)
 
 
 func _on_cave_in(center: Vector2i) -> void:
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
-			_dirty[_chunk_key_for(center + Vector2i(dx, dy))] = true
+			_mark_cell_dirty(center + Vector2i(dx, dy))
 
 
 func _on_world_changed(_arg1: Variant = null, _arg2: Variant = null) -> void:
@@ -301,7 +325,7 @@ func _process(delta: float) -> void:
 		if _grid != null and _grid.player_fog_revision != _seen_fog_revision:
 			_seen_fog_revision = _grid.player_fog_revision
 			for cell in _grid.consume_player_fog_changes():
-				_dirty[_chunk_key_for(cell)] = true
+				_mark_cell_dirty(cell)
 	_backstop_accum += delta
 	if _backstop_accum >= BACKSTOP_INTERVAL:
 		_backstop_accum = 0.0
@@ -345,6 +369,9 @@ func _rebuild_chunk(key: Vector2i) -> void:
 	var max_ore := 0
 	if _underground_view:
 		max_ore = _max_ore_value(x_start, y_start)
+		_scan_open_cells(x_start, y_start)
+		# Faceted rock; without this generate_normals() would melt the blocks.
+		st.set_smooth_group(-1)
 	for dy in range(CHUNK_ROWS):
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
@@ -356,9 +383,16 @@ func _rebuild_chunk(key: Vector2i) -> void:
 				# before skipping, so tunnels read as carved mine instead of
 				# holes in the board. The sim never gains a Cell for it.
 				if _is_excavated_floor(pos):
-					_add_excavated_floor(st, pos)
+					if _is_open(pos):
+						_add_excavated_floor(st, pos)
+					else:
+						# Never-seen tunnels look like the solid rock around them.
+						_add_rock_block(st, pos, FOG_VOID_TINT)
 				continue
 			if _underground_view and _grid.is_surface_row(pos.y):
+				# The frozen crust closes the mine off from the surface above.
+				if pos.y == GridWorld.Y_MIN:
+					_add_rock_block(st, pos, CRUST_COLOR.darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT)))
 				continue
 			if not _underground_view and not _grid.is_surface_row(pos.y):
 				continue
@@ -384,6 +418,9 @@ func _rebuild_chunk(key: Vector2i) -> void:
 					color = FOG_VOID_TINT
 				1:
 					color = color.lerp(FOG_SHADOW_TINT, 0.8)
+			if _underground_view:
+				_add_rock_block(st, pos, color)
+				continue
 			_add_quad(st, cx, cz, color, heights[0], heights[1], heights[2], heights[3])
 	if LIT_TERRAIN:
 		# Shared surface corners smooth into continuous dunes; differing cell
@@ -413,6 +450,100 @@ func _corner_heights(pos: Vector2i, _cell: GridWorld.Cell) -> Array[float]:
 		height_field.height_at_cell(pos.x + 1, pos.y + 1),
 		height_field.height_at_cell(pos.x, pos.y + 1),
 	]
+
+
+## True when the player can see into this cell as open space: a dug tunnel or
+## molten lava. Cells hidden by fog always count as solid, so wall geometry
+## can never give away a tunnel the player has not seen.
+func _is_open(pos: Vector2i) -> bool:
+	if pos.y <= GridWorld.Y_MIN or pos.y > GridWorld.Y_MAX \
+			or pos.x < GridWorld.X_MIN or pos.x > GridWorld.X_MAX:
+		return false
+	var fog := _grid.fog_state_at(GameManager.Team.PLAYER, pos)
+	if fog == 0:
+		return false
+	var cell: GridWorld.Cell = _grid.get_cell(pos)
+	if cell == null or cell.type == GridWorld.CellType.EMPTY:
+		return true
+	# Lava renders as a molten pool only while visible (the glow pass).
+	return fog == 2 and (cell.type == GridWorld.CellType.LAVA
+		or (cell.type == GridWorld.CellType.MAGMA_ROCK and _has_lava_neighbor(pos)))
+
+
+func _scan_open_cells(x_start: int, y_start: int) -> void:
+	_open_origin = Vector2i(x_start - 1, y_start - 1)
+	_open.resize(OPEN_STRIDE * (CHUNK_ROWS + 2))
+	for dy in range(CHUNK_ROWS + 2):
+		for dx in range(OPEN_STRIDE):
+			_open[dy * OPEN_STRIDE + dx] = int(_is_open(_open_origin + Vector2i(dx, dy)))
+
+
+func _open_at(x: int, y: int) -> bool:
+	return _open[(y - _open_origin.y) * OPEN_STRIDE + x - _open_origin.x] != 0
+
+
+## Top vertex of the rock lattice corner (x, y). Every solid cell touching the
+## corner derives the same point, which keeps tops and walls watertight.
+func _rock_corner(x: int, y: int) -> Vector3:
+	var push := Vector2.ZERO
+	if _open_at(x - 1, y - 1):
+		push += Vector2(1.0, 1.0)
+	if _open_at(x, y - 1):
+		push += Vector2(-1.0, 1.0)
+	if _open_at(x - 1, y):
+		push += Vector2(1.0, -1.0)
+	if _open_at(x, y):
+		push += Vector2(-1.0, -1.0)
+	push = push.clamp(-Vector2.ONE, Vector2.ONE) * WALL_SLOPE
+	var id := Vector2i(x, y)
+	var jitter := Vector3(
+		ArtStyle3D.cell_hash(id, ROCK_SALT + 1) - 0.5,
+		ArtStyle3D.cell_hash(id, ROCK_SALT + 2) - 0.5,
+		ArtStyle3D.cell_hash(id, ROCK_SALT + 3) - 0.5) * 2.0 * ROCK_JITTER
+	return Vector3(x * HeightField3D.CELL_WORLD + push.x, Presentation3D.ROCK_HEIGHT,
+		y * HeightField3D.CELL_WORLD + push.y) + jitter
+
+
+## One undug cell: a rough top plus a sloped wall toward each open neighbor.
+func _add_rock_block(st: SurfaceTool, pos: Vector2i, color: Color) -> void:
+	var t00 := _rock_corner(pos.x, pos.y)
+	var t10 := _rock_corner(pos.x + 1, pos.y)
+	var t11 := _rock_corner(pos.x + 1, pos.y + 1)
+	var t01 := _rock_corner(pos.x, pos.y + 1)
+	_add_face(st, t00, t10, t11, t01, color, color)
+	var lip := color.lightened(0.16)
+	var foot := color.darkened(0.45)
+	if _open_at(pos.x, pos.y + 1):
+		_add_wall(st, t01, t11, Vector2i(pos.x, pos.y + 1), Vector2i(pos.x + 1, pos.y + 1), lip, foot)
+	if _open_at(pos.x, pos.y - 1):
+		_add_wall(st, t10, t00, Vector2i(pos.x + 1, pos.y), pos, lip, foot)
+	if _open_at(pos.x + 1, pos.y):
+		_add_wall(st, t11, t10, Vector2i(pos.x + 1, pos.y + 1), Vector2i(pos.x + 1, pos.y), lip, foot)
+	if _open_at(pos.x - 1, pos.y):
+		_add_wall(st, t00, t01, pos, Vector2i(pos.x, pos.y + 1), lip, foot)
+
+
+## Wall between two top corners and the floor-level lattice points below them.
+func _add_wall(st: SurfaceTool, top_a: Vector3, top_b: Vector3, foot_a: Vector2i, foot_b: Vector2i, lip: Color, foot: Color) -> void:
+	var a := Vector3(foot_a.x, 0.0, foot_a.y) * HeightField3D.CELL_WORLD
+	var b := Vector3(foot_b.x, 0.0, foot_b.y) * HeightField3D.CELL_WORLD
+	_add_face(st, top_a, top_b, b, a, lip, foot)
+
+
+## Quad a-b-c-d (clockwise seen from its front); a/b and c/d share a color.
+func _add_face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, ab: Color, cd: Color) -> void:
+	st.set_color(ab)
+	st.add_vertex(a)
+	st.set_color(ab)
+	st.add_vertex(b)
+	st.set_color(cd)
+	st.add_vertex(c)
+	st.set_color(ab)
+	st.add_vertex(a)
+	st.set_color(cd)
+	st.add_vertex(c)
+	st.set_color(cd)
+	st.add_vertex(d)
 
 
 ## Plan 13: true when pos is genuine excavated space — a real in-bounds
@@ -578,15 +709,17 @@ func _cell_color(cell: GridWorld.Cell, pos: Vector2i, max_ore: int) -> Color:
 		GridWorld.CellType.SURFACE_GROUND:
 			return _surface_color(pos, lerpf(0.45, 1.0, _snow_level))
 		GridWorld.CellType.DIRT:
-			return _dirt_color(cell.layer)
+			return _dirt_color(cell.layer).lightened(ArtStyle3D.cell_hash(pos, ROCK_SALT + 4) * 0.04)
 		GridWorld.CellType.ORE:
 			var tier := ArtStyle3D.PALETTE.rust
 			if max_ore > 0:
 				tier = tier.lerp(ORE_TIER_BRIGHT, clampf(float(cell.coin_value) / float(max_ore), 0.0, 1.0) * 0.7)
 			if cell.coin_value > 0:
 				var frac := clampf(1.0 - float(cell.coin_remaining) / float(cell.coin_value), 0.0, 1.0)
-				return tier.lerp(DEPLETED_ORE_COLOR, frac)
-			return tier
+				tier = tier.lerp(DEPLETED_ORE_COLOR, frac)
+			# Veins run through the host rock; the crystals on top carry the
+			# richness read (TerrainDetail3D).
+			return _dirt_color(cell.layer).lerp(tier, ORE_VEIN_MIX)
 		GridWorld.CellType.WALL:
 			if _grid.is_central_wall(pos):
 				return ArtStyle3D.PALETTE.steel.lerp(WALL_DAMAGED_COLOR, 1.0 - _grid.get_wall_hp_ratio())
@@ -621,8 +754,4 @@ func _surface_color(pos: Vector2i, snow_mix: float) -> Color:
 
 
 func _dirt_color(layer: int) -> Color:
-	if layer <= 2:
-		return DIRT_SHALLOW_COLOR
-	if layer <= 4:
-		return DIRT_MID_COLOR
-	return DIRT_DEEP_COLOR
+	return ArtStyle3D.STRATA[clampi(layer, 1, ArtStyle3D.STRATA.size()) - 1]

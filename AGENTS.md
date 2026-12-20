@@ -48,7 +48,7 @@ mine-attack/
 │   ├── units/         # unit.gd + helper modules, projectile.gd, unit_pigeon.gd
 │   ├── three_d/       # Phase 1 2.5D port + Phase 2 art pass presentation layer
 │   │                  # (sim -> render only): main_3d.gd (shell + 45deg-FOV camera
-│   │                  # rig, 55deg surface / 82.5deg underground pitches, 0.25s
+│   │                  # rig, 55deg surface / 68deg underground pitches, 0.25s
 │   │                  # Tab tween, dolly 12 within 3-16 (3-10 underground),
 │   │                  # zoom-to-cursor, pose_camera(), minimal shake,
 │   │                  # wall-clock endgame cinematic (swoop + push-in to the
@@ -180,6 +180,18 @@ mine-attack/
 │   │                  # WeatherManager warning/start signals), and the emission
 │   │                  # hierarchy retune (telegraphs 3.2 > tracers 2.2-2.6 >
 │   │                  # ambient lava/lanterns 0.7-1.8 > decorative embers 0.9),
+│   │                  # plus the underground overhaul (2026-12): terrain_3d.gd extrudes
+│   │                  # undug cells to Presentation3D.ROCK_HEIGHT with sloped walls toward
+│   │                  # open cells (cells the player's fog has never seen always count as
+│   │                  # solid, so relief cannot reveal a tunnel; floors stay at 0 where
+│   │                  # units stand; world_height_at() answers both levels while the
+│   │                  # underground view is up), per-layer rock colors in
+│   │                  # ArtStyle3D.STRATA, mine_lights_3d.gd (shaft lamp + pooled crew
+│   │                  # headlamps, 0/5/12 by preset), depth_ruler.gd (L1-L7 ruler with
+│   │                  # lock reasons and the mining-limit line). The mine entry is a
+│   │                  # procedural timber portal (surface-only; mine_headframe.glb is no
+│   │                  # longer used) and ladders are underground-only; climbers change
+│   │                  # layer at the crust,
 │   │                  # plus fog_3d.gd (R6 opaque #10141C unexplored void,
 │   │                  # deep-rock remembered shadow, corner-averaged RGBA quads;
 │   │                  # edge-only shader drift never reduces hidden opacity;
@@ -194,7 +206,7 @@ mine-attack/
 │   │                  # unexplored information)
 │   └── world/         # grid_world.gd + helper modules, building.gd, mine_entry.gd,
 │                      # ladder.gd, lantern.gd, tower.gd, wall_segment.gd, trap.gd
-├── tests/             # GUT test suite (86 test scripts)
+├── tests/             # GUT test suite (89 test scripts)
 ├── tools/             # export_all.sh, serve_web.py, gen_engineer_sprites.gd,
 │                      # gen_crawler_sprites.gd, gen_unit_glbs.py (R7 deterministic
 │                      # sculpted/textured unit GLBs), gen_prop_glbs.py
@@ -261,8 +273,8 @@ mine-attack/
 > 2D sim, except its clipped 2D WeatherOverlay, which is disabled because the
 > 3D shell provides full-depth weather; the 3D camera rig follows
 > `PlayerController.view_mode_changed` for Tab. Visual-revamp R5 tweens the
-> rig in 0.25s between the 55deg surface perspective and 82.5deg underground
-> plane, caps underground dolly at 10 (surface stays 3-16), and exposes
+> rig in 0.25s between the 55deg surface perspective and 68deg underground
+> view (equal slant distance at every pitch, separate zoom remembered per layer), caps underground dolly at 10 (surface stays 3-16), and exposes
 > `pose_camera()` for deterministic harness shots. 3D-rework Phase 1 (roadmap/3d-rework/) added the combat-feedback
 > layer: MultiMesh selection/hover ground rings (selection_rings_3d.gd),
 > pooled glowing projectile tracers (projectile_proxies_3d.gd), HP bars that

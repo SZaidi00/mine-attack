@@ -1,17 +1,39 @@
+## Seeded noninteractive scenery behind the playable band: a snowfield that
+## rolls up into foothills and one continuous, eroded mountain massif, plus
+## tiered snow-dusted pines. The massif is a single deterministic height
+## function (a field of seeded peaks with ridge arms, domain warp and ridged
+## erosion noise) tessellated into RIDGE_LAYERS depth bands that share their
+## border vertices, so the range has real saddles, spurs and valleys instead of
+## separate cones. Everything stays outside playable cells and is hidden
+## underground. Presentation only.
 class_name Backdrop3D
 extends Node3D
 
 const CELL_WORLD: float = 0.32
 const GROUND_Y: float = -0.28
 const RIDGE_LAYERS: int = 3
+## Grid step of the massif tessellation (Potato uses the coarse step).
+const MASSIF_STEP: float = 0.2
+const MASSIF_STEP_COARSE: float = 0.45
+const MASSIF_DEPTH: float = 18.0
+const MASSIF_SIDE: float = 11.0
+## How much of the smooth normal is mixed into the facet normal: facets keep
+## the low-poly house style, the blend keeps slopes from looking like paper.
+const NORMAL_SMOOTHING: float = 0.7
+const PINE_COUNT: int = 170
 
 var layout_log: Array[Dictionary] = []
 var detail_log: Array[Dictionary] = []
 var _seed: int = 0
 var _underground: bool = false
+var _rear_z: float = 0.0
 var _large_forms: Node3D
 var _details: Node3D
 var _vertex_material: StandardMaterial3D
+## Peaks bucketed by whole world units of x, so height samples stay cheap.
+var _peak_buckets: Dictionary = {}
+var _warp := FastNoiseLite.new()
+var _erosion := FastNoiseLite.new()
 
 
 func setup(grid: GridWorld) -> void:
@@ -19,6 +41,7 @@ func setup(grid: GridWorld) -> void:
 	for child in get_children():
 		child.free()
 	layout_log.clear()
+	_peak_buckets.clear()
 	detail_log.clear()
 	_large_forms = Node3D.new()
 	_large_forms.name = "LargeForms"
@@ -28,14 +51,24 @@ func setup(grid: GridWorld) -> void:
 	add_child(_details)
 	_vertex_material = StandardMaterial3D.new()
 	_vertex_material.vertex_color_use_as_albedo = true
+	_vertex_material.vertex_color_is_srgb = true
 	_vertex_material.roughness = ArtStyle3D.MATERIAL_ROUGHNESS
-	_vertex_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var rear_z := (GridWorld.SURFACE_TOP - 1) * CELL_WORLD - 0.6
+	_warp.seed = _seed * 17 + 71
+	_warp.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_warp.frequency = 0.32
+	_warp.fractal_octaves = 2
+	_erosion.seed = _seed * 23 + 133
+	_erosion.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_erosion.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_erosion.frequency = 0.26
+	_erosion.fractal_octaves = 2
+	_rear_z = (GridWorld.SURFACE_TOP - 1) * CELL_WORLD - 0.6
 	var min_x := (GridWorld.X_MIN - 1) * CELL_WORLD
 	var max_x := (GridWorld.X_MAX + 2) * CELL_WORLD
-	_build_ground(min_x, max_x, rear_z)
-	_build_ridges(min_x, max_x, rear_z)
-	_build_distant_pines(min_x, max_x, rear_z)
+	_build_ground(min_x, max_x)
+	_place_peaks(min_x, max_x)
+	_build_massif(min_x, max_x)
+	_build_distant_pines(min_x, max_x)
 	apply_quality()
 	set_underground_view(_underground)
 
@@ -54,87 +87,196 @@ func layout_signature() -> Dictionary:
 	return {"mountains": layout_log.duplicate(true), "pines": detail_log.duplicate(true)}
 
 
-func _build_ground(min_x: float, max_x: float, rear_z: float) -> void:
+static func snowfield_color() -> Color:
+	return ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.62)
+
+
+func _build_ground(min_x: float, max_x: float) -> void:
 	var ground := MeshInstance3D.new()
 	ground.name = "GroundSkirt"
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(max_x - min_x + 44.0, 44.0)
+	# Reaches well past the camera's southern pan limit so no void edge shows.
+	plane.size = Vector2(max_x - min_x + 60.0, 70.0)
 	ground.mesh = plane
-	ground.position = Vector3((min_x + max_x) * 0.5, GROUND_Y, rear_z - 12.0)
-	var color := ArtStyle3D.PALETTE.night.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.12)
-	ground.set_material_override(ArtStyle3D.get_material(color))
+	ground.position = Vector3((min_x + max_x) * 0.5, GROUND_Y - 0.01, 0.0)
+	ground.set_material_override(ArtStyle3D.get_material(snowfield_color()))
 	_large_forms.add_child(ground)
 
 
-func _build_ridges(min_x: float, max_x: float, rear_z: float) -> void:
+## Three staggered rows of peaks, taller with distance.
+func _place_peaks(min_x: float, max_x: float) -> void:
 	for layer in range(RIDGE_LAYERS):
 		var rng := RandomNumberGenerator.new()
 		rng.seed = _seed + 700 + layer * 101
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var x := min_x - 9.0
-		while x < max_x + 9.0:
-			var radius_x := rng.randf_range(1.0, 2.2) * (1.0 + layer * 0.12)
-			var radius_z := rng.randf_range(0.7, 1.3)
-			var height := rng.randf_range(0.65, 1.1) + layer * 0.5
-			var center_z := rear_z - 3.2 - layer * 2.2 - radius_z
-			var peak := Vector3(x + rng.randf_range(-0.35, 0.35) * radius_x, GROUND_Y + height, center_z + rng.randf_range(-0.25, 0.25))
-			var base: Array[Vector3] = []
-			var snow_line: Array[Vector3] = []
-			for side in range(5):
-				var angle := TAU * side / 5.0
-				var point := Vector3(x + cos(angle) * radius_x, GROUND_Y, center_z + sin(angle) * radius_z)
-				base.append(point)
-				snow_line.append(point.lerp(peak, 0.72))
-			for side in range(5):
-				var next := (side + 1) % 5
-				var rock := ArtStyle3D.PALETTE.rock.lerp(ArtStyle3D.PALETTE.night, 0.28 + layer * 0.12 + side * 0.035)
-				var snow := ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.30 + layer * 0.15 + side * 0.025) if height >= 1.05 else rock.lightened(0.08)
-				_add_triangle(st, base[side], base[next], snow_line[side], rock)
-				_add_triangle(st, base[next], snow_line[next], snow_line[side], rock.darkened(0.06))
-				_add_triangle(st, snow_line[side], snow_line[next], peak, snow)
+		var x := min_x - MASSIF_SIDE + rng.randf_range(0.0, 2.0)
+		while x < max_x + MASSIF_SIDE:
+			var height := rng.randf_range(0.9, 1.9) + layer * 0.8
+			var radius := height * rng.randf_range(0.98, 1.2)
+			var z := _rear_z - 5.0 - layer * 4.1 + rng.randf_range(-0.5, 0.5)
 			layout_log.append({
-				"layer": layer, "x": x, "z": center_z, "height": height,
-				"front_z": center_z + radius_z, "back_z": center_z - radius_z,
+				"layer": layer, "x": x, "z": z, "height": height, "radius": radius,
+				"arms": rng.randi_range(3, 5), "phase": rng.randf() * TAU,
+				"front_z": z + radius, "back_z": z - radius,
 			})
-			x += radius_x * rng.randf_range(1.45, 1.95)
-		st.generate_normals()
+			for bucket in range(floori(x - radius * 1.3), floori(x + radius * 1.3) + 1):
+				if not _peak_buckets.has(bucket):
+					_peak_buckets[bucket] = []
+				(_peak_buckets[bucket] as Array).append(layout_log.back())
+			x += radius * rng.randf_range(0.95, 1.45)
+
+
+## World height of the backdrop at a point (GROUND_Y on the flat snowfield).
+func height_at(x: float, z: float) -> float:
+	var behind := _rear_z - z
+	if behind <= 0.0:
+		return GROUND_Y
+	var wx := x + _warp.get_noise_2d(x, z) * 0.55
+	var wz := z + _warp.get_noise_2d(x + 91.0, z - 37.0) * 0.55
+	var best := 0.0
+	var second := 0.0
+	for peak: Dictionary in _peak_buckets.get(floori(wx), []):
+		var radius: float = peak["radius"]
+		var dx: float = wx - float(peak["x"])
+		if absf(dx) > radius * 1.3:
+			continue
+		var dz: float = wz - float(peak["z"])
+		if absf(dz) > radius * 1.3:
+			continue
+		# Ridge arms: the footprint bulges along a few spurs per peak.
+		var reach := radius * (1.0 + 0.24 * cos(atan2(dz, dx) * float(peak["arms"]) + float(peak["phase"])))
+		var t := 1.0 - sqrt(dx * dx + dz * dz) / reach
+		if t <= 0.0:
+			continue
+		var h: float = float(peak["height"]) * pow(t, 1.15)
+		if h > best:
+			second = best
+			best = h
+		elif h > second:
+			second = h
+	# Overlapping flanks pile up a little, which makes saddles between peaks.
+	var mass := best + second * 0.2
+	var ridged := _erosion.get_noise_2d(x, z)
+	mass *= 1.0 + 0.13 * ridged
+	# Foothill swell between the board and the first peaks.
+	var swell := (0.5 + 0.5 * _warp.get_noise_2d(x * 0.6 - 20.0, z * 0.6)) * 0.34
+	return GROUND_Y + (mass + swell) * smoothstep(0.0, 3.2, behind)
+
+
+func _build_massif(min_x: float, max_x: float) -> void:
+	var step := MASSIF_STEP if ArtStyle3D.detail_enabled() else MASSIF_STEP_COARSE
+	var x0 := min_x - MASSIF_SIDE
+	var cols := int(ceil((max_x - min_x + MASSIF_SIDE * 2.0) / step))
+	var rows := int(ceil(MASSIF_DEPTH / step))
+	var points: Array[PackedVector3Array] = []
+	for row in range(rows + 1):
+		var line := PackedVector3Array()
+		line.resize(cols + 1)
+		for col in range(cols + 1):
+			# Jittered lattice: no visible grid rows in the facets.
+			var id := Vector2i(col, row)
+			var px := x0 + col * step
+			var pz := _rear_z - row * step
+			if row > 0:
+				px += (ArtStyle3D.cell_hash(id, 611) - 0.5) * step * 0.45
+				pz += (ArtStyle3D.cell_hash(id, 612) - 0.5) * step * 0.45
+			line[col] = Vector3(px, height_at(px, pz), pz)
+		points.append(line)
+	var normals: Array[PackedVector3Array] = []
+	for row in range(rows + 1):
+		var line := PackedVector3Array()
+		line.resize(cols + 1)
+		for col in range(cols + 1):
+			var ex := points[row][mini(col + 1, cols)] - points[row][maxi(col - 1, 0)]
+			var ez := points[maxi(row - 1, 0)][col] - points[mini(row + 1, rows)][col]
+			line[col] = ez.cross(ex).normalized()
+		normals.append(line)
+	for layer in range(RIDGE_LAYERS):
+		var verts := PackedVector3Array()
+		var norms := PackedVector3Array()
+		var colors := PackedColorArray()
+		for row in range(rows * layer / RIDGE_LAYERS, rows * (layer + 1) / RIDGE_LAYERS):
+			for col in range(cols):
+				var a := Vector2i(col, row)
+				var b := Vector2i(col + 1, row)
+				var c := Vector2i(col + 1, row + 1)
+				var d := Vector2i(col, row + 1)
+				var tris := [[a, d, c], [a, c, b]] if (col + row) % 2 == 0 else [[a, d, b], [b, d, c]]
+				for tri in tris:
+					_add_facet(points, normals, tri, verts, norms, colors)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var ridge := MeshInstance3D.new()
 		ridge.name = "Ridge_%d" % layer
-		ridge.mesh = st.commit()
+		ridge.mesh = mesh
 		ridge.set_material_override(_vertex_material)
 		_large_forms.add_child(ridge)
 
 
-func _add_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
-	for point in [a, b, c]:
-		st.set_color(color)
-		st.add_vertex(point)
+func _add_facet(points: Array[PackedVector3Array], normals: Array[PackedVector3Array], tri: Array,
+		verts: PackedVector3Array, norms: PackedVector3Array, colors: PackedColorArray) -> void:
+	var a: Vector3 = points[tri[0].y][tri[0].x]
+	var b: Vector3 = points[tri[1].y][tri[1].x]
+	var c: Vector3 = points[tri[2].y][tri[2].x]
+	var face := (c - a).cross(b - a).normalized()
+	if face.y < 0.0:
+		face = -face
+	var shade := ArtStyle3D.cell_hash(tri[0], 613 + (tri[1] as Vector2i).x % 2)
+	for id: Vector2i in tri:
+		verts.append(points[id.y][id.x])
+		var smooth_normal: Vector3 = normals[id.y][id.x]
+		norms.append(face.lerp(smooth_normal, NORMAL_SMOOTHING).normalized())
+		# Snow follows the land (smooth normal), with a slight facet lean so
+		# the snow line breaks along facets.
+		colors.append(_ground_color(points[id.y][id.x], smooth_normal.lerp(face, 0.35), shade))
 
 
-func _build_distant_pines(min_x: float, max_x: float, rear_z: float) -> void:
+## Snow caps the summits and settles on gentle ground; steep flanks below the
+## snow line expose banded rock. Distance fades the far rows toward the haze.
+func _ground_color(point: Vector3, normal: Vector3, shade: float) -> Color:
+	var height := point.y - GROUND_Y
+	var field := snowfield_color()
+	var band := 0.5 + 0.5 * sin(point.y * 7.0 + _warp.get_noise_2d(point.x, point.z) * 3.0)
+	var rock: Color = ArtStyle3D.PALETTE.rock.lerp(ArtStyle3D.PALETTE.steel, 0.1 + 0.4 * band)
+	rock = rock.darkened(0.14 * shade)
+	var snow: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, smoothstep(0.8, 2.4, height))
+	var line := 1.25 + 0.35 * _warp.get_noise_2d(point.x * 1.7, point.z * 1.7)
+	var cover := smoothstep(line - 0.18, line + 0.3, height + (normal.y - 0.62) * 1.5)
+	var mountain := rock.lerp(snow, clampf(cover, 0.0, 1.0))
+	var color := field.lerp(mountain, smoothstep(0.2, 0.62, height))
+	var haze := smoothstep(4.0, MASSIF_DEPTH, _rear_z - point.z) * 0.45
+	return color.lerp(ArtStyle3D.PALETTE.night.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.12), haze)
+
+
+func _build_distant_pines(min_x: float, max_x: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed + 1701
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
-	for index in range(40):
-		var x := rng.randf_range(min_x - 5.0, max_x + 5.0)
-		var z := rear_z - rng.randf_range(2.0, 6.5)
-		var height := rng.randf_range(0.45, 0.95)
-		var radius := height * rng.randf_range(0.22, 0.34)
-		var basis := Basis.from_euler(Vector3(0.0, rng.randf() * TAU, 0.0)).scaled(Vector3(radius, height, radius))
-		transforms.append(Transform3D(basis, Vector3(x, GROUND_Y + height * 0.5, z)))
-		colors.append(ArtStyle3D.PALETTE.deep_ice.lerp(ArtStyle3D.PALETTE.rock_dark, rng.randf() * 0.45))
+	for index in range(PINE_COUNT):
+		var x := rng.randf_range(min_x - 6.0, max_x + 6.0)
+		var z := _rear_z - 0.7 - pow(rng.randf(), 0.8) * 4.6
+		var height := rng.randf_range(0.34, 0.72)
+		var roll := rng.randf()
+		var yaw := rng.randf() * TAU
+		# Groves: noise thins the scatter, and trees stop at the tree line.
+		if _warp.get_noise_2d(x * 0.9, z * 0.9 + 55.0) < roll * 0.5 - 0.22:
+			continue
+		var ground := height_at(x, z)
+		if ground - GROUND_Y > 0.85:
+			continue
+		var basis := Basis.from_euler(Vector3(0.0, yaw, 0.0)).scaled(Vector3.ONE * height)
+		transforms.append(Transform3D(basis, Vector3(x, ground - 0.02, z)))
+		colors.append(Color.WHITE.darkened(roll * 0.3))
 		detail_log.append({"x": x, "z": z, "height": height})
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = 1.0
-	mesh.height = 1.0
-	mesh.radial_segments = 5
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
-	multimesh.mesh = mesh
+	multimesh.mesh = _pine_mesh()
 	multimesh.instance_count = transforms.size()
 	for index in range(transforms.size()):
 		multimesh.set_instance_transform(index, transforms[index])
@@ -144,3 +286,30 @@ func _build_distant_pines(min_x: float, max_x: float, rear_z: float) -> void:
 	pines.multimesh = multimesh
 	pines.set_material_override(_vertex_material)
 	_details.add_child(pines)
+
+
+## Unit-height pine: a trunk and three overlapping skirts, each shading from
+## dark needles at the rim to snow at its crown.
+static func _pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var needles: Color = ArtStyle3D.PALETTE.pine.darkened(0.25)
+	var frost: Color = ArtStyle3D.PALETTE.snow_shadow
+	_add_cone(st, 0.0, 0.2, 0.05, 5, ArtStyle3D.PALETTE.wood_dark, ArtStyle3D.PALETTE.wood_dark)
+	_add_cone(st, 0.12, 0.6, 0.29, 7, needles, needles.lerp(frost, 0.35))
+	_add_cone(st, 0.36, 0.8, 0.215, 7, needles, needles.lerp(frost, 0.55))
+	_add_cone(st, 0.6, 1.0, 0.14, 7, needles.lightened(0.05), frost)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _add_cone(st: SurfaceTool, y0: float, y1: float, radius: float, sides: int, rim: Color, tip: Color) -> void:
+	for side in range(sides):
+		var a0 := TAU * side / sides
+		var a1 := TAU * (side + 1) / sides
+		st.set_color(tip)
+		st.add_vertex(Vector3(0.0, y1, 0.0))
+		st.set_color(rim)
+		st.add_vertex(Vector3(cos(a0) * radius, y0, sin(a0) * radius))
+		st.set_color(rim)
+		st.add_vertex(Vector3(cos(a1) * radius, y0, sin(a1) * radius))

@@ -66,7 +66,7 @@ const SALT_SUPPORT_HEIGHT := 1201
 const SALT_PEBBLE := 1210
 const SALT_PEBBLE_KIND := 1211
 const SALT_PEBBLE_SIDE := 1212
-const SUPPORT_CHANCE: float = 0.16
+const SUPPORT_CHANCE: float = 0.26
 const ROCK_PEBBLE_CHANCE: float = 0.3
 const DEPLETED_ORE_PEBBLE_CHANCE: float = 0.24
 ## Timber frame dims (world units): small doorframe silhouettes that stay
@@ -180,7 +180,7 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 					if Probe3D.enabled:
 						scatter_us += Time.get_ticks_usec() - scatter_start
 	if not crystals_xf.is_empty():
-		holder.add_child(_make_multimesh(_cone(), crystals_xf, crystals_col, _detail_material()))
+		holder.add_child(_make_multimesh(_crystal(), crystals_xf, crystals_col, _crystal_material()))
 	if not drifts_xf.is_empty():
 		holder.add_child(_make_multimesh(_cone(), drifts_xf, drifts_col, _detail_material()))
 	if not embers_xf.is_empty():
@@ -206,16 +206,24 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 
 
 func _add_crystals(pos: Vector2i, cx: float, cz: float, cell: GridWorld.Cell, xforms: Array[Transform3D], colors: Array[Color]) -> void:
-	var count := 1 + int(ArtStyle3D.cell_hash(pos, 3) * 2.999)
+	var count := 2 + int(ArtStyle3D.cell_hash(pos, 3) * 2.999)
 	count = maxi(1, int(round(count * ArtStyle3D.particle_mult())))
-	var richness := clampf(float(cell.coin_value) / 40.0, 0.0, 1.0)
+	var richness := clampf(float(cell.coin_value) / 120.0, 0.0, 1.0)
+	# Exhausted veins keep one dull stub, so a spent tile is obvious.
+	var left := 1.0
+	if cell.coin_value > 0:
+		left = clampf(float(cell.coin_remaining) / float(cell.coin_value), 0.0, 1.0)
+	if GridMining.is_depleted(cell):
+		count = 1
 	for i in range(count):
-		var h := lerpf(0.09, 0.2, ArtStyle3D.cell_hash(pos, 20 + i))
-		var r := lerpf(0.035, 0.06, ArtStyle3D.cell_hash(pos, 30 + i))
-		var ox := (ArtStyle3D.cell_hash(pos, 40 + i) - 0.5) * 0.2
-		var oz := (ArtStyle3D.cell_hash(pos, 50 + i) - 0.5) * 0.2
-		var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, h * 0.35, cz + oz))
-		xf.basis = Basis.from_euler(Vector3(0.0, ArtStyle3D.cell_hash(pos, 60 + i) * TAU, 0.0)).scaled(Vector3(r, h, r))
+		var h := lerpf(0.13, 0.24, ArtStyle3D.cell_hash(pos, 20 + i)) * lerpf(0.45, 1.0, left)
+		var r := lerpf(0.04, 0.065, ArtStyle3D.cell_hash(pos, 30 + i)) * lerpf(0.85, 1.2, richness)
+		var ox := (ArtStyle3D.cell_hash(pos, 40 + i) - 0.5) * 0.16
+		var oz := (ArtStyle3D.cell_hash(pos, 50 + i) - 0.5) * 0.16
+		# Clusters splay outward from the tile center.
+		var lean := Vector3(oz, 0.0, -ox) * 4.5
+		var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, Presentation3D.ROCK_HEIGHT + h * 0.35, cz + oz))
+		xf.basis = Basis.from_euler(Vector3(lean.x, ArtStyle3D.cell_hash(pos, 60 + i) * TAU, lean.z)) * Basis.from_scale(Vector3(r, h, r))
 		xforms.append(xf)
 		var tint := ArtStyle3D.PALETTE.rust.lerp(ArtStyle3D.PALETTE.ore_bright, richness)
 		tint = tint.lerp(Color.WHITE, ArtStyle3D.cell_hash(pos, 70 + i) * 0.25)
@@ -340,7 +348,7 @@ func _maybe_add_support(pos: Vector2i, cx: float, cz: float,
 		if n != null and (n.type == GridWorld.CellType.ORE
 				or n.type == GridWorld.CellType.FRESH_ORE):
 			return
-	var height := lerpf(0.26, 0.32, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SUPPORT_HEIGHT)))
+	var height := lerpf(0.30, 0.36, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SUPPORT_HEIGHT)))
 	var half_cell: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
 	var post_span := SUPPORT_LINTEL_L * 0.5 - SUPPORT_POST_W * 0.5
 	# Frame plane sits inside the solid cell, this far off the shared edge.
@@ -354,13 +362,13 @@ func _maybe_add_support(pos: Vector2i, cx: float, cz: float,
 		fz = cz + half_cell - SUPPORT_EDGE_INSET
 	else:
 		fz = cz - half_cell + SUPPORT_EDGE_INSET
-	# Posts stand along the frame axis (x for LEFT/RIGHT faces, z otherwise).
+	# Posts span the shared edge: along z for LEFT/RIGHT faces, x otherwise.
 	var post_a := Vector3(fx, height * 0.5, cz - post_span)
 	var post_b := Vector3(fx, height * 0.5, cz + post_span)
 	var lintel_origin := Vector3(fx, height - SUPPORT_LINTEL_H * 0.5, cz)
 	var post_scale := Vector3(SUPPORT_POST_W, height, SUPPORT_POST_W)
 	var lintel_scale := Vector3(SUPPORT_LINTEL_D, SUPPORT_LINTEL_H, SUPPORT_LINTEL_L)
-	if face == Vector2i.LEFT or face == Vector2i.RIGHT:
+	if face == Vector2i.UP or face == Vector2i.DOWN:
 		post_a = Vector3(cx - post_span, height * 0.5, fz)
 		post_b = Vector3(cx + post_span, height * 0.5, fz)
 		lintel_origin = Vector3(cx, height - SUPPORT_LINTEL_H * 0.5, fz)
@@ -418,7 +426,7 @@ func _maybe_add_pebble(pos: Vector2i, cx: float, cz: float, chance: float, pebbl
 	else:
 		pz = cz - half_cell + ext_z * squash * 0.5 + PEBBLE_MARGIN
 		px = cx + span * (h2 * 2.0 - 1.0)
-	var place := Transform3D(Basis.from_scale(Vector3(squash, 1.0, squash)), Vector3(px, 0.0, pz))
+	var place := Transform3D(Basis.from_scale(Vector3(squash, 1.0, squash)), Vector3(px, Presentation3D.ROCK_HEIGHT, pz))
 	(pebble_xfs[kind] as Array[Transform3D]).append(place * norm)
 
 
@@ -601,6 +609,32 @@ static func _cone() -> CylinderMesh:
 	return _unit_cone
 
 
+## Unit crystal shard: a five-sided prism flaring slightly to a shoulder, then
+## an off-center point. Centered on the origin like _cone().
+static var _unit_crystal: ArrayMesh
+
+
+static func _crystal() -> ArrayMesh:
+	if _unit_crystal == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var tip := Vector3(0.22, 0.5, -0.12)
+		for side in range(5):
+			var a := Vector3(cos(TAU * side / 5.0), 0.0, sin(TAU * side / 5.0))
+			var b := Vector3(cos(TAU * (side + 1) / 5.0), 0.0, sin(TAU * (side + 1) / 5.0))
+			var foot_a := a * 0.72 + Vector3.DOWN * 0.5
+			var foot_b := b * 0.72 + Vector3.DOWN * 0.5
+			var top_a := a + Vector3.UP * (0.12 + 0.07 * (side % 2))
+			var top_b := b + Vector3.UP * (0.12 + 0.07 * ((side + 1) % 5 % 2))
+			for v: Vector3 in [foot_a, foot_b, top_b, foot_a, top_b, top_a, top_a, top_b, tip]:
+				st.set_color(Color.WHITE)
+				st.add_vertex(v)
+		st.generate_normals()
+		_unit_crystal = st.commit()
+	return _unit_crystal
+
+
 ## Shared unit cube for the plan-13 timber frames; per-instance transforms
 ## scale/place the posts and lintels.
 static var _unit_box: BoxMesh
@@ -640,6 +674,22 @@ static func _detail_material() -> StandardMaterial3D:
 		_detail_mat.vertex_color_use_as_albedo = true
 		_detail_mat.roughness = ArtStyle3D.MATERIAL_ROUGHNESS
 	return _detail_mat
+
+
+## Ore catches the light: glossy facets plus a faint self-glow, kept under the
+## bloom threshold so veins stay findable in the dark without reading as lava.
+static var _crystal_mat: StandardMaterial3D
+
+
+static func _crystal_material() -> StandardMaterial3D:
+	if _crystal_mat == null:
+		_crystal_mat = StandardMaterial3D.new()
+		_crystal_mat.vertex_color_use_as_albedo = true
+		_crystal_mat.vertex_color_is_srgb = true
+		_crystal_mat.roughness = 0.35
+		_crystal_mat.metallic_specular = 0.7
+		ArtStyle3D.apply_emission(_crystal_mat, ArtStyle3D.PALETTE.ore_bright, 0.22)
+	return _crystal_mat
 
 
 func _ember_material() -> StandardMaterial3D:

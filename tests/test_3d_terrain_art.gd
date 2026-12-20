@@ -141,13 +141,14 @@ func test_lava_glow_pass_pulses_its_shared_emissive_material() -> void:
 
 func test_r2_dirt_layers_use_cooled_rock_palette() -> void:
 	var terrain := _terrain()
-	for layer in [1, 3, 6]:
+	for layer in range(1, Constants.LAYERS + 1):
+		assert_eq(terrain._dirt_color(layer), ArtStyle3D.STRATA[layer - 1],
+			"layer %d uses its own stratum color" % layer)
+	for layer in [3, 4, 5, 6]:
 		var color: Color = terrain._dirt_color(layer)
 		assert_gt(color.b, color.r, "dirt layer %d is cooled rather than brown" % layer)
-	assert_eq(terrain._dirt_color(3), ArtStyle3D.PALETTE.rock,
-		"mid mine dirt uses the R2 rock token")
-	assert_eq(terrain._dirt_color(6), ArtStyle3D.PALETTE.rock_dark,
-		"deep mine dirt uses the R2 deep-rock token")
+	assert_gt(terrain._dirt_color(1).get_luminance(), terrain._dirt_color(6).get_luminance(),
+		"rock darkens with depth")
 
 
 func test_roads_and_regions_use_cold_palette_on_every_quality() -> void:

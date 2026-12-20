@@ -119,7 +119,7 @@ func test_corner_averaging_feathers_rgba() -> void:
 	var y0 := GridWorld.SURFACE_TOP - 1
 	fog._states[9 - x0][9 - y0] = 2
 	fog._states[9 - x0][10 - y0] = 1
-	var expected := (Color(1.0, 1.0, 1.0, 0.0)
+	var expected := (Fog3D.CLEAR_COLOR
 		+ Color(Fog3D.VOID_COLOR, 1.0)
 		+ Color(Fog3D.SHADOW_COLOR, Fog3D.ALPHA_REMEMBERED)
 		+ Color(Fog3D.VOID_COLOR, 1.0)) * 0.25
@@ -224,7 +224,7 @@ func test_overflow_recovers_with_one_full_fog_refresh() -> void:
 			var expected: Color
 			match grid.fog_state_at(GameManager.Team.PLAYER, cell):
 				2:
-					expected = Color(1.0, 1.0, 1.0, Fog3D.ALPHA_VISIBLE)
+					expected = Fog3D.CLEAR_COLOR
 				1:
 					expected = Color(Fog3D.SHADOW_COLOR, Fog3D.ALPHA_REMEMBERED)
 				_:

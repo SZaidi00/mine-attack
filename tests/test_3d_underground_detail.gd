@@ -262,9 +262,9 @@ func test_support_and_pebble_geometry_stays_inside_cell_bounds() -> void:
 					assert_lt(absf((aabb.position.z + aabb.size.z * 0.5) - c.z) + aabb.size.z * 0.5,
 						GridWorld.CELL_SIZE * 0.5 * TerrainDetail3D.WORLD_SCALE + BOUNDS_EPS,
 						"pebble at %s stays inside its cell (z)" % cell)
-					assert_almost_eq(aabb.position.y, 0.0, 0.01,
-						"pebble at %s keeps its base on the flat floor" % cell)
-					assert_lt(aabb.position.y + aabb.size.y, 0.16,
+					assert_almost_eq(aabb.position.y, Presentation3D.ROCK_HEIGHT, 0.01,
+						"pebble at %s keeps its base on the rock top" % cell)
+					assert_lt(aabb.position.y + aabb.size.y, Presentation3D.ROCK_HEIGHT + 0.16,
 						"pebble at %s stays in the debris height band" % cell)
 	grid._events._cavein_restore_left = 0.0
 	await _frames(5)

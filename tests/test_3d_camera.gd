@@ -339,6 +339,7 @@ func test_view_toggle_tweens_between_mode_endpoints() -> void:
 	_shell.set_process(false)  # Headless edge-pan must not move the bookmark assertions.
 	var pc: PlayerController = _main.get_node("PlayerController")
 	var surface_focus: Vector3 = _shell.get("_focus")
+	var surface_dolly: float = _shell.get("_dolly")
 	assert_lt(_shell.VIEW_TWEEN_DURATION, 0.3, "Tab transition stays below 0.3 seconds")
 	pc.set_view(true)
 	assert_almost_eq(float(_shell.get("_pitch_degrees")), _shell.SURFACE_PITCH_DEGREES, 0.001,
@@ -350,9 +351,9 @@ func test_view_toggle_tweens_between_mode_endpoints() -> void:
 	await tween.finished
 	_shell.call("_sync_camera")
 	assert_almost_eq(float(_shell.get("_pitch_degrees")), _shell.UNDERGROUND_PITCH_DEGREES, 0.001,
-		"underground endpoint is near-top-down")
-	assert_almost_eq(float(_shell.get("_dolly")), _shell.UNDERGROUND_DOLLY_MAX, 0.001,
-		"surface dolly clamps to the underground local-area maximum")
+		"underground endpoint is the steep mine pitch")
+	assert_almost_eq(float(_shell.get("_dolly")), _shell.UNDERGROUND_DOLLY_START, 0.001,
+		"the mine opens at its own zoom")
 	assert_almost_eq((_shell.get("_focus") as Vector3).distance_to(_shell.get("_underground_focus")), 0.0, 0.001,
 		"transition lands on the underground bookmark")
 	var cam: Camera3D = _shell.get_node("CameraRig/Camera3D")
@@ -363,6 +364,8 @@ func test_view_toggle_tweens_between_mode_endpoints() -> void:
 	await tween.finished
 	assert_almost_eq(float(_shell.get("_pitch_degrees")), _shell.SURFACE_PITCH_DEGREES, 0.001,
 		"returning to the surface restores its perspective pitch")
+	assert_almost_eq(float(_shell.get("_dolly")), surface_dolly, 0.001,
+		"surface zoom survives the round trip")
 	assert_almost_eq((_shell.get("_focus") as Vector3).distance_to(surface_focus), 0.0, 0.001,
 		"surface bookmark survives the round trip")
 

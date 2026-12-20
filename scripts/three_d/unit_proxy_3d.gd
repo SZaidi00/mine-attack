@@ -39,6 +39,7 @@ var _hp_fg: MeshInstance3D
 var _hp_mat: StandardMaterial3D
 var _model_height: float = 0.4
 var _underground_unit: bool = false
+var _entry: Node = null
 ## Change-detection cache: the sync below runs every frame from the proxy
 ## manager, but only re-derives/writes what actually changed. Surface units
 ## re-sample the dune field when they move past _GROUND_RESAMPLE_DIST or when
@@ -144,7 +145,7 @@ func _build_hp_bar() -> void:
 func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 0.016) -> void:
 	if dead or unit == null or not is_instance_valid(unit):
 		return
-	var now_visible: bool = (unit.is_underground == underground_view) and unit.visible
+	var now_visible: bool = _on_layer(underground_view) and unit.visible
 	if not now_visible and not visible:
 		# Off the active layer or fog-hidden: nothing renders, so no pose,
 		# ground-snap, or HP-bar work is needed. A visibility flip, a move,
@@ -191,6 +192,34 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 	else:
 		if _hp_bar.visible:
 			_hp_bar.visible = false
+
+
+## The sim keeps a climber on its old layer until the far end of the ladder.
+## Show what the art shows instead: on the surface a climber is gone once it is
+## inside the mine portal, and underground it appears as it drops out of the
+## crust into the shaft.
+func _on_layer(underground_view: bool) -> bool:
+	var state: Variant = unit.get("_state")
+	if state == Unit.State.CLIMB_DOWN or state == Unit.State.CLIMB_UP:
+		var entry := _climb_entry()
+		if entry != null:
+			var top: Vector2 = entry.call("get_ladder_top")
+			var pos: Vector2 = unit.global_position
+			if absf(pos.x - top.x) <= 8.0 and pos.y > top.y + 6.0:
+				return underground_view and pos.y >= GridWorld.CELL_SIZE
+	return unit.is_underground == underground_view
+
+
+func _climb_entry() -> Node:
+	if _entry != null and is_instance_valid(_entry):
+		return _entry
+	if not is_inside_tree():
+		return null
+	for e in get_tree().get_nodes_in_group("mine_entries"):
+		if e.get("team") == unit.get("team") and e.has_method("get_ladder_top"):
+			_entry = e
+			return e
+	return null
 
 
 func _resample_ground(pos: Vector2) -> void:

@@ -90,6 +90,15 @@ Each stage should land as its own PR, keep the GUT suite green, and add a captur
 - Frostpunk's seamless zoom into a world map suggests a possible "mine overview" zoom level instead of the Tab bookmark jump.
 - The layer indicator and minimap need a depth cue.
 
+### Implemented (2026-12)
+- **Relief:** undug rock stands above the tunnels with sloped, lit walls. Tunnels the player has never seen still look like solid rock.
+- **Depth:** each layer has its own rock color. A ruler on the left names the layers, says what unlocks them, and draws the current mining limit.
+- **Light:** crews carry headlamps, the shaft has a lamp, and unexplored rock is a clean dark void with no pale halo.
+- **Camera:** closer 68 degree view; each layer remembers its own zoom.
+- **Mine entrance:** timber portal with rails, an ore cart and a lamp. Ladders no longer lie across the snow.
+- Screenshots: `stage7-underground.png`, `stage7-mine-entrance.png`, `stage7-mountains.png`.
+- Not done: lava and cave-in telegraph language, mine overview zoom, minimap depth cue.
+
 ## 6. Open items
 - Capture Frostpunk 2 (district map, city view, storm) to fill in the storm and city-UI comparison.
 - Verify the "to verify" gaps above by running the 3D build and capturing screenshots.

@@ -42,10 +42,18 @@ const PALETTE := {
 	# the matching dirt band (shallow dirt #4A4850, mid rock #3A3F4A, deep coal
 	# #1C2029). The extra value is deliberate: at the underground ambient level,
 	# darker floors collapsed into the unexplored void in pixel captures.
-	"mine_floor_shallow": Color("#6B697A"),
-	"mine_floor_mid": Color("#596073"),
-	"mine_floor_deep": Color("#47536C"),
+	"mine_floor_shallow": Color("#5A5966"),
+	"mine_floor_mid": Color("#4D5361"),
+	"mine_floor_deep": Color("#414A5C"),
 }
+
+## Rock body color per underground layer (index = layer - 1): frozen loam near
+## the surface, cold slate in the middle, violet basalt and ember-dark rock at
+## the bottom, so depth reads from color alone.
+const STRATA: Array[Color] = [
+	Color("#4E4238"), Color("#453D3A"), Color("#383E49"), Color("#2F3746"),
+	Color("#2C2E44"), Color("#2E273E"), Color("#33222B"),
+]
 
 const TEAM_PLAYER := Color("#4A90F5")
 const TEAM_ENEMY := Color("#E03232")

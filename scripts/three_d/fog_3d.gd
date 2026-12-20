@@ -14,13 +14,17 @@ extends MeshInstance3D
 const WORLD_SCALE: float = 0.01
 const REFRESH_INTERVAL: float = 0.5
 const SURFACE_LIFT: float = 0.28
-const UNDERGROUND_LIFT: float = 0.06
+## Above the extruded rock tops (Presentation3D.ROCK_HEIGHT plus jitter).
+const UNDERGROUND_LIFT: float = 0.27
 
 const ALPHA_VISIBLE: float = 0.0
 const ALPHA_REMEMBERED: float = 0.72
 const ALPHA_HIDDEN: float = 1.0
 const VOID_COLOR := ArtStyle3D.PALETTE.fog_void
 const SHADOW_COLOR := ArtStyle3D.PALETTE.rock_dark
+## Visible cells carry the void hue at zero alpha: averaging a feathered edge
+## against white would paint a bright halo around everything the player sees.
+const CLEAR_COLOR := Color(VOID_COLOR, ALPHA_VISIBLE)
 
 const _SHADER_CODE := """
 shader_type spatial;
@@ -40,7 +44,9 @@ void fragment() {
 	float base_alpha = clamp(COLOR.a, 0.0, 1.0);
 	float edge_weight = sin(PI * base_alpha);
 	float drift = n * 0.055 * edge_weight * drift_enabled;
-	ALBEDO = COLOR.rgb;
+	// Vertex colors are authored sRGB; spatial shaders work in linear. Without
+	// this the near-black void token renders as pale slate.
+	ALBEDO = pow(COLOR.rgb, vec3(2.2));
 	ALPHA = clamp(base_alpha + drift, 0.0, 1.0);
 }
 """
@@ -102,7 +108,7 @@ func alpha_at_cell(pos: Vector2i) -> float:
 func color_at_cell(pos: Vector2i) -> Color:
 	match _state_at(pos.x, pos.y):
 		2:
-			return Color(1.0, 1.0, 1.0, ALPHA_VISIBLE)
+			return CLEAR_COLOR
 		1:
 			return Color(SHADOW_COLOR, ALPHA_REMEMBERED)
 	return Color(VOID_COLOR, ALPHA_HIDDEN)
@@ -150,7 +156,7 @@ func _average_corner_color(n0: int, n1: int, n2: int) -> Color:
 		return cached
 	var c := (Color(VOID_COLOR, ALPHA_HIDDEN) * n0 \
 		+ Color(SHADOW_COLOR, ALPHA_REMEMBERED) * n1 \
-		+ Color(1.0, 1.0, 1.0, ALPHA_VISIBLE) * n2) * 0.25
+		+ CLEAR_COLOR * n2) * 0.25
 	_corner_colors[key] = c
 	return c
 
