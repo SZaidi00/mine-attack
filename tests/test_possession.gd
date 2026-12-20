@@ -149,3 +149,11 @@ func test_death_releases_control() -> void:
 	await get_tree().process_frame
 	_pc.possession.process(0.016)
 	assert_false(_pc.possession.is_active(), "a dead unit hands control back")
+
+
+func test_can_possess_tolerates_freed_and_non_units() -> void:
+	var gone := _spawn_unit("swordsman", PLAYER, _surface_point(-4))
+	gone.free()
+	assert_false(PlayerPossession.can_possess(gone), "a freed unit still in a selection is not possessable")
+	assert_false(PlayerPossession.can_possess(null), "null")
+	assert_false(PlayerPossession.can_possess(3), "non-objects")

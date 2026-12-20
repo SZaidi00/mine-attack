@@ -39,8 +39,8 @@ func is_active() -> bool:
 	return unit != null and is_instance_valid(unit)
 
 
-static func can_possess(candidate: Node) -> bool:
-	if candidate == null or not is_instance_valid(candidate) or not (candidate is Unit):
+static func can_possess(candidate: Variant) -> bool:
+	if not is_instance_valid(candidate) or not (candidate is Unit):
 		return false
 	var u := candidate as Unit
 	return u.team == GameManager.Team.PLAYER and u._state != Unit.State.DEAD and u.data != null
