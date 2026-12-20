@@ -52,3 +52,7 @@ drips, combat_drums.
 | `bow_1.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/pluck_001.ogg` | CC0 1.0 | `be97ec4893a02d6e` |
 | `bow_2.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/pluck_002.ogg` | CC0 1.0 | `c977fe249ff42d1c` |
 | `volcano_rumble_1.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/spaceEngineLarge_002.ogg` — low-passed at 320 Hz, crossfade-looped (0.8 s), re-levelled | CC0 1.0 | `cb58e3ae3f4b57cc` |
+| `wind_1.ogg` | OpenGameArt — "Wind Whoosh Loop" (https://opengameart.org/content/wind-whoosh-loop) | `wind woosh loop.ogg` — re-encoded | CC0 1.0 | `a56d6dd57c347b95` |
+| `drips_1.ogg` | OpenGameArt — "Loopable Dungeon Ambience" (https://opengameart.org/content/loopable-dungeon-ambience) | `dungeon_ambient_1_0.ogg` — mono, +2 dB | CC0 1.0 | `7a85627574eb41a8` |
+| `storm_wind_1.ogg` | OpenGameArt — "Storm Arwen 2022" (https://opengameart.org/content/storm-arwen-2022) | `storm_arwen_2022.flac` — 50–82 s, mono, 2 s crossfade loop, re-levelled | CC0 1.0 | `453e7e668f74e508` |
+| `combat_drums_1.ogg` | OpenGameArt — "Horde War Drums Loop" by William Hector (https://opengameart.org/content/horde-war-drums-loop) | `horde_war_drums_by_william_hector.wav` — −14 dB | CC0 1.0 | `d117d6300d91b2fd` |

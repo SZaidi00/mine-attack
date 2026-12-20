@@ -19,8 +19,9 @@ func test_variants_are_picked() -> void:
 
 
 func test_keys_without_samples_keep_synth() -> void:
-	assert_false(AudioManager.has_sample("wind"), "ambience stays synthesized")
-	assert_true(AudioManager._streams["wind"] is AudioStreamWAV)
+	for key: String in AudioManager._streams.keys():
+		if not AudioManager.has_sample(key):
+			assert_true(AudioManager._streams[key] is AudioStreamWAV, "%s keeps its synth buffer" % key)
 
 
 func test_play_is_safe_for_every_key() -> void:
@@ -31,7 +32,9 @@ func test_play_is_safe_for_every_key() -> void:
 
 
 func test_looped_ambience_sample_loops() -> void:
-	assert_true(AudioManager.has_sample("volcano_rumble"), "eruption rumble is a recorded bed")
-	var stream := AudioManager._streams["volcano_rumble"] as AudioStreamOggVorbis
-	assert_not_null(stream)
-	assert_true(stream.loop, "looped keys loop their recorded sample")
+	for key in ["wind", "drips", "storm_wind", "combat_drums", "volcano_rumble"]:
+		assert_true(AudioManager.has_sample(key), "%s is a recorded bed" % key)
+		var stream := AudioManager._streams[key] as AudioStreamOggVorbis
+		assert_not_null(stream, key)
+		if stream != null:
+			assert_true(stream.loop, "%s loops its recorded sample" % key)
