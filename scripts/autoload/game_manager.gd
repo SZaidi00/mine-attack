@@ -6,7 +6,7 @@ enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 # AI difficulty modifiers, keyed by Difficulty. Fair-play rule (EASY through
 # NIGHTMARE): multipliers modify rates, never rules — the AI uses identical
 # unit stats and population cap. GODLY deliberately abandons fair play: it
-# gets every smart behavior plus openly stacked rates (double income, 40%
+# gets every smart behavior plus openly stacked rates (2.5x income, 55%
 # faster training, near-constant aggression) to win by any means.
 #   coin:          multiplier on AI deposit income.
 #   train_time:    multiplier on AI training durations (lower = faster).
@@ -15,10 +15,13 @@ enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 #   retaliation:   chance a damaged AI sieger peels off to fight back.
 #   smarts:        behavior tier (0-3) gating the AI's smart behaviors —
 #                  1: focus-fire defense + wounded retreat,
+#                  (EASY: none of them; also the 1-crawler guard + 1 engineer)
 #                  2: + counter-attack windows, miner raids, wave hunting and
-#                     retreat, counter-composition army mix (NORMAL and up),
-#                  3: currently the full suite — harder difficulties
-#                     differentiate on rates, not extra behaviors.
+#                     retreat, counter-composition army mix, scouting, weather
+#                     strikes, crawler raids (NORMAL; no row uses tier 1 — only
+#                     adaptive smoothing passes through it),
+#                  3: + a second engineer; otherwise the full suite — HARD and
+#                     up differentiate on rates, not extra behaviors.
 #   wave:          attack-tempo multiplier (lower = earlier, more frequent
 #                  waves); scales the wave size thresholds and the wave tick.
 #   snowstorm_speed:   surface movement multiplier during snowstorms (lower on
@@ -339,9 +342,12 @@ func get_difficulty_modifiers() -> Dictionary:
 ## Interpolates a modifier table between the rows adjacent to
 ## base + offset: every numeric key lerps across the fraction, so e.g. an
 ## offset of 0.5 on Normal halves the gap to Hard on coin, train time, wave
-## tempo, and the aggression ratios. The "smarts" behavior tier is NOT
-## interpolated — it comes from the rounded effective tier, so smart behaviors
-## flip only on a full step, never mid-fraction.
+## tempo, and the aggression ratios. The "smarts" behavior tier is an
+## integer: it lerps between the two rows' tiers and rounds, so behaviors flip
+## at discrete points, never "partially". Rounding the interpolated tier (not
+## the row) means the Easy(0) -> Normal(2) gap passes through tier 1 — a
+## rubber-banded Normal AI sheds its advanced tactics before its basic ones
+## instead of losing every behavior at once.
 func _interpolate_modifiers(base: Difficulty, offset: float) -> Dictionary:
 	var eff: float = clampf(float(base) + offset, 0.0, float(Difficulty.size() - 1))
 	var lo: int = int(floor(eff))
@@ -354,7 +360,7 @@ func _interpolate_modifiers(base: Difficulty, offset: float) -> Dictionary:
 		if key == "smarts":
 			continue
 		result[key] = lerpf(float(lower[key]), float(upper[key]), t)
-	result["smarts"] = DIFFICULTY_MODIFIERS[int(round(eff))]["smarts"]
+	result["smarts"] = int(round(lerpf(float(lower["smarts"]), float(upper["smarts"]), t)))
 	return result
 
 

@@ -112,7 +112,7 @@ func _update_aggression_level() -> void:
 		ai._player_income_rate = float(their_mined - ai._last_player_mined) / ai._aggression_interval
 	ai._last_ai_mined = my_mined
 	ai._last_player_mined = their_mined
-	# Scout memory for the counter-composition army mix (tier 3 reads it).
+	# Scout memory for the counter-composition army mix (tier 2+ reads it).
 	_sample_player_composition()
 
 	# Difficulty sets the aggression bias: defensive AIs need a bigger lead to
