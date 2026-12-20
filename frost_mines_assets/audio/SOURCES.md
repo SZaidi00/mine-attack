@@ -39,3 +39,15 @@ License.txt; credit is optional — thanks, Kenney (www.kenney.nl).
 Still synthesized (no matching CC0 sample yet): bow, blast, sonar, alert_ping,
 rumble, storm_wind, volcano_warning, volcano_rumble, meteor_impact, wind,
 drips, combat_drums.
+| `blast_1.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/explosionCrunch_000.ogg` | CC0 1.0 | `4b597d658d0ae101` |
+| `blast_2.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/explosionCrunch_001.ogg` | CC0 1.0 | `fdd04d6f0032d4d5` |
+| `blast_3.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/explosionCrunch_002.ogg` | CC0 1.0 | `be2b8ddc62e4a24c` |
+| `meteor_impact_1.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/lowFrequency_explosion_000.ogg` | CC0 1.0 | `3cb48d86dab63140` |
+| `meteor_impact_2.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/explosionCrunch_004.ogg` | CC0 1.0 | `9c3a1c73cadf0de5` |
+| `rumble_1.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/lowFrequency_explosion_000.ogg` | CC0 1.0 | `3cb48d86dab63140` |
+| `rumble_2.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/lowFrequency_explosion_001.ogg` | CC0 1.0 | `cdda50600a4928f2` |
+| `volcano_warning_1.ogg` | Kenney — Impact Sounds 1.0 (https://kenney.nl/assets/impact-sounds) | `Audio/impactBell_heavy_001.ogg` | CC0 1.0 | `9df61e3ae9a83dc6` |
+| `sonar_1.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/bong_001.ogg` | CC0 1.0 | `d21d0f0b782445db` |
+| `alert_ping_1.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/question_001.ogg` | CC0 1.0 | `abb8f9e4eb207149` |
+| `bow_1.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/pluck_001.ogg` | CC0 1.0 | `be97ec4893a02d6e` |
+| `bow_2.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/pluck_002.ogg` | CC0 1.0 | `c977fe249ff42d1c` |
