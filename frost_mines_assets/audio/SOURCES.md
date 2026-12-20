@@ -51,3 +51,4 @@ drips, combat_drums.
 | `alert_ping_1.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/question_001.ogg` | CC0 1.0 | `abb8f9e4eb207149` |
 | `bow_1.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/pluck_001.ogg` | CC0 1.0 | `be97ec4893a02d6e` |
 | `bow_2.ogg` | Kenney — Interface Sounds 1.0 (https://kenney.nl/assets/interface-sounds) | `Audio/pluck_002.ogg` | CC0 1.0 | `c977fe249ff42d1c` |
+| `volcano_rumble_1.ogg` | Kenney — Sci-Fi Sounds 1.0 (https://kenney.nl/assets/sci-fi-sounds) | `Audio/spaceEngineLarge_002.ogg` — low-passed at 320 Hz, crossfade-looped (0.8 s), re-levelled | CC0 1.0 | `cb58e3ae3f4b57cc` |

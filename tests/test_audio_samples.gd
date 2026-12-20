@@ -28,3 +28,10 @@ func test_play_is_safe_for_every_key() -> void:
 		AudioManager.play(key, Vector2(100, -100), -40.0)
 	AudioManager.play("click", Vector2.INF, -40.0)
 	assert_true(true, "playing every key positionally and flat does not error")
+
+
+func test_looped_ambience_sample_loops() -> void:
+	assert_true(AudioManager.has_sample("volcano_rumble"), "eruption rumble is a recorded bed")
+	var stream := AudioManager._streams["volcano_rumble"] as AudioStreamOggVorbis
+	assert_not_null(stream)
+	assert_true(stream.loop, "looped keys loop their recorded sample")
