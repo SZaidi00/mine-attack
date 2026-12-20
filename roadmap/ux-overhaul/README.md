@@ -79,7 +79,7 @@ Gaps compared with the references:
 | 1 | A1-A4: camera feel (**implemented**: smooth zoom, ramped ultrawide edge pan, zoom vignette, Home = base, End = last alert; click-to-jump on the arrows not done) | Low; no sim changes |
 | 2 | B2: placement mode polish | Low-medium; `player_build_placement.gd` + ghost |
 | 3 | C1-C3: storm presentation (**implemented**: edge frost/whiteout + wind-streak overlay, focal countdown readout; the 3D wind-driven snow particles already existed; screenshot: `stage3-storm.png`) | Medium; new shader/overlay, perf gating |
-| 4 | C4-C5: volcano mirror | Medium; reuses stage-3 plumbing |
+| 4 | C4-C5: volcano mirror (**implemented**: same overlay + readout in an ash palette: soot vignette, orange glow from the bottom edge, falling ash streaks, ERUPTION INCOMING / ERUPTION countdown; screenshot: `stage4-volcano.png`. Sparse-HUD-during-events (C5) not done) | Medium; reuses stage-3 plumbing |
 | 5 | B1, B3, B4: build panel, selection panel, income readout | Higher; HUD restructure |
 | 6 | D: touch input groundwork | Higher; cross-cutting |
 

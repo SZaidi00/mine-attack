@@ -82,3 +82,37 @@ func test_overlay_and_readout_follow_a_forced_storm() -> void:
 	await get_tree().create_timer(1.5).timeout
 	assert_lt(overlay.get_intensity(), 0.05, "frost clears after the storm")
 	assert_false(readout.is_showing())
+
+
+func test_volcano_owns_the_screen_over_a_storm() -> void:
+	assert_false(StormOverlay.volcano_owns_screen(0.0, 0.0))
+	assert_true(StormOverlay.volcano_owns_screen(3.0, 0.0), "warning counts")
+	assert_true(StormOverlay.volcano_owns_screen(0.0, 9.0), "eruption counts")
+	var both: Dictionary = StormReadout.describe_weather(2.0, 8.0, 0.0, 6.0)
+	assert_eq(both.sub, "ERUPTION", "eruption beats storm in the readout")
+	assert_true(both.volcano)
+
+
+func test_volcano_readout_text() -> void:
+	var warn: Dictionary = StormReadout.describe_weather(0.0, 0.0, 4.2, 0.0)
+	assert_eq(warn.sub, "ERUPTION INCOMING")
+	assert_eq(warn.title, "5")
+	assert_true(warn.warning)
+	var clear: Dictionary = StormReadout.describe_weather(0.0, 0.0, 0.0, 0.0)
+	assert_false(clear.show)
+	assert_false(clear.volcano)
+
+
+func test_overlay_switches_to_the_ash_palette_during_an_eruption() -> void:
+	var overlay: StormOverlay = _shell.get("_storm_overlay")
+	var readout: StormReadout = _shell.get("_storm_readout")
+	assert_false(overlay.is_volcano_mode())
+	WeatherManager.force_volcano_start()
+	await get_tree().create_timer(1.2).timeout
+	assert_true(overlay.is_volcano_mode(), "volcano palette active")
+	assert_gt(overlay.get_intensity(), 0.5)
+	assert_true(readout.is_showing())
+	WeatherManager.force_volcano_end()
+	await get_tree().create_timer(1.8).timeout
+	assert_false(overlay.is_volcano_mode())
+	assert_lt(overlay.get_intensity(), 0.05)

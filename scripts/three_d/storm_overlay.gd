@@ -1,9 +1,13 @@
 class_name StormOverlay
 extends CanvasLayer
-## Screen-space snowstorm read (Frostpunk-style): frost/whiteout creeping in from
+## Screen-space weather read (Frostpunk-style): frost/whiteout creeping in from
 ## the screen edges, a faint cold haze, and wind streaks sweeping the same
 ## direction as the 3D snow particles. Eases in during the warning, peaks while
 ## the storm rages, and fades over its last seconds. Surface view only.
+##
+## The same layers serve volcano eruptions with an ash palette: a dark soot
+## vignette, an orange glow rising from the bottom edge, and ash streaks falling
+## down the screen. A volcano beats a snowstorm if both are somehow live.
 ##
 ## Purely presentational: sits under the HUD, ignores input, and reads
 ## WeatherManager. Reduced motion freezes the streak scroll; reduced flash
@@ -20,6 +24,9 @@ uniform float intensity : hint_range(0.0, 1.0) = 0.0;
 uniform float scroll = 0.0;
 uniform float gust : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 tint = vec3(0.86, 0.94, 1.0);
+uniform vec3 glow_color = vec3(1.0, 0.45, 0.12);
+uniform float glow : hint_range(0.0, 1.0) = 0.0;
+uniform float vertical : hint_range(0.0, 1.0) = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -42,18 +49,29 @@ void fragment() {
 	edge = clamp(edge + (rag - 0.5) * 0.35 * smoothstep(0.2, 0.6, d), 0.0, 1.0);
 	// Wind streaks: noise stretched along x, scrolling toward +x.
 	vec2 sp = vec2(uv.x * 3.0 - scroll, uv.y * 70.0);
+	if (vertical > 0.5) {
+		sp = vec2(uv.x * 60.0, uv.y * 3.0 - scroll * 0.8);
+	}
 	float s = vnoise(sp) * vnoise(sp * vec2(0.5, 1.7) + 4.0);
 	float streak = smoothstep(0.36, 0.62, s);
 	float g = 1.0 + gust * 0.25;
 	float a = intensity * (edge * 0.80 + 0.07 + streak * 0.11) * g;
-	COLOR = vec4(tint, clamp(a, 0.0, 0.92));
+	// Eruption glow: warm light welling up from the bottom edge.
+	float horizon = smoothstep(0.55, 1.0, uv.y);
+	vec3 col = mix(tint, glow_color, glow * horizon);
+	a += glow * intensity * horizon * 0.32;
+	COLOR = vec4(col, clamp(a, 0.0, 0.92));
 }
 """
 
 var _rect: ColorRect
 var _material: ShaderMaterial
+const _STORM_TINT := Vector3(0.86, 0.94, 1.0)
+const _ASH_TINT := Vector3(0.10, 0.045, 0.04)
+
 var _intensity: float = 0.0
 var _warning_total: float = 0.0
+var _volcano_mode: bool = false
 var _scroll: float = 0.0
 var _clock: float = 0.0
 var _underground: bool = false
@@ -94,13 +112,30 @@ func get_intensity() -> float:
 	return _intensity
 
 
+## True when the volcano (not the snowstorm) owns the screen: an eruption
+## warning or an active eruption. Pure for tests.
+static func volcano_owns_screen(volcano_warning_left: float, volcano_left: float) -> bool:
+	return volcano_warning_left > 0.0 or volcano_left > 0.0
+
+
+func is_volcano_mode() -> bool:
+	return _volcano_mode
+
+
 func _process(delta: float) -> void:
-	var warning_left: float = WeatherManager.get_snowstorm_warning_remaining()
+	var vw: float = WeatherManager.get_volcano_warning_remaining()
+	var va: float = WeatherManager.get_volcano_remaining()
+	var volcano: bool = volcano_owns_screen(vw, va)
+	var warning_left: float = vw if volcano else WeatherManager.get_snowstorm_warning_remaining()
+	var active_left: float = va if volcano else WeatherManager.get_snowstorm_remaining()
+	if volcano != _volcano_mode:
+		_volcano_mode = volcano
+		_warning_total = 0.0
 	if warning_left > _warning_total:
 		_warning_total = warning_left
 	elif warning_left <= 0.0:
 		_warning_total = 0.0
-	var target: float = target_for(warning_left, _warning_total, WeatherManager.get_snowstorm_remaining())
+	var target: float = target_for(warning_left, _warning_total, active_left)
 	if _underground:
 		target = 0.0
 	_intensity = move_toward(_intensity, target, EASE_RATE * delta)
@@ -118,3 +153,7 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("intensity", _intensity)
 	_material.set_shader_parameter("scroll", _scroll)
 	_material.set_shader_parameter("gust", gust)
+	var tint: Vector3 = _ASH_TINT if _volcano_mode else _STORM_TINT
+	_material.set_shader_parameter("tint", tint)
+	_material.set_shader_parameter("glow", 1.0 if _volcano_mode else 0.0)
+	_material.set_shader_parameter("vertical", 1.0 if _volcano_mode else 0.0)
