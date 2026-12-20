@@ -153,6 +153,15 @@ func apply_quality_settings() -> void:
 		_env.glow_strength = ArtStyle3D.BLOOM_STRENGTH
 		_env.ssao_enabled = ArtStyle3D.ssao_enabled()
 		_env.fog_enabled = ArtStyle3D.fog_enabled()
+		# Atmospheric depth: the distance fog picks up the sky tint (aerial
+		# perspective) and a soft glow toward the sun, and a thin layer of
+		# low-lying mist pools in the valleys between the board and the
+		# ridges — ground-hugging, so the near board stays crisp.
+		_env.fog_aerial_perspective = 0.35
+		_env.fog_sun_scatter = 0.12
+		_env.fog_sky_affect = 0.6
+		_env.fog_height = 0.25
+		_env.fog_height_density = 0.12 if ArtStyle3D.quality != ArtStyle3D.Quality.POTATO else 0.0
 		# Per-mood color grading, Standard+ (same post gate as bloom). Reset to
 		# neutral here; _tween_toward eases the live values to the mood target.
 		_env.adjustment_enabled = ArtStyle3D.adjustments_enabled()

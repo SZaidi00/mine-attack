@@ -91,20 +91,37 @@ void fragment() {
 	// lit tops and darker troughs, a pale rim where it thins toward vision.
 	vec2 q = local_pos.xz * 0.9;
 	vec2 warp = vec2(fbm(q + vec2(t * 0.02, 0.0)), fbm(q + vec2(5.2, 1.3) - t * 0.015));
-	float c = fbm(q * 1.4 + warp * 1.6 + vec2(t * 0.035, t * 0.01));
-	float billow = smoothstep(0.28, 0.78, c);
+	vec2 cq = q * 1.4 + warp * 1.6 + vec2(t * 0.035, t * 0.01);
+	float c = fbm(cq);
+	// Fake volumetric light: sample the density a step toward the sun
+	// (upper-left of the board) — denser there means this point sits in the
+	// billow's shadow, thinner means a sunlit top.
+	float c_sun = fbm(cq + vec2(-0.22, -0.16));
+	float lit = clamp(0.55 + (c - c_sun) * 3.2, 0.0, 1.0);
+	float billow = smoothstep(0.24, 0.80, c);
 	vec3 cloud = mix(cloud_dark, cloud_light, billow);
+	cloud = mix(cloud * 0.78, cloud * 1.12 + vec3(0.02, 0.025, 0.035), lit);
+	// Large-scale banks: slow broad modulation so the cover reads as weather
+	// systems, not a uniform texture.
+	float bank = fbm(local_pos.xz * 0.18 + vec2(t * 0.008, 0.0));
+	cloud *= 0.86 + 0.28 * bank;
 	float thin = clamp(1.0 - fog.r, 0.0, 1.0) * fog.r * 4.0;  // peaks mid-boundary
 	cloud = mix(cloud, cloud_rim, clamp(thin * 0.45 * (0.6 + 0.4 * c), 0.0, 1.0));
 	// Underground keeps the solid-rock void (lightly mottled) so the mine
 	// still sits in unexplored rock.
 	vec3 rock = void_color * (0.85 + 0.3 * vnoise(local_pos.xz * 6.0));
 	vec3 hidden_col = mix(cloud, rock, underground);
+	// Remembered surface ground: a cool, thin low mist with wisps, so known
+	// terrain shows through dimmed (never darker than the unexplored bank).
+	float wisp = fbm(local_pos.xz * 1.3 + vec2(t * 0.05, -t * 0.02));
+	vec3 mist = mix(cloud_dark * 0.82, cloud_light * 0.9, wisp * 0.7);
+	vec3 memory_col = mix(mist, shadow_color, underground);
 	float w = fog.r + fog.g;
-	vec3 col = w > 0.001 ? (hidden_col * fog.r + shadow_color * fog.g) / w : void_color;
+	vec3 col = w > 0.001 ? (hidden_col * fog.r + memory_col * fog.g) / w : void_color;
 	// The state colors are authored sRGB; spatial shaders work in linear.
 	ALBEDO = pow(col, vec3(2.2));
-	ALPHA = clamp(base_alpha + drift, 0.0, 1.0);
+	float memory_lift = fog.g * (0.2 + 0.1 * wisp) * (1.0 - underground);
+	ALPHA = clamp(base_alpha + drift - memory_lift, 0.0, 1.0);
 }
 """
 

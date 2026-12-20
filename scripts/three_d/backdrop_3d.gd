@@ -86,6 +86,7 @@ func setup(grid: GridWorld) -> void:
 	_build_massif(min_x, max_x)
 	_build_distant_pines(min_x, max_x)
 	_build_foreground(min_x, max_x)
+	_build_valley_mist(min_x, max_x)
 	_volcano = Volcano3D.new()
 	_volcano.name = "Volcano3D"
 	add_child(_volcano)
@@ -396,6 +397,70 @@ func _build_foreground(min_x: float, max_x: float) -> void:
 		_add_scenery(scatter, key, x, GROUND_Y - 0.01, z, height, yaw, 0.0 if key == "foliage_mound" else roll)
 		foreground_log.append({"key": key, "x": x, "z": z, "height": height})
 	_commit_scenery(scatter, "Foreground")
+
+
+const _MIST_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 mist_color = vec3(0.78, 0.84, 0.93);
+uniform float strength = 0.38;
+uniform float drift = 1.0;
+varying vec3 wpos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0; float a = 0.5;
+	for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 1.7; a *= 0.5; }
+	return v;
+}
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float t = TIME * drift;
+	vec2 p = wpos.xz * vec2(0.22, 0.55) + vec2(t * 0.03, 0.0);
+	float n = fbm(p + fbm(p * 0.7 - vec2(0.0, t * 0.01)) * 1.4);
+	float a = smoothstep(0.38, 0.85, n);
+	// Soft edges in both directions (UV spans the strip).
+	a *= smoothstep(0.0, 0.25, UV.y) * smoothstep(1.0, 0.7, UV.y);
+	a *= smoothstep(0.0, 0.06, UV.x) * smoothstep(1.0, 0.94, UV.x);
+	ALBEDO = pow(mist_color, vec3(2.2));
+	ALPHA = a * strength;
+}
+"""
+
+
+## Low valley mist: drifting translucent sheets lying in the snowfield
+## behind the board (at the mountain foot) and in front of it. Kept off the
+## playable band so units and fog-of-war never sit under a haze.
+func _build_valley_mist(min_x: float, max_x: float) -> void:
+	var shader := Shader.new()
+	shader.code = _MIST_SHADER
+	var front_z := (GridWorld.Y_MIN + 1) * CELL_WORLD + 0.5
+	var strips := [
+		# [z_near, z_far, height, strength]
+		[_rear_z - 0.2, _rear_z - 3.2, 0.22, 0.42],
+		[_rear_z - 2.6, _rear_z - 6.5, 0.55, 0.3],
+		[front_z + 0.3, front_z + 3.5, 0.18, 0.3],
+	]
+	for strip in strips:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("strength", strip[3])
+		mat.set_shader_parameter("drift", 0.0 if ArtStyle3D.quality == ArtStyle3D.Quality.POTATO else 1.0)
+		var plane := PlaneMesh.new()
+		var depth: float = absf(float(strip[1]) - float(strip[0]))
+		plane.size = Vector2(max_x - min_x + 8.0, depth)
+		var mi := MeshInstance3D.new()
+		mi.name = "ValleyMist"
+		mi.mesh = plane
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3((min_x + max_x) * 0.5, GROUND_Y + float(strip[2]), (float(strip[0]) + float(strip[1])) * 0.5)
+		_details.add_child(mi)
 
 
 func _add_scenery(scatter: Dictionary, key: String, x: float, y: float, z: float, size: float, yaw: float, shade: float) -> void:

@@ -101,7 +101,7 @@ func test_dunes_respect_the_height_budget_and_roll() -> void:
 	field.set_storm_level(0.0)
 	var range: Array = _open_ground_range(field)
 	assert_gt(range[1] - range[0], 0.03, "open ground rolls (dunes vary across the band)")
-	assert_lte(range[1], HeightField3D.DUNE_HEIGHT + 0.001, "dune peaks stay within the 0.4-cell budget")
+	assert_lte(range[1], HeightField3D.DUNE_HEIGHT + 0.001, "dune peaks stay within the 0.5-cell budget")
 	assert_gte(range[0], -HeightField3D.DUNE_HEIGHT * 0.6, "dune dips stay near the budget floor")
 
 

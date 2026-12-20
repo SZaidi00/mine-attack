@@ -38,7 +38,10 @@ const PROP_KEYS: Array[String] = [
 const ROCK_KINDS: Array[int] = [0, 4, 5, 6]
 ## Repeats are weights: snow pines dominate, bare trees break them up.
 const TREE_KINDS: Array[int] = [11, 12, 11, 12, 11, 7, 8]
-const LOW_KINDS: Array[int] = [2, 3, 9, 9, 10, 10, 10, 13]
+## The generated crate (index 3) is no longer scattered: its merged surfaces
+## shade black under the board's lighting and a crate reads as litter in a
+## wild snowfield anyway. Stumps take its weight.
+const LOW_KINDS: Array[int] = [2, 2, 9, 9, 10, 10, 10, 13]
 const PINE_KINDS: Array[int] = [11, 12]
 const TUFT_KINDS: Array[int] = [9, 10]
 ## Kept low so the combat lanes read as open snow with clustered dressing,
@@ -632,6 +635,10 @@ static func _make_prop_multimesh(key: String, xforms: Array[Transform3D]) -> Mul
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Prop_" + key
 	mmi.multimesh = mm
+	if Foliage3D.has_mesh(key):
+		# Procedural foliage carries vertex colors only; pin the shared
+		# vertex-color material so no instance falls back to a bare surface.
+		mmi.material_override = Foliage3D.material()
 	return mmi
 
 ## Shared unit 4-sided cone (apex up, centered at the origin); per-instance

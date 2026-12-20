@@ -112,8 +112,29 @@ static func _shrub(st: SurfaceTool) -> void:
 		part.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_skirt(part, 0.12, 0.72, 1.0, 0.12, 10, clump.x * 3.0, leaf.darkened(0.2), leaf)
 		_skirt(part, 0.42, 1.0, 0.68, 0.1, 10, clump.x * 3.0 + 0.5, leaf, crown)
-		st.append_from(part.commit(), 0, Transform3D(
+		# Copy vertex by vertex: SurfaceTool.append_from() into an empty tool
+		# drops the COLOR channel, which rendered every shrub black.
+		_append_colored(st, part.commit_to_arrays(), Transform3D(
 			Basis.from_scale(Vector3(clump.z, clump.w, clump.z)), Vector3(clump.x, 0.0, clump.y)))
+
+
+static func _append_colored(st: SurfaceTool, arrays: Array, xform: Transform3D) -> void:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var order: PackedInt32Array = indices
+	if order.is_empty():
+		order.resize(verts.size())
+		for i in verts.size():
+			order[i] = i
+	var nbasis := xform.basis.inverse().transposed()
+	for i in order:
+		if i < colors.size():
+			st.set_color(colors[i])
+		if i < normals.size():
+			st.set_normal((nbasis * normals[i]).normalized())
+		st.add_vertex(xform * verts[i])
 
 
 ## Wide snowdrift: a bell profile whose rim matches the snowfield exactly.

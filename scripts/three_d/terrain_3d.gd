@@ -182,6 +182,28 @@ func _make_detail_texture() -> NoiseTexture2D:
 	return texture
 
 
+func _make_ripple_normal_texture() -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 7723
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.045
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.45
+	noise.domain_warp_enabled = true
+	noise.domain_warp_amplitude = 12.0
+	noise.domain_warp_frequency = 0.02
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.seamless = true
+	texture.as_normal_map = true
+	texture.bump_strength = 6.0
+	texture.generate_mipmaps = true
+	texture.noise = noise
+	return texture
+
+
 func apply_quality() -> void:
 	if _mat == null:
 		return
@@ -192,6 +214,16 @@ func apply_quality() -> void:
 		_mat.albedo_texture = _make_detail_texture()
 	elif not detailed:
 		_mat.albedo_texture = null
+	# Wind ripples / sastrugi: a ridged-noise normal map, compressed along the
+	# wind (+X) so the fine crests run across it like real wind-packed snow.
+	# Normals only — the cell/fog vertex colors stay authoritative.
+	_mat.normal_enabled = detailed
+	if detailed and _mat.normal_texture == null:
+		_mat.normal_texture = _make_ripple_normal_texture()
+	elif not detailed:
+		_mat.normal_texture = null
+	_mat.normal_scale = 0.55
+	_mat.uv1_scale = Vector3(4.2, 1.6, 1.4) if detailed else Vector3(2.0, 2.0, 2.0)
 
 
 func get_snow_level() -> float:
@@ -412,13 +444,18 @@ func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var heights := _corner_heights(pos)
 			var color := _cell_color(cell, pos, 0)
-			match _grid.fog_state_at(GameManager.Team.PLAYER, pos):
+			var fog_state: int = _grid.fog_state_at(GameManager.Team.PLAYER, pos)
+			match fog_state:
 				0:
 					color = FOG_VOID_TINT
 				1:
-					color = color.lerp(FOG_SHADOW_TINT, 0.8)
-			_add_quad(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
-				heights[0], heights[1], heights[2], heights[3])
+					color = color.lerp(FOG_SHADOW_TINT, 0.5)
+			if fog_state == 0:
+				_add_quad(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
+					heights[0], heights[1], heights[2], heights[3])
+			else:
+				_add_quad_tinted(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
+					heights[0], heights[1], heights[2], heights[3])
 	if LIT_TERRAIN:
 		# Shared corners smooth into continuous dunes; differing cell colors
 		# keep fog/material boundaries hard.
@@ -767,6 +804,45 @@ func _add_quad(st: SurfaceTool, cx: float, cz: float, color: Color, y00 := 0.0, 
 	st.add_vertex(Vector3(x1, y11, z1))
 	st.set_color(color)
 	st.add_vertex(Vector3(x0, y01, z1))
+
+
+## Dune-shaded quad: each corner's color is lifted toward wind-packed white
+## on crests and cooled toward blue shadow in troughs, from that corner's own
+## height. The tint is a pure function of the shared corner, so adjacent
+## quads still weld into smooth dunes.
+func _add_quad_tinted(st: SurfaceTool, cx: float, cz: float, color: Color, y00 := 0.0, y10 := 0.0, y11 := 0.0, y01 := 0.0) -> void:
+	var half: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
+	var x0 := cx - half
+	var x1 := cx + half
+	var z0 := cz - half
+	var z1 := cz + half
+	var c00 := _dune_tint(color, y00)
+	var c10 := _dune_tint(color, y10)
+	var c11 := _dune_tint(color, y11)
+	var c01 := _dune_tint(color, y01)
+	st.set_color(c00)
+	st.add_vertex(Vector3(x0, y00, z0))
+	st.set_color(c10)
+	st.add_vertex(Vector3(x1, y10, z0))
+	st.set_color(c11)
+	st.add_vertex(Vector3(x1, y11, z1))
+	st.set_color(c00)
+	st.add_vertex(Vector3(x0, y00, z0))
+	st.set_color(c11)
+	st.add_vertex(Vector3(x1, y11, z1))
+	st.set_color(c01)
+	st.add_vertex(Vector3(x0, y01, z1))
+
+
+const _DUNE_CREST := Color(1.0, 1.0, 1.0)
+const _DUNE_TROUGH := Color(0.58, 0.68, 0.88)
+
+
+static func _dune_tint(color: Color, h: float) -> Color:
+	var k := h / HeightField3D.DUNE_HEIGHT
+	if k >= 0.0:
+		return color.lerp(_DUNE_CREST, 0.14 * minf(k, 1.0))
+	return color.lerp(_DUNE_TROUGH, 0.30 * minf(-k / 0.55, 1.0))
 
 
 ## Glow-pass quad: no vertex colors at all — the chunk's shared emissive
