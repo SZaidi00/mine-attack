@@ -5,9 +5,10 @@ extends CanvasLayer
 ## direction as the 3D snow particles. Eases in during the warning, peaks while
 ## the storm rages, and fades over its last seconds. Surface view only.
 ##
-## The same layers serve volcano eruptions with an ash palette: a dark soot
-## vignette, an orange glow rising from the bottom edge, and ash streaks falling
-## down the screen. A volcano beats a snowstorm if both are somehow live.
+## The same layers serve volcano eruptions with an ash palette: a light soot
+## vignette, a faint warm glow from the top (the volcano side), and ash streaks
+## falling down the screen. The eruption itself is told in the 3D world
+## (fireball meteors, explosions, molten scars, the hot lighting grade). A volcano beats a snowstorm if both are somehow live.
 ##
 ## Purely presentational: sits under the HUD, ignores input, and reads
 ## WeatherManager. Reduced motion freezes the streak scroll; reduced flash
@@ -27,6 +28,10 @@ uniform vec3 tint = vec3(0.86, 0.94, 1.0);
 uniform vec3 glow_color = vec3(1.0, 0.45, 0.12);
 uniform float glow : hint_range(0.0, 1.0) = 0.0;
 uniform float vertical : hint_range(0.0, 1.0) = 0.0;
+// Volcano mode keeps the edges light (the eruption is told in the world, not
+// by a frame) and lets the warm glow come from the top, where the volcano is.
+uniform float edge_strength : hint_range(0.0, 1.0) = 1.0;
+uniform float glow_from_top : hint_range(0.0, 1.0) = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -55,11 +60,11 @@ void fragment() {
 	float s = vnoise(sp) * vnoise(sp * vec2(0.5, 1.7) + 4.0);
 	float streak = smoothstep(0.36, 0.62, s);
 	float g = 1.0 + gust * 0.25;
-	float a = intensity * (edge * 0.80 + 0.07 + streak * 0.11) * g;
-	// Eruption glow: warm light welling up from the bottom edge.
-	float horizon = smoothstep(0.55, 1.0, uv.y);
+	float a = intensity * (edge * 0.80 * edge_strength + 0.07 * edge_strength + streak * 0.11) * g;
+	// Eruption glow: warm light from the volcano side (top), soft and low.
+	float horizon = mix(smoothstep(0.55, 1.0, uv.y), smoothstep(0.42, 0.0, uv.y), glow_from_top);
 	vec3 col = mix(tint, glow_color, glow * horizon);
-	a += glow * intensity * horizon * 0.32;
+	a += glow * intensity * horizon * 0.16;
 	COLOR = vec4(col, clamp(a, 0.0, 0.92));
 }
 """
@@ -156,4 +161,6 @@ func _process(delta: float) -> void:
 	var tint: Vector3 = _ASH_TINT if _volcano_mode else _STORM_TINT
 	_material.set_shader_parameter("tint", tint)
 	_material.set_shader_parameter("glow", 1.0 if _volcano_mode else 0.0)
+	_material.set_shader_parameter("edge_strength", 0.38 if _volcano_mode else 1.0)
+	_material.set_shader_parameter("glow_from_top", 1.0 if _volcano_mode else 0.0)
 	_material.set_shader_parameter("vertical", 1.0 if _volcano_mode else 0.0)

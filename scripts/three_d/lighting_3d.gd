@@ -1,8 +1,8 @@
 ## Weather-reactive mood controller for the WorldEnvironment and sun.
 ## R2 grades every mood onto the visual revamp's cold palette. Underground is
 ## near-dark so amber lanterns own the warmth; storms flatten toward blue-white
-## gloom; eruptions keep a cold key/ambient so meteors and lava are the warm
-## heroes. The existing warning pulse briefly warms the key without accumulating.
+## gloom; eruptions drop to an ash-choked ember dusk so the board itself reads
+## as under the volcano, with meteors and molten scars brightest. The existing warning pulse briefly warms the key without accumulating.
 ## Post remains ACES everywhere, warm-source bloom on Standard+, depth fog on
 ## every tier, and SSAO/shadows on Fancy. Each mood also carries a color-grade
 ## target (Environment adjustments, Standard+): storms bleach toward a desaturated
@@ -69,17 +69,21 @@ const _MOODS: Dictionary = {
 		"grade_bri": 1.03,
 	},
 	"volcano": {
-		"sun_color": Color("#91A4BC"),
-		"sun_energy": 0.85,
-		"ambient_color": ArtStyle3D.PALETTE.night,
-		"ambient_energy": 0.4,
-		"background_color": ArtStyle3D.PALETTE.rock_dark,
-		"fog_color": ArtStyle3D.PALETTE.rock,
-		"fog_density": 0.06,
-		# Hot, harsh grade — ember saturation and hard contrast.
-		"grade_sat": 1.1,
-		"grade_con": 1.12,
-		"grade_bri": 0.96,
+		# Ash-choked dusk: a low ember-orange key rakes the snow, the ambient
+		# goes smoky plum, and a brown ash fog closes the distance. Meteors,
+		# explosions and molten scars are the brightest things on screen.
+		"sun_color": Color("#E9A483"),
+		"sun_energy": 0.74,
+		"ambient_color": Color("#463640"),
+		"ambient_energy": 0.55,
+		"background_color": Color("#1E1416"),
+		"fog_color": Color("#2C2226"),
+		"fog_density": 0.034,
+		# Smoky, contrasty grade; saturation held so the snow stays snow and
+		# the fire carries the color.
+		"grade_sat": 0.96,
+		"grade_con": 1.1,
+		"grade_bri": 0.95,
 	},
 }
 

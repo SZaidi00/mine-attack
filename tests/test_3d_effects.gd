@@ -259,7 +259,7 @@ func test_meteor_gets_falling_proxy_and_impact_ring() -> void:
 	var proxy: Node3D = ep._meteor_proxies[meteor.get_instance_id()]
 	if not meteor._impacted:
 		assert_true((proxy.get_node("Streak") as MeshInstance3D).visible, "fall phase shows the streak")
-		assert_gt(proxy.position.y, 0.5, "the streak drops out of the sky (starts high)")
+		assert_gt((proxy.get_node("Streak") as Node3D).position.y, 0.5, "the fireball drops out of the sky (starts high)")
 	# The fall is 0.4s, the impact flash 0.45s — the ring phase must appear.
 	var saw_ring := false
 	for i in range(240):

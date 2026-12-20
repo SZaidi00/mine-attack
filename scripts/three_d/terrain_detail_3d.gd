@@ -41,8 +41,10 @@ const TREE_KINDS: Array[int] = [11, 12, 11, 12, 11, 7, 8]
 const LOW_KINDS: Array[int] = [2, 3, 9, 9, 10, 10, 10, 13]
 const PINE_KINDS: Array[int] = [11, 12]
 const TUFT_KINDS: Array[int] = [9, 10]
-const BASE_PROP_DENSITY: float = 0.17
-const CLUSTER_PROP_DENSITY: float = 0.62
+## Kept low so the combat lanes read as open snow with clustered dressing,
+## not a boulder field that hides units.
+const BASE_PROP_DENSITY: float = 0.09
+const CLUSTER_PROP_DENSITY: float = 0.46
 ## Extra smaller props sharing a scattered cell (0..max, seeded).
 const COMPANIONS_MAX: int = 2
 const COMPANION_SCALE: float = 0.55
@@ -509,7 +511,7 @@ func _pick_kind(pos: Vector2i, band: float, cluster: float, recipe: String = "")
 		_:
 			if abs(pos.x) > 10 and cluster > -0.1 and pos.y < -1 and band < 0.5:
 				choices = TREE_KINDS
-			elif band >= 0.68:
+			elif band >= 0.45:
 				choices = LOW_KINDS
 	var index := mini(int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_KIND + 17)) * choices.size()), choices.size() - 1)
 	return choices[index]

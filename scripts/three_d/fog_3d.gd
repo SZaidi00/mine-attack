@@ -1,5 +1,6 @@
-## 3D fog-of-war overlay. Unexplored cells are an opaque void, remembered
-## cells sit in deep shadow, and visible cells are clear. Presentation only —
+## 3D fog-of-war overlay. Unexplored cells are opaque — a drifting storm-cloud
+## bank on the surface, a solid rock void underground — remembered cells sit
+## in deep shadow, and visible cells are clear. Presentation only —
 ## reads GridWorld's fog maps, never writes sim state.
 ##
 ## One quad covers the active layer and a one-texel-per-cell texture carries
@@ -33,13 +34,35 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
 
 uniform float drift_enabled = 1.0;
+uniform float underground = 0.0;
 
+// The state texture carries weights, not colors: R = hidden, G = remembered,
+// A = opacity. Corner-averaged, so boundaries blend the looks smoothly.
 uniform sampler2D cell_colors : filter_linear, repeat_disable;
 uniform vec2 grid_origin;
 uniform vec2 grid_size;
 uniform float cell_world = 0.32;
+uniform vec3 void_color = vec3(0.063, 0.078, 0.11);
+uniform vec3 shadow_color = vec3(0.1, 0.1, 0.12);
+// sRGB, mid-tone: low storm cloud sitting on the board, not a black void.
+uniform vec3 cloud_dark = vec3(0.23, 0.27, 0.35);
+uniform vec3 cloud_light = vec3(0.45, 0.51, 0.61);
+uniform vec3 cloud_rim = vec3(0.70, 0.76, 0.86);
 
 varying vec3 local_pos;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0; float a = 0.5;
+	for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.07 + 3.3; a *= 0.5; }
+	return v;
+}
 
 // A linear sample exactly on a grid corner is the mean of its four cells.
 vec4 corner(vec2 at) {
@@ -51,8 +74,9 @@ void vertex() {
 }
 
 void fragment() {
-	float n = sin(local_pos.x * 1.7 + TIME * 0.33) * sin(local_pos.z * 2.3 - TIME * 0.21)
-		+ 0.5 * sin(local_pos.x * 3.1 - TIME * 0.12 + local_pos.z * 1.3);
+	float t = TIME * drift_enabled;
+	float n = sin(local_pos.x * 1.7 + t * 0.33) * sin(local_pos.z * 2.3 - t * 0.21)
+		+ 0.5 * sin(local_pos.x * 3.1 - t * 0.12 + local_pos.z * 1.3);
 	vec2 cell_pos = local_pos.xz / cell_world;
 	vec2 base = floor(cell_pos);
 	vec2 f = cell_pos - base;
@@ -63,9 +87,23 @@ void fragment() {
 	float base_alpha = clamp(fog.a, 0.0, 1.0);
 	float edge_weight = sin(PI * base_alpha);
 	float drift = n * 0.055 * edge_weight * drift_enabled;
-	// The state colors are authored sRGB; spatial shaders work in linear. Without
-	// this the near-black void token renders as pale slate.
-	ALBEDO = pow(fog.rgb, vec3(2.2));
+	// Unexplored surface = a rolling bank of storm cloud: domain-warped fbm,
+	// lit tops and darker troughs, a pale rim where it thins toward vision.
+	vec2 q = local_pos.xz * 0.9;
+	vec2 warp = vec2(fbm(q + vec2(t * 0.02, 0.0)), fbm(q + vec2(5.2, 1.3) - t * 0.015));
+	float c = fbm(q * 1.4 + warp * 1.6 + vec2(t * 0.035, t * 0.01));
+	float billow = smoothstep(0.28, 0.78, c);
+	vec3 cloud = mix(cloud_dark, cloud_light, billow);
+	float thin = clamp(1.0 - fog.r, 0.0, 1.0) * fog.r * 4.0;  // peaks mid-boundary
+	cloud = mix(cloud, cloud_rim, clamp(thin * 0.45 * (0.6 + 0.4 * c), 0.0, 1.0));
+	// Underground keeps the solid-rock void (lightly mottled) so the mine
+	// still sits in unexplored rock.
+	vec3 rock = void_color * (0.85 + 0.3 * vnoise(local_pos.xz * 6.0));
+	vec3 hidden_col = mix(cloud, rock, underground);
+	float w = fog.r + fog.g;
+	vec3 col = w > 0.001 ? (hidden_col * fog.r + shadow_color * fog.g) / w : void_color;
+	// The state colors are authored sRGB; spatial shaders work in linear.
+	ALBEDO = pow(col, vec3(2.2));
 	ALPHA = clamp(base_alpha + drift, 0.0, 1.0);
 }
 """
@@ -102,6 +140,9 @@ func setup(grid: GridWorld) -> void:
 	_mat.set_shader_parameter("grid_origin", Vector2(GridWorld.X_MIN - 1, GridWorld.SURFACE_TOP - 1))
 	_mat.set_shader_parameter("grid_size", Vector2(_state_size()))
 	_mat.set_shader_parameter("cell_world", GridWorld.CELL_SIZE * WORLD_SCALE)
+	_mat.set_shader_parameter("void_color", Vector3(VOID_COLOR.r, VOID_COLOR.g, VOID_COLOR.b))
+	_mat.set_shader_parameter("shadow_color", Vector3(SHADOW_COLOR.r, SHADOW_COLOR.g, SHADOW_COLOR.b))
+	_mat.set_shader_parameter("underground", 0.0)
 	set_material_override(_mat)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rebuild()
@@ -122,6 +163,8 @@ func set_underground_view(underground: bool) -> void:
 	if _underground_view == underground:
 		return
 	_underground_view = underground
+	if _mat != null:
+		_mat.set_shader_parameter("underground", 1.0 if underground else 0.0)
 	_rebuild()
 
 
@@ -215,10 +258,12 @@ func _rebuild() -> void:
 	var size := _state_size()
 	var flat := _grid.fog_states_rect(GameManager.Team.PLAYER,
 		Vector2i(GridWorld.X_MIN - 1, GridWorld.SURFACE_TOP - 1), size)
+	# GPU texture = state weights (R hidden, G remembered, A opacity); the
+	# shader picks the look per state (cloud bank / rock void / shadow).
 	var palette: Array[int] = [
-		Color(VOID_COLOR, ALPHA_HIDDEN).to_abgr32(),
-		Color(SHADOW_COLOR, ALPHA_REMEMBERED).to_abgr32(),
-		CLEAR_COLOR.to_abgr32(),
+		Color(1.0, 0.0, 0.0, ALPHA_HIDDEN).to_abgr32(),
+		Color(0.0, 1.0, 0.0, ALPHA_REMEMBERED).to_abgr32(),
+		Color(0.0, 0.0, 0.0, ALPHA_VISIBLE).to_abgr32(),
 	]
 	var pixels := PackedByteArray()
 	pixels.resize(flat.size() * 4)

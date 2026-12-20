@@ -788,7 +788,7 @@ func _add_flat_quad(st: SurfaceTool, cx: float, cz: float, y: float) -> void:
 func _cell_color(cell: GridWorld.Cell, pos: Vector2i, max_ore: int) -> Color:
 	match cell.type:
 		GridWorld.CellType.SURFACE_GROUND:
-			return _surface_color(pos, lerpf(0.45, 1.0, _snow_level))
+			return _surface_color(pos, lerpf(0.32, 1.0, _snow_level))
 		GridWorld.CellType.DIRT:
 			return _dirt_color(cell.layer).lightened(ArtStyle3D.cell_hash(pos, ROCK_SALT + 4) * 0.04)
 		GridWorld.CellType.ORE:
@@ -818,6 +818,11 @@ func _cell_color(cell: GridWorld.Cell, pos: Vector2i, max_ore: int) -> Color:
 
 func _surface_color(pos: Vector2i, snow_mix: float) -> Color:
 	var color := ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, snow_mix)
+	# Natural tonal drift across the field (wind-packed patches, blue hollows)
+	# so the board reads as terrain rather than a flat white plate.
+	var drift := 0.5 + 0.5 * sin(pos.x * 0.41 + pos.y * 0.83) * sin(pos.x * 0.17 - pos.y * 0.57 + 1.3)
+	color = color.lerp(ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.25), drift * 0.18 * (1.0 - _snow_level))
+	color = color.lightened((ArtStyle3D.cell_hash(pos, 911) - 0.5) * 0.05)
 	if _map_definition == null:
 		return color
 	if _map_definition.is_road(pos):

@@ -117,8 +117,8 @@
 	{
 		"key": "unit_pigeon",
 		"path": "res://frost_mines_assets/models/units/pigeon.glb",
-		"footprint": [0.8, 0.8],
-		"height": 0.12,
+		"footprint": [1.8, 1.8],
+		"height": 0.17,
 		"tri_gate": 8000,
 		"team_slots": ["team"],
 		"accent_slots": ["accent"],

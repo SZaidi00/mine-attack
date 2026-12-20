@@ -96,7 +96,9 @@ func layout_signature() -> Dictionary:
 
 
 static func snowfield_color() -> Color:
-	return ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.62)
+	# Closer in value to the board's snow so the playable band blends into the
+	# landscape instead of reading as a bright strip on a dark plate.
+	return ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.42)
 
 
 func _build_ground(min_x: float, max_x: float) -> void:
