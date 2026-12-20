@@ -192,35 +192,113 @@ func _ground(x: float, z: float) -> float:
 	return _height(x, z, _terrain_noise)
 
 
+const VOLCANO_CENTER := Vector3(6.5, -0.3, -27.0)
+const VOLCANO_HEIGHT: float = 8.6
+const VOLCANO_RADIUS: float = 12.0
+const VOLCANO_CRATER: float = 1.25
+const RANGE_NEAR_Z: float = -13.0
+const RANGE_FAR_Z: float = -60.0
+
+var _range_noise: FastNoiseLite
+var _range_warp: FastNoiseLite
+
+
+func _volcano_h(x: float, z: float) -> float:
+	var d := Vector2(x - VOLCANO_CENTER.x, z - VOLCANO_CENTER.z).length()
+	if d >= VOLCANO_RADIUS:
+		return 0.0
+	var t := 1.0 - d / VOLCANO_RADIUS
+	var h := VOLCANO_HEIGHT * pow(t, 1.7)
+	var ang := atan2(z - VOLCANO_CENTER.z, x - VOLCANO_CENTER.x)
+	h *= 1.0 + 0.045 * sin(ang * 13.0 + _range_warp.get_noise_2d(x, z) * 2.0) * (1.0 - t)
+	var rim := VOLCANO_CRATER * 1.3
+	if d < rim:
+		var k := d / rim
+		h -= 0.7 * (1.0 - k * k)
+	return h
+
+
+## One continuous range: ridged peaks that grow with distance, kept low in
+## front of the volcano so its cone reads cleanly, plus the volcano itself.
+func _range_h(x: float, z: float) -> float:
+	var depth := RANGE_NEAR_Z - z
+	if depth < 0.0:
+		return -0.3
+	var wx := x + _range_warp.get_noise_2d(x, z) * 2.5
+	var ridged := _range_noise.get_noise_2d(wx, z) * 0.5 + 0.5
+	var base := smoothstep(0.0, 6.0, depth) * (1.2 + ridged * (2.6 + depth * 0.16))
+	# Open a saddle in front of / around the volcano.
+	var vd := Vector2(x - VOLCANO_CENTER.x, z - VOLCANO_CENTER.z).length()
+	var near_volcano := 1.0 - smoothstep(VOLCANO_RADIUS * 0.6, VOLCANO_RADIUS * 1.5, vd)
+	if z > VOLCANO_CENTER.z:
+		base *= lerpf(1.0, 0.25, near_volcano)
+	else:
+		base *= lerpf(1.0, 0.6, near_volcano)
+	return -0.3 + maxf(base, _volcano_h(x, z))
+
+
+func _range_color(p: Vector3, n: Vector3) -> Color:
+	var h := p.y + 0.3
+	var rock := Color("#3A3F4E").lerp(Color("#4B4A58"), 0.5 + 0.5 * sin(p.y * 2.3 + _range_warp.get_noise_2d(p.x, p.z) * 3.0))
+	var snow := Color("#C4D2E6").lerp(Color("#E6EEF8"), smoothstep(3.0, 8.0, h))
+	var line := 2.3 + _range_warp.get_noise_2d(p.x * 0.7, p.z * 0.7) * 0.9
+	var cover := smoothstep(line - 0.4, line + 0.6, h + (n.y - 0.6) * 2.5)
+	var color := rock.lerp(snow, cover)
+	color = Color("#9AA9C2").lerp(color, smoothstep(0.1, 1.2, h))
+	var vd := Vector2(p.x - VOLCANO_CENTER.x, p.z - VOLCANO_CENTER.z).length()
+	var vol := 1.0 - smoothstep(VOLCANO_RADIUS * 0.55, VOLCANO_RADIUS * 1.0, vd)
+	if vol > 0.0:
+		var basalt := Color("#262126").lerp(Color("#3A2E30"), 0.5 + 0.5 * sin(p.y * 3.1))
+		basalt = basalt.lerp(Color("#5A2A1C"), smoothstep(VOLCANO_RADIUS * 0.25, VOLCANO_CRATER, vd) * 0.8)
+		var gully := 0.5 + 0.5 * sin(atan2(p.z - VOLCANO_CENTER.z, p.x - VOLCANO_CENTER.x) * 13.0)
+		var low_snow := smoothstep(0.6, 0.95, gully) * (1.0 - smoothstep(1.5, 4.0, h))
+		basalt = basalt.lerp(Color("#AFBCD2"), low_snow * 0.8)
+		color = color.lerp(basalt, vol)
+	# Aerial perspective: far rows fade toward the dusk horizon.
+	var haze := smoothstep(20.0, 58.0, -p.z) * 0.55
+	return color.lerp(Color("#5B4A5C").lerp(Color("#3A3F55"), 0.5), haze)
+
+
 func _build_mountains() -> void:
-	var noise := FastNoiseLite.new()
-	noise.seed = 99
-	noise.frequency = 0.12
-	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	noise.fractal_octaves = 4
+	_range_noise = FastNoiseLite.new()
+	_range_noise.seed = 99
+	_range_noise.frequency = 0.085
+	_range_noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_range_noise.fractal_octaves = 4
+	_range_warp = FastNoiseLite.new()
+	_range_warp.seed = 31
+	_range_warp.frequency = 0.07
+	var step := 0.5
+	var x0 := -42.0
+	var cols := int(84.0 / step)
+	var rows := int((RANGE_NEAR_Z - RANGE_FAR_Z + 2.0) / step)
+	var pts: Array[PackedVector3Array] = []
+	for r in range(rows + 1):
+		var line := PackedVector3Array()
+		line.resize(cols + 1)
+		var z := RANGE_NEAR_Z + 1.0 - r * step
+		for c in range(cols + 1):
+			var x := x0 + c * step
+			line[c] = Vector3(x, _range_h(x, z), z)
+		pts.append(line)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rock := Color("#353B4A")
-	var snow := Color("#C9D6E8")
-	var step := 0.6
-	for ix in range(-50, 50):
-		for iz in range(0, 18):
-			var pts: Array[Vector3] = []
-			for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-				var x: float = (ix + c.x) * step
-				var depth: float = (iz + c.y) * step
-				var z: float = -16.0 - depth
-				var ridge: float = (noise.get_noise_2d(x, z) * 0.5 + 0.5)
-				var h: float = smoothstep(0.0, 4.0, depth) * (1.5 + ridge * 4.5 + depth * 0.12)
-				pts.append(Vector3(x, h - 0.3, z))
-			for tri in [[0, 1, 2], [0, 2, 3]]:
-				for k in tri:
-					var p: Vector3 = pts[k]
-					var cover: float = smoothstep(2.4, 3.6, p.y + noise.get_noise_2d(p.x * 3.0, p.z) * 0.8)
-					st.set_color(rock.lerp(snow, cover))
+	for r in range(rows):
+		for c in range(cols):
+			var a := pts[r][c]
+			var b := pts[r][c + 1]
+			var cc := pts[r + 1][c + 1]
+			var d := pts[r + 1][c]
+			for tri in [[a, d, cc], [a, cc, b]]:
+				var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
+				if n.y < 0.0:
+					n = -n
+				for p: Vector3 in tri:
+					st.set_color(_range_color(p, n))
 					st.add_vertex(p)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
+	mi.name = "MountainRange"
 	mi.mesh = st.commit()
 	mi.material_override = _snow_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -228,82 +306,121 @@ func _build_mountains() -> void:
 
 
 func _build_volcano() -> void:
-	var center := Vector3(9.5, -0.6, -32.0)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 28
-	var rings := [[7.5, 0.0], [5.0, 3.2], [2.6, 6.2], [1.5, 7.4], [1.15, 7.1]]
-	var noise := FastNoiseLite.new()
-	noise.seed = 5
-	noise.frequency = 0.6
-	for r in range(rings.size() - 1):
-		for sidx in range(sides):
-			var quad: Array[Vector3] = []
-			for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				var a: float = TAU * float(sidx + c.x) / sides
-				var ring: Array = rings[r + c.y]
-				var jitter: float = 1.0 + noise.get_noise_2d(cos(a) * 3.0, float(r + c.y)) * 0.12
-				quad.append(center + Vector3(cos(a) * ring[0] * jitter, ring[1], sin(a) * ring[0] * jitter))
-			for tri in [[0, 2, 1], [0, 3, 2]]:
-				for k in tri:
-					var p: Vector3 = quad[k]
-					var t: float = (p.y - center.y) / 7.4
-					var col := Color("#2A2328").lerp(Color("#4A3A3A"), t)
-					# Lava rivulets down the flank facing the camera.
-					var ang: float = atan2(p.z - center.z, p.x - center.x)
-					var streak: float = pow(maxf(0.0, cos(ang * 5.0 + 0.6)), 24.0) * smoothstep(0.2, 0.9, t) * float(p.z > center.z)
-					col = col.lerp(Color(1.0, 0.42, 0.1), streak)
-					st.set_color(col)
-					st.add_vertex(p)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var mat := _snow_material()
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_root.add_child(mi)
-	# Glowing crater.
-	var crater := MeshInstance3D.new()
+	var crater := Vector3(VOLCANO_CENTER.x, _range_h(VOLCANO_CENTER.x, VOLCANO_CENTER.z), VOLCANO_CENTER.z)
+	# Glowing crater floor.
+	var floor_mesh := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
-	disc.top_radius = 1.1
-	disc.bottom_radius = 1.1
-	disc.height = 0.05
-	crater.mesh = disc
+	disc.top_radius = VOLCANO_CRATER * 0.75
+	disc.bottom_radius = VOLCANO_CRATER * 0.6
+	disc.height = 0.1
+	floor_mesh.mesh = disc
 	var lava := StandardMaterial3D.new()
 	lava.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lava.albedo_color = Color(3.2, 1.0, 0.25)
-	crater.material_override = lava
-	crater.position = center + Vector3(0, 7.05, 0)
-	_root.add_child(crater)
-	var glow := FxKit3D.glow_sprite(6.0, Color(1.0, 0.42, 0.12, 0.8), 1.6)
-	glow.position = center + Vector3(0, 7.6, 0)
+	floor_mesh.material_override = lava
+	floor_mesh.position = crater + Vector3(0, -0.35, 0)
+	_root.add_child(floor_mesh)
+	var glow := FxKit3D.glow_sprite(7.0, Color(1.0, 0.42, 0.12, 0.75), 1.6)
+	glow.position = crater + Vector3(0, 0.9, 0)
 	_root.add_child(glow)
 	_volcano_light = OmniLight3D.new()
 	_volcano_light.light_color = Color("#FF6A2A")
-	_volcano_light.omni_range = 18.0
+	_volcano_light.omni_range = 20.0
 	_volcano_light.light_energy = 5.0
-	_volcano_light.position = center + Vector3(0, 8.5, 2.0)
+	_volcano_light.position = crater + Vector3(0, 1.6, 2.5)
 	_root.add_child(_volcano_light)
+	# Lava channels down the camera-facing flank, using the game's lava shader.
+	for i in range(4):
+		_build_lava_channel(crater, [0.75, 1.3, 1.9, 2.45][i], i)
 	# Ash plume rising and drifting, with embers.
-	var plume := FxKit3D.make_smoke(0.8, 40, 3.2, 0.07, 9.0)
+	var plume := FxKit3D.make_smoke(1.0, 46, 3.6, 0.07, 10.0)
 	var pm: ParticleProcessMaterial = plume.process_material
 	pm.direction = Vector3(-0.35, 1.0, 0.1)
-	pm.gravity = Vector3(-0.35, 0.25, 0.0)
-	pm.initial_velocity_min = 0.6
-	pm.initial_velocity_max = 1.1
-	pm.scale_curve = FxKit3D.curve([[0.0, 0.4], [1.0, 2.6]])
-	plume.visibility_aabb = AABB(Vector3(-20, -2, -10), Vector3(40, 40, 20))
-	plume.preprocess = 9.0
-	plume.position = center + Vector3(0, 7.4, 0)
+	pm.gravity = Vector3(-0.4, 0.25, 0.0)
+	pm.initial_velocity_min = 0.7
+	pm.initial_velocity_max = 1.2
+	pm.scale_curve = FxKit3D.curve([[0.0, 0.4], [1.0, 2.8]])
+	plume.visibility_aabb = AABB(Vector3(-25, -2, -12), Vector3(50, 45, 24))
+	plume.preprocess = 10.0
+	plume.position = crater + Vector3(0, 0.4, 0)
 	plume.emitting = true
 	_root.add_child(plume)
-	var embers := FxKit3D.make_embers(0.8, 30, 0.16)
-	(embers.process_material as ParticleProcessMaterial).initial_velocity_max = 2.6
-	embers.lifetime = 2.6
-	embers.visibility_aabb = AABB(Vector3(-10, -2, -10), Vector3(20, 20, 20))
-	embers.position = center + Vector3(0, 7.3, 0)
+	var embers := FxKit3D.make_embers(0.9, 36, 0.2)
+	var epm := embers.process_material as ParticleProcessMaterial
+	epm.initial_velocity_min = 1.6
+	epm.initial_velocity_max = 3.6
+	epm.gravity = Vector3(0.0, -1.2, 0.0)
+	embers.lifetime = 3.0
+	embers.preprocess = 3.0
+	embers.visibility_aabb = AABB(Vector3(-12, -4, -12), Vector3(24, 24, 24))
+	embers.position = crater + Vector3(0, 0.3, 0)
 	embers.emitting = true
 	_root.add_child(embers)
+
+
+func _build_lava_channel(crater: Vector3, angle: float, index: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + index * 13
+	var p := Vector2(crater.x, crater.z) + Vector2(cos(angle), sin(angle)) * VOLCANO_CRATER * 1.15
+	var dir := Vector2(cos(angle), sin(angle))
+	var pts: Array[Vector2] = [p]
+	for step in range(200):
+		var e := 0.15
+		var g := Vector2(_range_h(p.x + e, p.y) - _range_h(p.x - e, p.y), _range_h(p.x, p.y + e) - _range_h(p.x, p.y - e))
+		if g.length() > 0.0001:
+			dir = dir.lerp(-g.normalized(), 0.25)
+		dir = dir.rotated(sin(step * 0.22 + index * 1.9) * 0.09 + rng.randf_range(-0.05, 0.05)).normalized()
+		p += dir * 0.25
+		pts.append(p)
+		if _range_h(p.x, p.y) < 0.4 or p.y > RANGE_NEAR_Z:
+			break
+	if pts.size() < 4:
+		return
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var total := 0.0
+	for i in range(pts.size() - 1):
+		total += pts[i].distance_to(pts[i + 1])
+	var acc := 0.0
+	var rows: Array = []
+	for i in range(pts.size()):
+		if i > 0:
+			acc += pts[i].distance_to(pts[i - 1])
+		var d := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var perp := Vector2(-d.y, d.x)
+		var w := lerpf(0.22, 0.75, acc / total) * (0.8 + 0.3 * sin(acc * 1.3 + index))
+		var l := pts[i] + perp * w * 0.5
+		var r := pts[i] - perp * w * 0.5
+		rows.append([Vector3(l.x, _range_h(l.x, l.y) + 0.06, l.y), Vector3(r.x, _range_h(r.x, r.y) + 0.06, r.y), acc])
+	for i in range(rows.size() - 1):
+		var a: Array = rows[i]
+		var b: Array = rows[i + 1]
+		for v: Array in [[a[0], 0.0, a[2]], [b[0], 0.0, b[2]], [a[1], 1.0, a[2]], [a[1], 1.0, a[2]], [b[0], 0.0, b[2]], [b[1], 1.0, b[2]]]:
+			verts.append(v[0])
+			uvs.append(Vector2(v[1], v[2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := ShaderMaterial.new()
+	mat.shader = Volcano3D.lava_shader()
+	mat.set_shader_parameter("flow_length", total)
+	mat.set_shader_parameter("progress", 1.0)
+	mat.set_shader_parameter("heat_front", 1.0)
+	mat.set_shader_parameter("heat", 1.0)
+	mat.set_shader_parameter("energy", 2.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "LavaChannel_%d" % index
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(mi)
 
 
 func _build_forest() -> void:
@@ -380,6 +497,9 @@ func _unit(kind: String, team: int, x: float, z: float, yaw: float) -> Node3D:
 	var root: Node3D = made["root"]
 	_root.add_child(root)
 	_place(root, x, z, yaw, 1.45)
+	# No faction is picked on the title screen: hide the faction badges.
+	for badge in root.find_children("Faction*", "Node3D", true, false):
+		(badge as Node3D).visible = false
 	var anim: AnimationPlayer = made.get("animation_player")
 	if anim != null and anim.has_animation(UnitAnimationClips.IDLE):
 		anim.play(UnitAnimationClips.IDLE)
@@ -402,7 +522,9 @@ func _build_squad() -> void:
 
 
 func _build_flyers() -> void:
-	_add_flyer("dragon", GameManager.Team.PLAYER, Vector3(2.0, 2.3, -5.0), Vector2(3.2, 2.2), 0.32, 0.0, 6.0, 0.55, 1.4)
+	# The dragon circles the volcano's plume, well clear of the title column.
+	_add_flyer("dragon", GameManager.Team.PLAYER, VOLCANO_CENTER + Vector3(3.2, VOLCANO_HEIGHT * 0.7, 2.0),
+		Vector2(3.6, 2.6), 0.2, 0.9, 4.5, 0.5, 3.3)
 	_add_flyer("pigeon", GameManager.Team.PLAYER, Vector3(0.6, 1.25, -0.8), Vector2(1.6, 1.0), 0.55, 2.0, 14.0, 0.8, 1.9)
 
 
