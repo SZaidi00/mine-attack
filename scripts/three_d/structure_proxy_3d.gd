@@ -719,6 +719,8 @@ func _tint_bodies(remembered: bool, built: bool) -> void:
 		# computed state already matches.
 		if mat.albedo_color != c:
 			mat.albedo_color = c
+			if mat.next_pass != null:
+				ThemeSnowOverlay3D.set_tint(mat, c)
 		var want_transparency := BaseMaterial3D.TRANSPARENCY_DISABLED if built else BaseMaterial3D.TRANSPARENCY_ALPHA
 		if mat.transparency != want_transparency:
 			mat.transparency = want_transparency

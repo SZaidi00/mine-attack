@@ -201,7 +201,7 @@ mine-attack/
 │   │                  # following a pinned map seed; the menu pick persists as
 │   │                  # SettingsManager [video] map_theme; MapTheme3D.cover() themes the
 │   │                  # snow on the mine portal and wall rails, swatch_texture() feeds the
-│   │                  # menu dropdown icons, and theme_ambience_3d.gd (ThemeAmbience3D)
+│   │                  # menu dropdown icons, theme_snow_overlay_3d.gd (ThemeSnowOverlay3D) adds a next_pass on imported textured structure bodies that repaints their baked-in white snow texels — the keep roof — in the theme cover tone, and theme_ambience_3d.gd (ThemeAmbience3D)
 │   │                  # supplies calm-weather ambient air per theme — flurries, ice glints,
 │   │                  # ash, seed fluff, aurora motes — plus themed storm tints, rain on the
 │   │                  # tundra; the minimap's surface strip follows the theme and draws

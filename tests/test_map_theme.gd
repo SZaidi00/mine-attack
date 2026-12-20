@@ -97,3 +97,18 @@ func test_theme_ambience_specs_cover_every_theme() -> void:
 	autofree(p)
 	assert_eq(p.name, ThemeAmbience3D.NAME)
 	assert_false(p.emitting, "built idle; Effects3D decides when it drifts")
+
+
+func test_snow_overlay_only_on_themed_textured_bodies() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = PlaceholderTexture2D.new()
+	assert_false(ThemeSnowOverlay3D.attach(mat), "default theme keeps the baked snow")
+	assert_null(mat.next_pass)
+	MapTheme3D.apply("ashfall")
+	assert_false(ThemeSnowOverlay3D.attach(StandardMaterial3D.new()), "untextured bodies skip it")
+	assert_true(ThemeSnowOverlay3D.attach(mat), "themed textured body gets the overlay")
+	var overlay := mat.next_pass as ShaderMaterial
+	assert_not_null(overlay)
+	assert_eq(overlay.get_shader_parameter("cover"), MapTheme3D.cover(Color.WHITE))
+	ThemeSnowOverlay3D.set_tint(mat, Color(0.5, 0.5, 0.5, 0.4))
+	assert_eq(overlay.get_shader_parameter("tint"), Color(0.5, 0.5, 0.5, 0.4), "tint follows the body")
