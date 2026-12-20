@@ -7,7 +7,7 @@ extends Resource
 # the profile via GridWorld.apply_world_profile() before child setup.
 @export var grid_x_min: int = -50
 @export var grid_x_max: int = 50
-@export var surface_rows: int = 10
+@export var surface_rows: int = 20
 # Mine entries are cell-centered on the surface band (3D, mines at y=-5) when
 # true; corner-origin on row 0 (the legacy main layout) when false.
 @export var mine_entries_centered: bool = true

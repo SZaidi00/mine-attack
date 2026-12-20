@@ -62,8 +62,8 @@ func _finish_construction(structure: Node2D) -> void:
 # ─── Map generation ───
 
 func test_surface_band_is_generated_and_walkable() -> void:
-	assert_eq(GridWorld.SURFACE_ROWS, 10, "the battlefield keeps ten rows")
-	assert_eq(GridWorld.SURFACE_TOP, -9, "ten rows end at y=-9 above row 0")
+	assert_eq(GridWorld.SURFACE_ROWS, 20, "the battlefield keeps twenty rows")
+	assert_eq(GridWorld.SURFACE_TOP, -19, "twenty rows end at y=-19 above row 0")
 	assert_eq(GridWorld.X_MIN, -50, "the battlefield widens to fifty columns left")
 	assert_eq(GridWorld.X_MAX, 50, "the battlefield widens to fifty columns right")
 	var surface_cells := 0
@@ -149,7 +149,7 @@ func test_miner_climbs_down_and_up_from_centered_entry() -> void:
 		return
 	miner.climb_up_ladder()
 	var reached_surface := false
-	for i in range(160):
+	for i in range(320):
 		await wait_seconds(0.05)
 		if not miner.is_underground:
 			reached_surface = true
@@ -228,7 +228,7 @@ func test_unit_moves_to_the_top_row() -> void:
 	await wait_seconds(0.1)
 	var destination: Vector2 = _grid.grid_to_world(Vector2i(-14, GridWorld.SURFACE_TOP))
 	unit.move_to(destination)
-	await wait_seconds(5.5)
+	await wait_seconds(9.0)
 	assert_lt(unit.global_position.distance_to(destination), GridWorld.CELL_SIZE, "the unit reaches the new top lane")
 
 

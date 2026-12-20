@@ -58,7 +58,7 @@ func test_world_to_map_matches_grid_origin() -> void:
 func test_map_to_world_jumps_camera_inside_grid() -> void:
 	var camera: Camera2D = _main.get_node("Camera2D")
 	# Click the top-left corner of the minimap.
-	camera.global_position = _minimap.map_to_world(Vector2(1.0, 1.0))
+	camera.global_position = _minimap.map_to_world(Vector2(0.1, 0.1))
 	var cam_cell: Vector2i = _main.get_node("World/GridWorld").world_to_grid(camera.global_position)
 	assert_eq(cam_cell, Vector2i(Constants.GRID_X_MIN, Constants.GRID_Y_MIN - Constants.SURFACE_ROWS + 1))
 	# Clicking far outside the control still clamps into the grid.

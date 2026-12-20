@@ -158,7 +158,14 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 			sources.append([grid.world_to_grid(unit.global_position), radius, unit.get_vision_layer()])
 	for b in grid.get_tree().get_nodes_in_group("buildings"):
 		if b.get("team") == team:
-			sources.append([grid.world_to_grid(b.global_position), grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_BOTH])
+			var b_cell: Vector2i = grid.world_to_grid(b.global_position)
+			sources.append([b_cell, grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_BOTH])
+			# The base sits mid-band on the wide board; keep its view of the
+			# rock just beneath the front lane (as when it stood at row -2) so
+			# the crew starts with the same underground patch revealed.
+			var under_y: int = maxi(b_cell.y, grid.Y_MIN - 2)
+			if under_y != b_cell.y:
+				sources.append([Vector2i(b_cell.x, under_y), grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_UNDERGROUND])
 	for lantern in grid.get_tree().get_nodes_in_group("lanterns"):
 		if lantern.team == team and lantern.is_built():
 			var layer: int = GridWorld.VISION_LAYER_UNDERGROUND if lantern.is_underground_lantern else GridWorld.VISION_LAYER_SURFACE

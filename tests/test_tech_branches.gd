@@ -511,7 +511,7 @@ func test_total_war_raises_fighter_damage_and_structure_counts() -> void:
 
 func test_deep_fortress_extends_underground_lantern_vision() -> void:
 	EconomyManager.add_coin(PLAYER, 1000)
-	var source_cell: Vector2i = _main.get("map_definition").player_mine_cell + Vector2i(0, 8)
+	var source_cell: Vector2i = _main.get("map_definition").player_mine_cell * Vector2i(1, 0) + Vector2i(0, 3)
 	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(source_cell)), "underground lantern places")
 	var lantern: Node2D = get_tree().get_nodes_in_group("lanterns")[0]
 	lantern._build_progress = 999.0

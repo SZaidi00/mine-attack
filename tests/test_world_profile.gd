@@ -32,7 +32,7 @@ func after_all() -> void:
 	get_tree().root.add_child(fresh)
 	get_tree().current_scene = fresh
 	fresh.free()
-	assert_eq(GridWorld.SURFACE_TOP, -9, "suite continues on the wide board")
+	assert_eq(GridWorld.SURFACE_TOP, -19, "suite continues on the wide board")
 
 
 func _free_legacy() -> void:
@@ -47,8 +47,8 @@ func test_default_profile_restores_wide_statics() -> void:
 	GridWorld.apply_world_profile(DEFAULT_MAP)
 	assert_eq(GridWorld.X_MIN, -50)
 	assert_eq(GridWorld.X_MAX, 50)
-	assert_eq(GridWorld.SURFACE_ROWS, 10)
-	assert_eq(GridWorld.SURFACE_TOP, -9, "SURFACE_TOP derives from Y_MIN - rows + 1")
+	assert_eq(GridWorld.SURFACE_ROWS, 20)
+	assert_eq(GridWorld.SURFACE_TOP, -19, "SURFACE_TOP derives from Y_MIN - rows + 1")
 
 
 func test_legacy_profile_sets_main_style_bounds() -> void:
@@ -65,8 +65,8 @@ func test_null_profile_restores_wide_defaults() -> void:
 	GridWorld.apply_world_profile(null)
 	assert_eq(GridWorld.X_MIN, -50)
 	assert_eq(GridWorld.X_MAX, 50)
-	assert_eq(GridWorld.SURFACE_ROWS, 10)
-	assert_eq(GridWorld.SURFACE_TOP, -9)
+	assert_eq(GridWorld.SURFACE_ROWS, 20)
+	assert_eq(GridWorld.SURFACE_TOP, -19)
 
 
 func test_degenerate_profile_bounds_fall_back_to_wide() -> void:
@@ -77,12 +77,12 @@ func test_degenerate_profile_bounds_fall_back_to_wide() -> void:
 	assert_push_error("degenerate world bounds")
 	assert_eq(GridWorld.X_MIN, -50, "an inverted X range is rejected")
 	assert_eq(GridWorld.X_MAX, 50)
-	assert_eq(GridWorld.SURFACE_TOP, -9)
+	assert_eq(GridWorld.SURFACE_TOP, -19)
 	var no_rows := MapDefinition.new()
 	no_rows.surface_rows = 0
 	GridWorld.apply_world_profile(no_rows)
 	assert_push_error("degenerate world bounds")
-	assert_eq(GridWorld.SURFACE_ROWS, 10, "surface_rows < 1 is rejected")
+	assert_eq(GridWorld.SURFACE_ROWS, 20, "surface_rows < 1 is rejected")
 
 
 # ─── Launch intent ───
@@ -154,15 +154,15 @@ func test_wide_request_boots_the_authored_world() -> void:
 	get_tree().root.add_child(wide_main)
 	get_tree().current_scene = wide_main
 	var grid: GridWorld = wide_main.get_node("World/GridWorld")
-	assert_eq(GridWorld.SURFACE_TOP, -9)
-	assert_eq(GridWorld.SURFACE_ROWS, 10)
+	assert_eq(GridWorld.SURFACE_TOP, -19)
+	assert_eq(GridWorld.SURFACE_ROWS, 20)
 	# Playable band cells (border walls stand one column outside X_MIN/X_MAX).
 	var surface_count: int = 0
 	for pos: Vector2i in grid._cells:
 		if grid.is_surface_row(pos.y) and pos.x >= GridWorld.X_MIN and pos.x <= GridWorld.X_MAX:
 			surface_count += 1
-	assert_eq(surface_count, 101 * 10, "the wide board keeps its full surface band")
-	assert_eq(wide_main.get_node("Camera2D").position, Vector2(0, -128))
+	assert_eq(surface_count, 101 * 20, "the wide board keeps its full surface band")
+	assert_eq(wide_main.get_node("Camera2D").position, Vector2(0, -288))
 	# Wide shafts carve only at the authored columns (plan 19 moved them back
 	# to x=±15, the original/legacy shaft columns — no stale shaft at ∓20).
 	assert_null(grid.get_cell(Vector2i(-15, 3)), "wide player shaft carved at x=-15")

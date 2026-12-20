@@ -10,19 +10,19 @@ func before_each() -> void:
 
 
 func test_default_layout_uses_wider_markers() -> void:
-	assert_eq(_map.player_building_cell, Vector2i(-25, -2))
-	assert_eq(_map.enemy_building_cell, Vector2i(25, -2))
-	assert_eq(_map.player_mine_cell, Vector2i(-15, -5))
-	assert_eq(_map.enemy_mine_cell, Vector2i(15, -5))
+	assert_eq(_map.player_building_cell, Vector2i(-25, -7))
+	assert_eq(_map.enemy_building_cell, Vector2i(25, -7))
+	assert_eq(_map.player_mine_cell, Vector2i(-15, -10))
+	assert_eq(_map.enemy_mine_cell, Vector2i(15, -10))
 
 
 func test_default_resource_carries_wide_world_profile() -> void:
 	assert_eq(_map.grid_x_min, -50)
 	assert_eq(_map.grid_x_max, 50)
 	assert_eq(_map.grid_x_max - _map.grid_x_min + 1, 101)
-	assert_eq(_map.surface_rows, 10)
+	assert_eq(_map.surface_rows, 20)
 	assert_true(_map.mine_entries_centered, "wide mines are cell-centered on the surface band")
-	assert_eq(_map.camera_start, Vector2(0, -128))
+	assert_eq(_map.camera_start, Vector2(0, -288))
 
 
 func test_legacy_resource_matches_main_branch_layout() -> void:
@@ -45,9 +45,9 @@ func test_front_road_and_mine_spurs_cover_their_cells() -> void:
 	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
 		assert_true(_map.is_road(Vector2i(x, 0)), "front road covers x=%d" % x)
 	for x in [_map.player_mine_cell.x, _map.enemy_mine_cell.x]:
-		for y in range(-5, 1):
+		for y in range(-10, 1):
 			assert_true(_map.is_road(Vector2i(x, y)), "mine spur covers %s" % Vector2i(x, y))
-		assert_false(_map.is_road(Vector2i(x, -6)), "spur does not continue above the mine")
+		assert_false(_map.is_road(Vector2i(x, -11)), "spur does not continue above the mine")
 	assert_false(_map.is_road(Vector2i(0, -5)), "open midfield is not a road")
 
 
