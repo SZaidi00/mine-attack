@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://df6rmf1jvrad2"
-path="res://.godot/imported/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg-4ab22516d68210e677e06e1ad2830821.ctex"
+path.s3tc="res://.godot/imported/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg-4ab22516d68210e677e06e1ad2830821.s3tc.ctex"
+path.etc2="res://.godot/imported/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg-4ab22516d68210e677e06e1ad2830821.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "41fff253cc28af8f55be99697050b64b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/structures/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg"
-dest_files=["res://.godot/imported/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg-4ab22516d68210e677e06e1ad2830821.ctex"]
+dest_files=["res://.godot/imported/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg-4ab22516d68210e677e06e1ad2830821.s3tc.ctex", "res://.godot/imported/mine_headframe_ORM_77c16b3d-07a4-4d44-9616-9a4612e8c8d6.jpg-4ab22516d68210e677e06e1ad2830821.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

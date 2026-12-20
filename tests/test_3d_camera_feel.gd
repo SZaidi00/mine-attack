@@ -99,6 +99,8 @@ func test_smooth_zoom_respects_the_dolly_clamp() -> void:
 
 
 func test_home_glides_to_the_player_base() -> void:
+	# Headless mouse parks in a corner: stop _process so edge pan can't cancel the glide.
+	_shell.set_process(false)
 	_shell.call("pose_camera", Vector3(5.0, 0.0, 2.0), 10.0)
 	_shell.call("jump_to_base")
 	await get_tree().create_timer(0.6).timeout
@@ -107,9 +109,11 @@ func test_home_glides_to_the_player_base() -> void:
 	var expected: Vector3 = _shell.call("_to_ground", base.global_position)
 	assert_almost_eq(focus.x, expected.x, 0.05)
 	assert_almost_eq(focus.z, expected.z, 0.05)
+	_shell.set_process(true)
 
 
 func test_end_jumps_to_the_last_alert_and_is_a_noop_without_one() -> void:
+	_shell.set_process(false)
 	var hud: Node = get_tree().root.get_node("Main/UI/HUD")
 	hud.set("last_threat_pos", null)
 	_shell.call("pose_camera", Vector3(1.0, 0.0, 1.0), 10.0)
@@ -122,3 +126,4 @@ func test_end_jumps_to_the_last_alert_and_is_a_noop_without_one() -> void:
 	await get_tree().create_timer(0.6).timeout
 	var expected: Vector3 = _shell.call("_to_ground", target)
 	assert_almost_eq((_shell.get("_focus") as Vector3).x, expected.x, 0.05)
+	_shell.set_process(true)

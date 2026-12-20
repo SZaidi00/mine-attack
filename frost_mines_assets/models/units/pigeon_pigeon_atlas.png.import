@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvgdxv114pcth"
-path="res://.godot/imported/pigeon_pigeon_atlas.png-8e857429fe6e9d2fa198975784c68fd2.ctex"
+path.s3tc="res://.godot/imported/pigeon_pigeon_atlas.png-8e857429fe6e9d2fa198975784c68fd2.s3tc.ctex"
+path.etc2="res://.godot/imported/pigeon_pigeon_atlas.png-8e857429fe6e9d2fa198975784c68fd2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "97c107e5bce66a98734513ee5d35cdb4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/units/pigeon_pigeon_atlas.png"
-dest_files=["res://.godot/imported/pigeon_pigeon_atlas.png-8e857429fe6e9d2fa198975784c68fd2.ctex"]
+dest_files=["res://.godot/imported/pigeon_pigeon_atlas.png-8e857429fe6e9d2fa198975784c68fd2.s3tc.ctex", "res://.godot/imported/pigeon_pigeon_atlas.png-8e857429fe6e9d2fa198975784c68fd2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

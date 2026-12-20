@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bj277cmblrg0g"
-path="res://.godot/imported/pack_grass_wispy_Grass.png-f31ab91b00585a29976f5a31487e3408.ctex"
+path.s3tc="res://.godot/imported/pack_grass_wispy_Grass.png-f31ab91b00585a29976f5a31487e3408.s3tc.ctex"
+path.etc2="res://.godot/imported/pack_grass_wispy_Grass.png-f31ab91b00585a29976f5a31487e3408.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f28cb2c6c4d65010bd68a79c74c9b83f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/packs/pack_grass_wispy_Grass.png"
-dest_files=["res://.godot/imported/pack_grass_wispy_Grass.png-f31ab91b00585a29976f5a31487e3408.ctex"]
+dest_files=["res://.godot/imported/pack_grass_wispy_Grass.png-f31ab91b00585a29976f5a31487e3408.s3tc.ctex", "res://.godot/imported/pack_grass_wispy_Grass.png-f31ab91b00585a29976f5a31487e3408.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
