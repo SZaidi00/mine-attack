@@ -1,0 +1,96 @@
+# Above-Ground UX Overhaul: Research Findings and Roadmap
+
+Branch: `feat/ux-overhaul-research` (cut from `feat/3d-conversion`).
+Scope: the **above-ground** layer only. Below-ground is a later workshop; notes for it are at the end.
+Method: REA static inspection of They Are Billions (TAB) plus hands-on runtime capture of TAB and Frostpunk 1.
+Frostpunk 2 was **not** captured yet. We study design patterns only. No assets or code are copied.
+
+## 1. What the references do
+
+### They Are Billions (base setup and map movement)
+Evidence: `TheyAreBillions.exe` is unobfuscated .NET 4.6 on a custom engine; runtime capture of a Survival save at 3440x1440.
+
+| Area | Observation |
+|---|---|
+| HUD layout | One bottom bar holds everything: minimap (left), day/hour clock + play/pause dial, selection panel (centre), resources (right). The map above stays almost uncovered. |
+| Selection panel | Name, HP, description, then a fixed 5x3 command grid. Numbered group strip (1-8) at the left edge. |
+| Resources | Per-resource bar + count + live income ("+673"). |
+| Build flow | Build tab -> category -> building. Tooltip shows cost and what it provides, with green checks for what you can afford. |
+| Placement mode | A grid overlays the whole map, hint line "Select a free area to build", panel swaps to name + instruction + Cancel. Esc cancels and returns to the category grid. |
+| Camera | Smooth wheel zoom. Vignette darkens screen edges at max zoom-out. Layouts: `CameraWASD` or arrows, `CenterCamera`, optional mouse camera control. |
+| Commands | Data-driven command system: Attack, Hold, Patrol, Stop, Chase, Repair, Upgrade, SetRallyPoint, PauseProduction, UndoBuilding. 8 selection groups. |
+| Alerts | Minimap indicators (with a dedicated infected-swarm one) plus a notification system. |
+
+### Frostpunk 1 (storm look, HUD, zoom)
+Evidence: runtime capture of an Endless save during a -80C storm.
+
+| Area | Observation |
+|---|---|
+| Storm | Whole-screen colour shift to cyan-white, strong single wind direction (streaks sweep the ice), snow plumes raking the settlement, frost/whiteout at screen edges. Warm lights are the only warm colour in frame. |
+| Focal number | A huge temperature dial sits top-centre. It is the loudest element on screen. |
+| HUD | Sparse, at the edges: resources top, day timeline and speed under the thermometer, four round buttons bottom (Technology, Construction, Laws, Overview) with two mood bars between them, objective bottom-left. |
+| Notifications | Short banners, not modal popups. |
+| Zoom | Wheel zoom flows from the city into a world map with no loading screen. Map sites open a side panel. |
+
+## 2. Where mine-attack stands (on `feat/3d-conversion`)
+
+Already good, so do not redo:
+- WASD pan, wheel zoom (x1.1 steps, 0.65-2.0), edge pan with a 24 px margin in `main_3d.gd`, minimap, control groups, attack-move, formations, threat-alert arrows, radial build menu, build ghost + range discs, per-mood lighting with storm/volcano moods and gust-modulated fog (`lighting_3d.gd`), storm snow and volcano ember/ash particles (`effects_3d.gd`).
+
+Gaps compared with the references:
+- Zoom is stepped and clamped; no smoothing, no zoom-to-cursor, no vignette at far zoom (to verify in-game).
+- Edge pan margin is small for ultrawide and has no acceleration curve (to verify in-game).
+- Build menu is a radial fan from one button; TAB's category -> grid -> tooltip flow shows cost and outcome before commit.
+- Placement mode does not appear to dim or grid the whole world, and has no persistent hint line or Cancel affordance (to verify).
+- Storm and volcano change colour and particles, but not the whole-screen read: no directional wind streaks across the ground, no edge frost/ash vignette, no focal readout.
+- HUD is two bottom rows (train + command) with many buttons; no single "selection panel" that adapts to what is selected.
+- Mouse + keyboard only.
+
+## 3. Recommendations (ranked by value over effort)
+
+### A. Camera and map movement (high value, low risk)
+1. **Smooth zoom with zoom-to-cursor**: tween the zoom factor, keep the world point under the cursor fixed. Add an ultrawide-aware margin for edge pan and a speed ramp.
+2. **Edge vignette tied to zoom** (TAB) so far zoom reads as "map view".
+3. **Camera bookmarks / Space-to-base**: a `CenterCamera` key that jumps to the base, plus F-key bookmarks for 2-3 spots.
+4. **Alert click-to-jump**: clicking a threat arrow or a minimap alert pings and moves the camera there.
+
+### B. Base setup flow (high value, medium effort)
+1. **Build panel in the HUD**: Build -> category -> grid of cards. Each card tooltip: cost (green check if affordable), what it does, and a "provides" line. Keep the radial menu as an optional fast path.
+2. **Placement mode polish**: tint or dim the ground, show an on-screen hint line ("Click to place, Shift to keep placing, Esc to cancel"), green/red ghost with the reason when invalid, and range discs for everything in range.
+3. **Selection panel**: one context-sensitive bar (name, HP, command grid) so the HUD shows only what applies.
+4. **Resource strip**: show a live income delta next to coin and population.
+
+### C. Storm and eruption presentation (the Frostpunk goal)
+1. **Directional wind layer**: long streak particles and ground-scrolling streak texture along one wind vector; plume sprites raking across structures.
+2. **Screen-space edge effect**: shader/overlay that whitens (storm) or blackens/reddens (volcano) the edges, scaled by storm intensity. Honour reduced-motion and reduced-flash.
+3. **One focal readout**: a large intensity dial or temperature number at top-centre while an event is active; fade it out afterwards.
+4. **Volcano mirror of the storm**: ash-dark sky, orange horizon glow, falling ash streaks along a wind vector, an ember-lit plume over structures, meteor telegraphs. Same layers, different palette.
+5. **Sparse HUD during events**: shrink or hide non-essential panels so the weather fills the frame.
+
+### D. Phone-readiness (plan now, build later)
+- Input abstraction: route camera pan/zoom and select/command through actions that a touch layer can drive (drag to pan, pinch to zoom, tap to select, long-press for context order).
+- Minimum touch-target size 48 dp in the HUD tokens; avoid hover-only tooltips (use tap-to-inspect).
+- Mobile performance: the existing Potato/Standard presets already gate effects; storm/volcano layers need the same gating.
+
+## 4. Proposed staged plan
+
+| Stage | Contents | Risk |
+|---|---|---|
+| 1 | A1-A4: camera feel | Low; no sim changes |
+| 2 | B2: placement mode polish | Low-medium; `player_build_placement.gd` + ghost |
+| 3 | C1-C3: storm presentation | Medium; new shader/overlay, perf gating |
+| 4 | C4-C5: volcano mirror | Medium; reuses stage-3 plumbing |
+| 5 | B1, B3, B4: build panel, selection panel, income readout | Higher; HUD restructure |
+| 6 | D: touch input groundwork | Higher; cross-cutting |
+
+Each stage should land as its own PR, keep the GUT suite green, and add a capture-harness screenshot (`tools/capture/`) for before/after.
+
+## 5. Notes for the later below-ground workshop
+- TAB-style alerts and Frostpunk-style whole-screen weather do not carry underground; lava and cave-ins need their own telegraph language (edge glow, shake, sound).
+- Frostpunk's seamless zoom into a world map suggests a possible "mine overview" zoom level instead of the Tab bookmark jump.
+- The layer indicator and minimap need a depth cue.
+
+## 6. Open items
+- Capture Frostpunk 2 (district map, city view, storm) to fill in the storm and city-UI comparison.
+- Verify the "to verify" gaps above by running the 3D build and capturing screenshots.
+- Caveat on method: TAB ghost preview and edge-scroll behaviour were not captured at runtime; Frostpunk 1 was captured during one storm only.
