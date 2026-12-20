@@ -1,6 +1,6 @@
 ## Seeded noninteractive scenery behind the playable band: a snowfield that
 ## rolls up into foothills and one continuous, eroded mountain massif, plus
-## tiered snow-dusted pines. The massif is a single deterministic height
+## pine forest at its feet and a dressed snowfield in front of the board. The massif is a single deterministic height
 ## function (a field of seeded peaks with ridge arms, domain warp and ridged
 ## erosion noise) tessellated into RIDGE_LAYERS depth bands that share their
 ## border vertices, so the range has real saddles, spurs and valleys instead of
@@ -20,10 +20,15 @@ const MASSIF_SIDE: float = 11.0
 ## How much of the smooth normal is mixed into the facet normal: facets keep
 ## the low-poly house style, the blend keeps slopes from looking like paper.
 const NORMAL_SMOOTHING: float = 0.7
-const PINE_COUNT: int = 170
+const PINE_TRIES: int = 1500
+const FOREGROUND_TRIES: int = 1300
+const FOREGROUND_DEPTH: float = 7.5
+const FOREST_GAP: float = 0.85
+const PINES: Array[String] = ["foliage_pine_tall", "foliage_pine_broad"]
 
 var layout_log: Array[Dictionary] = []
 var detail_log: Array[Dictionary] = []
+var foreground_log: Array[Dictionary] = []
 var _seed: int = 0
 var _underground: bool = false
 var _rear_z: float = 0.0
@@ -43,6 +48,7 @@ func setup(grid: GridWorld) -> void:
 	layout_log.clear()
 	_peak_buckets.clear()
 	detail_log.clear()
+	foreground_log.clear()
 	_large_forms = Node3D.new()
 	_large_forms.name = "LargeForms"
 	add_child(_large_forms)
@@ -69,6 +75,7 @@ func setup(grid: GridWorld) -> void:
 	_place_peaks(min_x, max_x)
 	_build_massif(min_x, max_x)
 	_build_distant_pines(min_x, max_x)
+	_build_foreground(min_x, max_x)
 	apply_quality()
 	set_underground_view(_underground)
 
@@ -84,7 +91,8 @@ func apply_quality() -> void:
 
 
 func layout_signature() -> Dictionary:
-	return {"mountains": layout_log.duplicate(true), "pines": detail_log.duplicate(true)}
+	return {"mountains": layout_log.duplicate(true), "pines": detail_log.duplicate(true),
+		"foreground": foreground_log.duplicate(true)}
 
 
 static func snowfield_color() -> Color:
@@ -252,64 +260,81 @@ func _ground_color(point: Vector3, normal: Vector3, shade: float) -> Color:
 	return color.lerp(ArtStyle3D.PALETTE.night.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.12), haze)
 
 
+## Forest at the foot of the mountains, thinning out toward the tree line.
 func _build_distant_pines(min_x: float, max_x: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed + 1701
-	var transforms: Array[Transform3D] = []
-	var colors: Array[Color] = []
-	for index in range(PINE_COUNT):
-		var x := rng.randf_range(min_x - 6.0, max_x + 6.0)
-		var z := _rear_z - 0.7 - pow(rng.randf(), 0.8) * 4.6
-		var height := rng.randf_range(0.34, 0.72)
+	var scatter := {}
+	for index in range(PINE_TRIES):
+		var x := rng.randf_range(min_x - 8.0, max_x + 8.0)
+		var z := _rear_z - 0.5 - pow(rng.randf(), 0.8) * 5.0
+		var height := rng.randf_range(0.36, 0.8)
 		var roll := rng.randf()
 		var yaw := rng.randf() * TAU
-		# Groves: noise thins the scatter, and trees stop at the tree line.
-		if _warp.get_noise_2d(x * 0.9, z * 0.9 + 55.0) < roll * 0.5 - 0.22:
+		# Groves: noise opens clearings between the stands.
+		if _warp.get_noise_2d(x * 0.7, z * 0.9 + 55.0) < roll * 0.55 - 0.3:
 			continue
 		var ground := height_at(x, z)
-		if ground - GROUND_Y > 0.85:
+		if ground - GROUND_Y > 0.95:
 			continue
-		var basis := Basis.from_euler(Vector3(0.0, yaw, 0.0)).scaled(Vector3.ONE * height)
-		transforms.append(Transform3D(basis, Vector3(x, ground - 0.02, z)))
-		colors.append(Color.WHITE.darkened(roll * 0.3))
+		_add_scenery(scatter, PINES[index % 2], x, ground - 0.02, z, height, yaw, roll)
 		detail_log.append({"x": x, "z": z, "height": height})
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = true
-	multimesh.mesh = _pine_mesh()
-	multimesh.instance_count = transforms.size()
-	for index in range(transforms.size()):
-		multimesh.set_instance_transform(index, transforms[index])
-		multimesh.set_instance_color(index, colors[index])
-	var pines := MultiMeshInstance3D.new()
-	pines.name = "DistantPines"
-	pines.multimesh = multimesh
-	pines.set_material_override(_vertex_material)
-	_details.add_child(pines)
+	_commit_scenery(scatter, "DistantPines")
 
 
-## Unit-height pine: a trunk and three overlapping skirts, each shading from
-## dark needles at the rim to snow at its crown.
-static func _pine_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var needles: Color = ArtStyle3D.PALETTE.pine.darkened(0.25)
-	var frost: Color = ArtStyle3D.PALETTE.snow_shadow
-	_add_cone(st, 0.0, 0.2, 0.05, 5, ArtStyle3D.PALETTE.wood_dark, ArtStyle3D.PALETTE.wood_dark)
-	_add_cone(st, 0.12, 0.6, 0.29, 7, needles, needles.lerp(frost, 0.35))
-	_add_cone(st, 0.36, 0.8, 0.215, 7, needles, needles.lerp(frost, 0.55))
-	_add_cone(st, 0.6, 1.0, 0.14, 7, needles.lightened(0.05), frost)
-	st.generate_normals()
-	return st.commit()
+## The snowfield between the camera and the board: drifts, groves, boulders,
+## shrubs and fallen logs. Tall trees keep FOREST_GAP from the front lane so
+## they never cover units from the fixed camera pitch.
+func _build_foreground(min_x: float, max_x: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed + 2903
+	var front_z := (GridWorld.Y_MIN + 1) * CELL_WORLD
+	var scatter := {}
+	for index in range(FOREGROUND_TRIES):
+		var x := rng.randf_range(min_x - 8.0, max_x + 8.0)
+		var depth := rng.randf_range(0.25, FOREGROUND_DEPTH)
+		var z := front_z + depth
+		var roll := rng.randf()
+		var yaw := rng.randf() * TAU
+		var size := rng.randf_range(0.75, 1.25)
+		var grove := _warp.get_noise_2d(x * 0.8 + 300.0, z * 0.9)
+		var key := ""
+		var height := 0.0
+		if index % 14 == 0:
+			key = "foliage_mound"
+			height = Foliage3D.HEIGHTS[key] * size * 1.4
+		elif grove > roll * 0.6 - 0.12 and depth > FOREST_GAP:
+			key = PINES[index % 2]
+			height = 0.58 * size
+		elif roll > 0.86:
+			key = ["foliage_shrub", "foliage_shrub", "foliage_log"][index % 3]
+			height = Foliage3D.HEIGHTS[key] * size
+		elif roll > 0.8:
+			key = ["pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3"][index % 3]
+			height = size * 0.9
+		else:
+			continue
+		# Drifts keep the exact field tint so their rims stay invisible.
+		_add_scenery(scatter, key, x, GROUND_Y - 0.01, z, height, yaw, 0.0 if key == "foliage_mound" else roll)
+		foreground_log.append({"key": key, "x": x, "z": z, "height": height})
+	_commit_scenery(scatter, "Foreground")
 
 
-static func _add_cone(st: SurfaceTool, y0: float, y1: float, radius: float, sides: int, rim: Color, tip: Color) -> void:
-	for side in range(sides):
-		var a0 := TAU * side / sides
-		var a1 := TAU * (side + 1) / sides
-		st.set_color(tip)
-		st.add_vertex(Vector3(0.0, y1, 0.0))
-		st.set_color(rim)
-		st.add_vertex(Vector3(cos(a0) * radius, y0, sin(a0) * radius))
-		st.set_color(rim)
-		st.add_vertex(Vector3(cos(a1) * radius, y0, sin(a1) * radius))
+func _add_scenery(scatter: Dictionary, key: String, x: float, y: float, z: float, size: float, yaw: float, shade: float) -> void:
+	if not scatter.has(key):
+		scatter[key] = {"xforms": [] as Array[Transform3D], "colors": [] as Array[Color]}
+	var place := Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)).scaled(Vector3.ONE * size), Vector3(x, y, z))
+	if not Foliage3D.has_mesh(key):
+		place *= TerrainDetail3D._prop_source(key).get("norm", Transform3D.IDENTITY) as Transform3D
+	(scatter[key]["xforms"] as Array[Transform3D]).append(place)
+	(scatter[key]["colors"] as Array[Color]).append(Color.WHITE.darkened(shade * 0.25))
+
+
+func _commit_scenery(scatter: Dictionary, label: String) -> void:
+	for key: String in scatter:
+		var source: Mesh = Foliage3D.mesh(key) if Foliage3D.has_mesh(key) else TerrainDetail3D._prop_source(key).get("mesh")
+		if source == null:
+			continue
+		var node := Foliage3D.multimesh(source, scatter[key]["xforms"], scatter[key]["colors"])
+		node.name = "%s_%s" % [label, key]
+		_details.add_child(node)

@@ -452,6 +452,11 @@ func fog_state_at(team: GameManager.Team, grid_pos: Vector2i) -> int:
 	return _fog.fog_state_at(team, grid_pos)
 
 
+## Bulk fog_state_at over a rectangle (row-major, off-map cells read 0).
+func fog_states_rect(team: GameManager.Team, origin: Vector2i, size: Vector2i) -> PackedByteArray:
+	return _fog.fog_states_rect(team, origin, size)
+
+
 ## Drains the player-side fog cells that changed since the last drain — the
 ## 3D terrain projection turns these into per-chunk dirty marks instead of
 ## rebuilding everything on a timer.

@@ -70,11 +70,15 @@ func update_belief_from_vision(team: GameManager.Team) -> void:
 	if grid == null:
 		return
 	var cells: Dictionary = _believed_cells[team]
-	for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
-		for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
-			var pos := Vector2i(x, y)
-			if grid.fog_state_at(team, pos) != _FOG_VISIBLE:
+	# One bulk read: asking per cell stalled a frame on every sweep.
+	var origin := Vector2i(GridWorld.X_MIN, GridWorld.SURFACE_TOP)
+	var size := Vector2i(GridWorld.X_MAX, GridWorld.Y_MAX) - origin + Vector2i.ONE
+	var fog: PackedByteArray = grid.fog_states_rect(team, origin, size)
+	for y in range(size.y):
+		for x in range(size.x):
+			if fog[y * size.x + x] != _FOG_VISIBLE:
 				continue
+			var pos := origin + Vector2i(x, y)
 			var cell: GridWorld.Cell = grid.get_cell(pos)
 			if cell == null:
 				cells.erase(pos)  # dug out since we last looked

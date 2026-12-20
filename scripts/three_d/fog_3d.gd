@@ -2,9 +2,11 @@
 ## cells sit in deep shadow, and visible cells are clear. Presentation only —
 ## reads GridWorld's fog maps, never writes sim state.
 ##
-## One ArrayMesh covers the active layer. Each grid corner averages the RGBA
-## colors of its four touching cells, feathering both color and opacity at the
-## vision boundary. Shader noise perturbs only transitional alpha values, so
+## One quad covers the active layer and a one-texel-per-cell texture carries
+## the fog states. The shader averages the RGBA colors of the four cells that
+## touch each grid corner, feathering both color and opacity at the vision
+## boundary, so a refresh only re-uploads the texture (a script-built mesh cost
+## ~35 ms twice a second). Shader noise perturbs only transitional alpha values, so
 ## fully hidden cells never become translucent and visible cells stay clear.
 ## Lantern OmniLights illuminate visible underground terrain inside the exact
 ## sim-owned vision cutoff; this overlay does not duplicate vision radii.
@@ -12,7 +14,7 @@ class_name Fog3D
 extends MeshInstance3D
 
 const WORLD_SCALE: float = 0.01
-const REFRESH_INTERVAL: float = 0.5
+const REFRESH_INTERVAL: float = 0.15
 const SURFACE_LIFT: float = 0.28
 ## Above the extruded rock tops (Presentation3D.ROCK_HEIGHT plus jitter).
 const UNDERGROUND_LIFT: float = 0.27
@@ -32,7 +34,17 @@ render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
 
 uniform float drift_enabled = 1.0;
 
+uniform sampler2D cell_colors : filter_linear, repeat_disable;
+uniform vec2 grid_origin;
+uniform vec2 grid_size;
+uniform float cell_world = 0.32;
+
 varying vec3 local_pos;
+
+// A linear sample exactly on a grid corner is the mean of its four cells.
+vec4 corner(vec2 at) {
+	return textureLod(cell_colors, (at - grid_origin) / grid_size, 0.0);
+}
 
 void vertex() {
 	local_pos = VERTEX;
@@ -41,20 +53,29 @@ void vertex() {
 void fragment() {
 	float n = sin(local_pos.x * 1.7 + TIME * 0.33) * sin(local_pos.z * 2.3 - TIME * 0.21)
 		+ 0.5 * sin(local_pos.x * 3.1 - TIME * 0.12 + local_pos.z * 1.3);
-	float base_alpha = clamp(COLOR.a, 0.0, 1.0);
+	vec2 cell_pos = local_pos.xz / cell_world;
+	vec2 base = floor(cell_pos);
+	vec2 f = cell_pos - base;
+	vec4 fog = mix(
+		mix(corner(base), corner(base + vec2(1.0, 0.0)), f.x),
+		mix(corner(base + vec2(0.0, 1.0)), corner(base + vec2(1.0, 1.0)), f.x),
+		f.y);
+	float base_alpha = clamp(fog.a, 0.0, 1.0);
 	float edge_weight = sin(PI * base_alpha);
 	float drift = n * 0.055 * edge_weight * drift_enabled;
-	// Vertex colors are authored sRGB; spatial shaders work in linear. Without
+	// The state colors are authored sRGB; spatial shaders work in linear. Without
 	// this the near-black void token renders as pale slate.
-	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = pow(fog.rgb, vec3(2.2));
 	ALPHA = clamp(base_alpha + drift, 0.0, 1.0);
 }
 """
 
 var _grid: GridWorld
 var _mat: ShaderMaterial
+var _texture: ImageTexture
 var _underground_view := false
 var _accum := 0.0
+var _mesh_underground := false
 ## Per-cell fog states (0 hidden / 1 remembered / 2 visible) from the last
 ## rebuild, stored as per-column Arrays indexed [x - (X_MIN-1)][y - (SURFACE_TOP-1)]
 ## (the one-cell skirt included, off-map reads hidden) — the corner-averaging
@@ -78,6 +99,9 @@ func setup(grid: GridWorld) -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	_mat.set_shader_parameter("drift_enabled", 0.0 if ArtStyle3D.quality == ArtStyle3D.Quality.POTATO else 1.0)
+	_mat.set_shader_parameter("grid_origin", Vector2(GridWorld.X_MIN - 1, GridWorld.SURFACE_TOP - 1))
+	_mat.set_shader_parameter("grid_size", Vector2(_state_size()))
+	_mat.set_shader_parameter("cell_world", GridWorld.CELL_SIZE * WORLD_SCALE)
 	set_material_override(_mat)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rebuild()
@@ -188,45 +212,57 @@ func _rebuild() -> void:
 		if Probe3D.enabled:
 			Probe3D.add("fog_rebuild", (Time.get_ticks_usec() - probe_start) / 1000.0)
 		return
-	# One fog_state_at per cell (skirt included); the quad pass below reads
-	# these as plain array entries.
+	var size := _state_size()
+	var flat := _grid.fog_states_rect(GameManager.Team.PLAYER,
+		Vector2i(GridWorld.X_MIN - 1, GridWorld.SURFACE_TOP - 1), size)
+	var palette: Array[int] = [
+		Color(VOID_COLOR, ALPHA_HIDDEN).to_abgr32(),
+		Color(SHADOW_COLOR, ALPHA_REMEMBERED).to_abgr32(),
+		CLEAR_COLOR.to_abgr32(),
+	]
+	var pixels := PackedByteArray()
+	pixels.resize(flat.size() * 4)
 	_states.clear()
-	for x in range(GridWorld.X_MIN - 1, GridWorld.X_MAX + 2):
+	for x in range(size.x):
 		var col: Array = []
-		col.resize(GridWorld.Y_MAX - GridWorld.SURFACE_TOP + 3)
-		for y in range(GridWorld.SURFACE_TOP - 1, GridWorld.Y_MAX + 2):
-			col[y - (GridWorld.SURFACE_TOP - 1)] = _grid.fog_state_at(GameManager.Team.PLAYER, Vector2i(x, y))
+		col.resize(size.y)
+		for y in range(size.y):
+			var index := y * size.x + x
+			var state: int = flat[index]
+			col[y] = state
+			pixels.encode_u32(index * 4, palette[state])
 		_states.append(col)
-	var lift: float = UNDERGROUND_LIFT if _underground_view else SURFACE_LIFT
-	var y0: int = GridWorld.Y_MIN + 1 if _underground_view else GridWorld.SURFACE_TOP
-	var y1: int = GridWorld.Y_MAX if _underground_view else GridWorld.Y_MIN
-	var cell_world: float = GridWorld.CELL_SIZE * WORLD_SCALE
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x in range(GridWorld.X_MIN - 1, GridWorld.X_MAX + 2):
-		for y in range(y0, y1 + 1):
-			var c00 := _vertex_color(x, y)
-			var c10 := _vertex_color(x + 1, y)
-			var c11 := _vertex_color(x + 1, y + 1)
-			var c01 := _vertex_color(x, y + 1)
-			if maxf(maxf(c00.a, c10.a), maxf(c11.a, c01.a)) < 0.01:
-				continue
-			var x0: float = x * cell_world
-			var x1: float = (x + 1) * cell_world
-			var z0: float = y * cell_world
-			var z1: float = (y + 1) * cell_world
-			st.set_color(c00)
-			st.add_vertex(Vector3(x0, lift, z0))
-			st.set_color(c10)
-			st.add_vertex(Vector3(x1, lift, z0))
-			st.set_color(c11)
-			st.add_vertex(Vector3(x1, lift, z1))
-			st.set_color(c00)
-			st.add_vertex(Vector3(x0, lift, z0))
-			st.set_color(c11)
-			st.add_vertex(Vector3(x1, lift, z1))
-			st.set_color(c01)
-			st.add_vertex(Vector3(x0, lift, z1))
-	mesh = st.commit()
+	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, pixels)
+	if _texture == null:
+		_texture = ImageTexture.create_from_image(image)
+		_mat.set_shader_parameter("cell_colors", _texture)
+	else:
+		_texture.update(image)
+	if mesh == null or _mesh_underground != _underground_view:
+		_mesh_underground = _underground_view
+		mesh = _layer_quad()
 	if Probe3D.enabled:
 		Probe3D.add("fog_rebuild", (Time.get_ticks_usec() - probe_start) / 1000.0)
+
+
+## Cells covered by the state texture: the board plus a one-cell skirt.
+func _state_size() -> Vector2i:
+	return Vector2i(GridWorld.X_MAX - GridWorld.X_MIN + 3, GridWorld.Y_MAX - GridWorld.SURFACE_TOP + 3)
+
+
+## Flat quad over the active layer's rows (skirt columns included).
+func _layer_quad() -> ArrayMesh:
+	var cell_world: float = GridWorld.CELL_SIZE * WORLD_SCALE
+	var lift: float = UNDERGROUND_LIFT if _underground_view else SURFACE_LIFT
+	var x0 := (GridWorld.X_MIN - 1) * cell_world
+	var x1 := (GridWorld.X_MAX + 2) * cell_world
+	var z0 := (GridWorld.Y_MIN + 1 if _underground_view else GridWorld.SURFACE_TOP) * cell_world
+	var z1 := ((GridWorld.Y_MAX if _underground_view else GridWorld.Y_MIN) + 1) * cell_world
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([
+		Vector3(x0, lift, z0), Vector3(x1, lift, z0), Vector3(x1, lift, z1),
+		Vector3(x0, lift, z0), Vector3(x1, lift, z1), Vector3(x0, lift, z1)])
+	var quad := ArrayMesh.new()
+	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return quad

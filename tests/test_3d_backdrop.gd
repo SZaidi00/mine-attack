@@ -61,6 +61,12 @@ func test_seeded_layout_replays_and_stays_outside_playable_cells() -> void:
 		assert_lte(float(mountain["front_z"]), rear_z, "mountain geometry stays behind the surface border")
 	for pine in backdrop.detail_log:
 		assert_lt(float(pine["z"]), rear_z, "distant pines stay behind the surface border")
+	assert_gt(backdrop.foreground_log.size(), 100, "the snowfield in front of the board is dressed")
+	var front_z := (GridWorld.Y_MIN + 1) * Backdrop3D.CELL_WORLD
+	for prop in backdrop.foreground_log:
+		assert_gt(float(prop["z"]), front_z, "foreground scenery stays off the playable rows")
+		if str(prop["key"]).begins_with("foliage_pine"):
+			assert_gt(float(prop["z"]), front_z + Backdrop3D.FOREST_GAP, "tall trees never cover the front lane")
 	backdrop.setup(_main.get_node("World/GridWorld") as GridWorld)
 	assert_eq(backdrop.layout_signature(), first, "the same map seed rebuilds identical backdrop geometry")
 

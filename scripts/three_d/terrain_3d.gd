@@ -55,7 +55,12 @@ const WALL_SLOPE: float = 0.075
 const ROCK_JITTER: float = 0.022
 const ROCK_SALT := 921
 const CRUST_COLOR := ArtStyle3D.PALETTE.snow_shadow
-const OPEN_STRIDE: int = CHUNK_COLS + 2
+## The chunk scan maps (cells, fog, open) carry a one-cell border.
+const SCAN_STRIDE: int = CHUNK_COLS + 2
+const SCAN_ROWS: int = CHUNK_ROWS + 2
+## Script time a frame may spend on queued chunk rebuilds. At least one chunk
+## lands per frame; the rest wait, so a sweep never stalls a frame.
+const REBUILD_BUDGET_USEC: int = 2000
 
 var _grid: GridWorld
 var _map_definition: MapDefinition
@@ -77,9 +82,16 @@ var _last_snow_step := -1
 ## spawning/culling a structure proxy (signal from main_3d); true at setup so
 ## the first rebuild batch stamps the initial board.
 var _clearances_dirty := true
-## Open/solid scratch map of the chunk being rebuilt plus a one-cell border.
+## Scratch state of the underground chunk being rebuilt.
 var _open := PackedByteArray()
-var _open_origin := Vector2i.ZERO
+var _fog_scan := PackedByteArray()
+var _scan_origin := Vector2i.ZERO
+var _corners := PackedVector3Array()
+var _verts := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()
+## Jittered lattice corners before the wall pull-back, per chunk key.
+var _corner_base: Dictionary = {}
 var _snow_level := 0.0  # 0..1 surface snow accumulation (presentation only)
 var _snow_target := 0.0
 var _pulse_time := 0.0
@@ -244,7 +256,7 @@ func _chunk_key_for(pos: Vector2i) -> Vector2i:
 ## the next batch.
 func notify_structures_changed() -> void:
 	_clearances_dirty = true
-	_mark_all_dirty()
+	_queue_all()
 
 
 ## Public alias for the full-dirty mark (live quality switches, external
@@ -259,6 +271,7 @@ func set_underground_view(underground: bool) -> void:
 		return
 	_underground_view = underground
 	_mark_all_dirty()
+	_accum = REBUILD_INTERVAL  # The new layer shows on the next frame.
 
 
 func _on_cell_destroyed(grid_pos: Vector2i) -> void:
@@ -285,16 +298,23 @@ func _on_cave_in(center: Vector2i) -> void:
 
 
 func _on_world_changed(_arg1: Variant = null, _arg2: Variant = null) -> void:
-	_mark_all_dirty()
+	_queue_all()
 
 
 func _on_wall_hp_changed(_current: int, _maximum: int) -> void:
-	# Wall tint spans every underground chunk; full sweep is cheap.
-	_mark_all_dirty()
+	for pos in _grid.get_wall_cells():
+		_dirty[_chunk_key_for(pos)] = true
 
 
+## Rebuild everything in one frame: layer switches and quality changes only.
 func _mark_all_dirty() -> void:
 	_dirty_all = true
+
+
+## Rebuild everything, spread over the next frames.
+func _queue_all() -> void:
+	for key in _chunks:
+		_dirty[key] = true
 
 
 func _process(delta: float) -> void:
@@ -308,7 +328,7 @@ func _process(delta: float) -> void:
 		var snow_step := int(_snow_level * SNOW_DIRTY_STEPS + 0.5)
 		if snow_step != _last_snow_step:
 			_last_snow_step = snow_step
-			_mark_all_dirty()
+			_queue_all()
 	if height_field != null:
 		height_field.set_storm_level(_snow_level)
 	# Slow emissive heartbeat on the shared lava material (~0.6s period).
@@ -324,126 +344,178 @@ func _process(delta: float) -> void:
 		_fog_accum = 0.0
 		if _grid != null and _grid.player_fog_revision != _seen_fog_revision:
 			_seen_fog_revision = _grid.player_fog_revision
-			for cell in _grid.consume_player_fog_changes():
-				_mark_cell_dirty(cell)
+			var changed := _grid.consume_player_fog_changes()
+			if changed.size() >= GridWorld.PLAYER_FOG_CHANGE_CAP:
+				_queue_all()  # The list was truncated; it cannot be trusted.
+			else:
+				for cell in changed:
+					_mark_cell_dirty(cell)
 	_backstop_accum += delta
 	if _backstop_accum >= BACKSTOP_INTERVAL:
 		_backstop_accum = 0.0
-		_mark_all_dirty()
-	if _dirty.is_empty() and not _dirty_all:
+		_queue_all()
+	if _dirty_all:
+		_accum += delta
+		if _accum < REBUILD_INTERVAL:
+			return
+		_accum = 0.0
+	elif _dirty.is_empty():
 		return
-	_accum += delta
-	if _accum < REBUILD_INTERVAL:
-		return
-	_accum = 0.0
 	# Structure placements mid-match re-stamp their clearances before the
 	# batch samples heights — gated on the entity proxies actually
 	# spawning/culling a structure proxy (main_3d wires the signal).
 	if _clearances_dirty and height_field != null:
 		_clearances_dirty = false
 		height_field.refresh_clearances()
-	var probe_start := Time.get_ticks_usec() if Probe3D.enabled else 0
+	var started := Time.get_ticks_usec()
 	if _dirty_all:
 		_dirty_all = false
 		_dirty.clear()
 		for key in _chunks:
 			_rebuild_chunk(key)
 	else:
-		for key in _dirty:
+		for key in _dirty.keys():
+			_dirty.erase(key)
 			_rebuild_chunk(key)
-		_dirty.clear()
+			if Time.get_ticks_usec() - started >= REBUILD_BUDGET_USEC:
+				break
 	if Probe3D.enabled:
-		Probe3D.add("terrain_rebuild", (Time.get_ticks_usec() - probe_start) / 1000.0)
+		Probe3D.add("terrain_rebuild", (Time.get_ticks_usec() - started) / 1000.0)
 
 
 func _rebuild_chunk(key: Vector2i) -> void:
-	var chunk: MeshInstance3D = _chunks[key]
-	var glow_chunk: MeshInstance3D = _glow_chunks[key]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gst := SurfaceTool.new()
-	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var glow_used := false
 	var x_start: int = _chunk_x_starts[key.x]
 	var y_start: int = _chunk_y_starts[key.y]
-	var max_ore := 0
 	if _underground_view:
-		max_ore = _max_ore_value(x_start, y_start)
-		_scan_open_cells(x_start, y_start)
-		# Faceted rock; without this generate_normals() would melt the blocks.
-		st.set_smooth_group(-1)
+		_rebuild_rock_chunk(key, x_start, y_start)
+	else:
+		_rebuild_surface_chunk(key, x_start, y_start)
+	detail.rebuild_chunk(key, x_start, y_start, _underground_view, _snow_level, height_field)
+
+
+func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
+	var chunk: MeshInstance3D = _chunks[key]
+	(_glow_chunks[key] as MeshInstance3D).mesh = null
+	if y_start > GridWorld.Y_MIN:
+		chunk.mesh = null
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for dy in range(CHUNK_ROWS):
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
-			if pos.y < GridWorld.SURFACE_TOP or pos.y > GridWorld.Y_MAX + 1:
-				continue
-			if not _grid.has_cell(pos):
-				# Plan 13: a missing in-bounds underground cell is excavated
-				# space — draw its presentation-only floor (and optional seam)
-				# before skipping, so tunnels read as carved mine instead of
-				# holes in the board. The sim never gains a Cell for it.
-				if _is_excavated_floor(pos):
-					if _is_open(pos):
-						_add_excavated_floor(st, pos)
-					else:
-						# Never-seen tunnels look like the solid rock around them.
-						_add_rock_block(st, pos, FOG_VOID_TINT)
-				continue
-			if _underground_view and _grid.is_surface_row(pos.y):
-				# The frozen crust closes the mine off from the surface above.
-				if pos.y == GridWorld.Y_MIN:
-					_add_rock_block(st, pos, CRUST_COLOR.darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT)))
-				continue
-			if not _underground_view and not _grid.is_surface_row(pos.y):
+			if not _grid.is_surface_row(pos.y):
 				continue
 			var cell: GridWorld.Cell = _grid.get_cell(pos)
-			if cell.type == GridWorld.CellType.EMPTY:
+			if cell == null or cell.type == GridWorld.CellType.EMPTY:
 				continue
 			var center: Vector2 = _grid.grid_to_world(pos, true)
-			var cx := center.x * WORLD_SCALE
-			var cz := center.y * WORLD_SCALE
-			var heights := _corner_heights(pos, cell)
-			var fog := _grid.fog_state_at(GameManager.Team.PLAYER, pos)
-			# Visible lava (and magma rock touching it) renders in the
-			# emissive glow pass instead of the albedo pass; hidden lava
-			# keeps the flat fog-tinted quad so the terrain stays covered.
-			if fog == 2 and (cell.type == GridWorld.CellType.LAVA
-					or (cell.type == GridWorld.CellType.MAGMA_ROCK and _has_lava_neighbor(pos))):
-				_add_flat_quad(gst, cx, cz, (heights[0] + heights[1] + heights[2] + heights[3]) * 0.25 + GLOW_LIFT)
-				glow_used = true
-				continue
-			var color := _cell_color(cell, pos, max_ore)
-			match fog:
+			var heights := _corner_heights(pos)
+			var color := _cell_color(cell, pos, 0)
+			match _grid.fog_state_at(GameManager.Team.PLAYER, pos):
 				0:
 					color = FOG_VOID_TINT
 				1:
 					color = color.lerp(FOG_SHADOW_TINT, 0.8)
-			if _underground_view:
-				_add_rock_block(st, pos, color)
-				continue
-			_add_quad(st, cx, cz, color, heights[0], heights[1], heights[2], heights[3])
+			_add_quad(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
+				heights[0], heights[1], heights[2], heights[3])
 	if LIT_TERRAIN:
-		# Shared surface corners smooth into continuous dunes; differing cell
-		# colors keep fog/material boundaries hard. Underground stays faceted.
-		if not _underground_view:
-			st.index()
+		# Shared corners smooth into continuous dunes; differing cell colors
+		# keep fog/material boundaries hard.
+		st.index()
 		st.generate_normals()
 	chunk.mesh = st.commit()
 	if chunk.mesh != null:
 		chunk.set_material_override(_mat)
-	# Null (not an empty mesh) keeps invisible glow chunks cost-free.
-	glow_chunk.mesh = gst.commit() if glow_used else null
-	detail.rebuild_chunk(key, x_start, y_start, _underground_view, _snow_level, height_field)
+
+
+## Underground chunks rebuild constantly while crews dig, so this path writes
+## plain arrays with face normals instead of going through SurfaceTool, and
+## skips rock buried in the fog void (the overlay is fully opaque there and
+## the background has the same color).
+func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
+	var chunk: MeshInstance3D = _chunks[key]
+	var glow_chunk: MeshInstance3D = _glow_chunks[key]
+	chunk.mesh = null
+	glow_chunk.mesh = null
+	if y_start + CHUNK_ROWS <= GridWorld.Y_MIN:
+		return
+	_scan_chunk(x_start, y_start)
+	var has_crust := y_start <= GridWorld.Y_MIN
+	if not has_crust and _fog_scan.count(0) == _fog_scan.size():
+		return
+	_compute_corners(key, x_start, y_start)
+	var max_ore := _max_ore_value(x_start, y_start)
+	_verts.clear()
+	_normals.clear()
+	_colors.clear()
+	var glow: SurfaceTool = null
+	for dy in range(CHUNK_ROWS):
+		var y := y_start + dy
+		if y < GridWorld.Y_MIN or y > GridWorld.Y_MAX + 1:
+			continue
+		for dx in range(CHUNK_COLS):
+			var pos := Vector2i(x_start + dx, y)
+			var cell: GridWorld.Cell = _grid._cells.get(pos)
+			if y == GridWorld.Y_MIN:
+				# The frozen crust closes the mine off from the surface above.
+				if cell != null:
+					_add_rock_block(pos, CRUST_COLOR.darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT)))
+				continue
+			var at := (dy + 1) * SCAN_STRIDE + dx + 1
+			var fog := _fog_scan[at]
+			if fog == 0:
+				# Keep one ring of void-tinted rock under the feathered edge.
+				# Never-seen tunnels are drawn as the same solid rock.
+				if _near_seen_cell(at) and (cell != null or _is_excavated_floor(pos)):
+					_add_rock_block(pos, FOG_VOID_TINT)
+				continue
+			if _open[at] != 0:
+				if cell == null:
+					# Plan 13: a missing in-bounds cell is excavated space; its
+					# floor is presentation only.
+					_add_excavated_floor(pos)
+				elif cell.type != GridWorld.CellType.EMPTY:
+					# Visible lava renders in the emissive glow pass.
+					if glow == null:
+						glow = SurfaceTool.new()
+						glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+					var center: Vector2 = _grid.grid_to_world(pos, true)
+					_add_flat_quad(glow, center.x * WORLD_SCALE, center.y * WORLD_SCALE, GLOW_LIFT)
+				continue
+			if cell == null:
+				continue
+			var color := _cell_color(cell, pos, max_ore)
+			if fog == 1:
+				color = color.lerp(FOG_SHADOW_TINT, 0.8)
+			_add_rock_block(pos, color)
+	if glow != null:
+		glow_chunk.mesh = glow.commit()
+	if _verts.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _verts
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	chunk.mesh = mesh
+	chunk.set_material_override(_mat)
+
+
+func _near_seen_cell(at: int) -> bool:
+	return (_fog_scan[at - 1] | _fog_scan[at + 1]
+		| _fog_scan[at - SCAN_STRIDE - 1] | _fog_scan[at - SCAN_STRIDE] | _fog_scan[at - SCAN_STRIDE + 1]
+		| _fog_scan[at + SCAN_STRIDE - 1] | _fog_scan[at + SCAN_STRIDE] | _fog_scan[at + SCAN_STRIDE + 1]) != 0
 
 
 ## R3: the four quad corners sample the shared dune field at their cell-space
 ## positions (corner order matches _add_quad: (x0,z0), (x1,z0), (x1,z1),
 ## (x0,z1)) — adjacent chunks sample the same continuous function, so seams
-## stay watertight. Underground quads stay flat. Wall cells keep their ridge
+## stay watertight. Wall cells keep their ridge
 ## and open ground rolls in dunes, both inside the field.
-func _corner_heights(pos: Vector2i, _cell: GridWorld.Cell) -> Array[float]:
-	if _underground_view:
-		return [0.0, 0.0, 0.0, 0.0]
+func _corner_heights(pos: Vector2i) -> Array[float]:
 	return [
 		height_field.height_at_cell(pos.x, pos.y),
 		height_field.height_at_cell(pos.x + 1, pos.y),
@@ -470,80 +542,100 @@ func _is_open(pos: Vector2i) -> bool:
 		or (cell.type == GridWorld.CellType.MAGMA_ROCK and _has_lava_neighbor(pos)))
 
 
-func _scan_open_cells(x_start: int, y_start: int) -> void:
-	_open_origin = Vector2i(x_start - 1, y_start - 1)
-	_open.resize(OPEN_STRIDE * (CHUNK_ROWS + 2))
-	for dy in range(CHUNK_ROWS + 2):
-		for dx in range(OPEN_STRIDE):
-			_open[dy * OPEN_STRIDE + dx] = int(_is_open(_open_origin + Vector2i(dx, dy)))
+## Fill the fog and open/solid maps for a chunk plus its border (the same rule
+## as _is_open, without the per-cell fog lookups).
+func _scan_chunk(x_start: int, y_start: int) -> void:
+	_scan_origin = Vector2i(x_start - 1, y_start - 1)
+	_fog_scan = _grid.fog_states_rect(GameManager.Team.PLAYER, _scan_origin, Vector2i(SCAN_STRIDE, SCAN_ROWS))
+	_open.resize(_fog_scan.size())
+	_open.fill(0)
+	for at in range(_fog_scan.size()):
+		if _fog_scan[at] == 0:
+			continue
+		var pos := _scan_origin + Vector2i(at % SCAN_STRIDE, at / SCAN_STRIDE)
+		if pos.y <= GridWorld.Y_MIN:
+			continue
+		var cell: GridWorld.Cell = _grid._cells.get(pos)
+		if cell == null or cell.type == GridWorld.CellType.EMPTY:
+			_open[at] = 1
+		elif _fog_scan[at] == 2 and (cell.type == GridWorld.CellType.LAVA
+				or (cell.type == GridWorld.CellType.MAGMA_ROCK and _has_lava_neighbor(pos))):
+			_open[at] = 1
 
 
-func _open_at(x: int, y: int) -> bool:
-	return _open[(y - _open_origin.y) * OPEN_STRIDE + x - _open_origin.x] != 0
+## Top vertices of the chunk's rock lattice. Every solid cell touching a corner
+## reads the same point, which keeps tops and walls watertight.
+func _compute_corners(key: Vector2i, x_start: int, y_start: int) -> void:
+	if not _corner_base.has(key):
+		_corner_base[key] = _jittered_corners(x_start, y_start)
+	_corners = (_corner_base[key] as PackedVector3Array).duplicate()
+	for dy in range(CHUNK_ROWS + 1):
+		for dx in range(CHUNK_COLS + 1):
+			# Scan index of the cell down-right of the corner; the others touch it.
+			var at := (dy + 1) * SCAN_STRIDE + dx + 1
+			var nw := _open[at - SCAN_STRIDE - 1]
+			var ne := _open[at - SCAN_STRIDE]
+			var sw := _open[at - 1]
+			var se := _open[at]
+			if nw + ne + sw + se == 0:
+				continue
+			var push_x := clampi(nw + sw - ne - se, -1, 1) * WALL_SLOPE
+			var push_z := clampi(nw + ne - sw - se, -1, 1) * WALL_SLOPE
+			_corners[dy * (CHUNK_COLS + 1) + dx] += Vector3(push_x, 0.0, push_z)
 
 
-## Top vertex of the rock lattice corner (x, y). Every solid cell touching the
-## corner derives the same point, which keeps tops and walls watertight.
-func _rock_corner(x: int, y: int) -> Vector3:
-	var push := Vector2.ZERO
-	if _open_at(x - 1, y - 1):
-		push += Vector2(1.0, 1.0)
-	if _open_at(x, y - 1):
-		push += Vector2(-1.0, 1.0)
-	if _open_at(x - 1, y):
-		push += Vector2(1.0, -1.0)
-	if _open_at(x, y):
-		push += Vector2(-1.0, -1.0)
-	push = push.clamp(-Vector2.ONE, Vector2.ONE) * WALL_SLOPE
-	var id := Vector2i(x, y)
-	var jitter := Vector3(
-		ArtStyle3D.cell_hash(id, ROCK_SALT + 1) - 0.5,
-		ArtStyle3D.cell_hash(id, ROCK_SALT + 2) - 0.5,
-		ArtStyle3D.cell_hash(id, ROCK_SALT + 3) - 0.5) * 2.0 * ROCK_JITTER
-	return Vector3(x * HeightField3D.CELL_WORLD + push.x, Presentation3D.ROCK_HEIGHT,
-		y * HeightField3D.CELL_WORLD + push.y) + jitter
+func _jittered_corners(x_start: int, y_start: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for y in range(y_start, y_start + CHUNK_ROWS + 1):
+		for x in range(x_start, x_start + CHUNK_COLS + 1):
+			var id := Vector2i(x, y)
+			var jitter := Vector3(
+				ArtStyle3D.cell_hash(id, ROCK_SALT + 1) - 0.5,
+				ArtStyle3D.cell_hash(id, ROCK_SALT + 2) - 0.5,
+				ArtStyle3D.cell_hash(id, ROCK_SALT + 3) - 0.5) * 2.0 * ROCK_JITTER
+			out.append(Vector3(x * HeightField3D.CELL_WORLD, Presentation3D.ROCK_HEIGHT,
+				y * HeightField3D.CELL_WORLD) + jitter)
+	return out
 
 
 ## One undug cell: a rough top plus a sloped wall toward each open neighbor.
-func _add_rock_block(st: SurfaceTool, pos: Vector2i, color: Color) -> void:
-	var t00 := _rock_corner(pos.x, pos.y)
-	var t10 := _rock_corner(pos.x + 1, pos.y)
-	var t11 := _rock_corner(pos.x + 1, pos.y + 1)
-	var t01 := _rock_corner(pos.x, pos.y + 1)
-	_add_face(st, t00, t10, t11, t01, color, color)
+func _add_rock_block(pos: Vector2i, color: Color) -> void:
+	var local := pos - _scan_origin - Vector2i.ONE
+	var corner := local.y * (CHUNK_COLS + 1) + local.x
+	var t00 := _corners[corner]
+	var t10 := _corners[corner + 1]
+	var t01 := _corners[corner + CHUNK_COLS + 1]
+	var t11 := _corners[corner + CHUNK_COLS + 2]
+	_add_face(t00, t10, t11, t01, color, color)
+	var at := (local.y + 1) * SCAN_STRIDE + local.x + 1
+	if _open[at + SCAN_STRIDE] | _open[at - SCAN_STRIDE] | _open[at + 1] | _open[at - 1] == 0:
+		return
 	var lip := color.lightened(0.16)
 	var foot := color.darkened(0.45)
-	if _open_at(pos.x, pos.y + 1):
-		_add_wall(st, t01, t11, Vector2i(pos.x, pos.y + 1), Vector2i(pos.x + 1, pos.y + 1), lip, foot)
-	if _open_at(pos.x, pos.y - 1):
-		_add_wall(st, t10, t00, Vector2i(pos.x + 1, pos.y), pos, lip, foot)
-	if _open_at(pos.x + 1, pos.y):
-		_add_wall(st, t11, t10, Vector2i(pos.x + 1, pos.y + 1), Vector2i(pos.x + 1, pos.y), lip, foot)
-	if _open_at(pos.x - 1, pos.y):
-		_add_wall(st, t00, t01, pos, Vector2i(pos.x, pos.y + 1), lip, foot)
+	if _open[at + SCAN_STRIDE] != 0:
+		_add_wall(t01, t11, Vector2i(pos.x, pos.y + 1), Vector2i(pos.x + 1, pos.y + 1), lip, foot)
+	if _open[at - SCAN_STRIDE] != 0:
+		_add_wall(t10, t00, Vector2i(pos.x + 1, pos.y), pos, lip, foot)
+	if _open[at + 1] != 0:
+		_add_wall(t11, t10, Vector2i(pos.x + 1, pos.y + 1), Vector2i(pos.x + 1, pos.y), lip, foot)
+	if _open[at - 1] != 0:
+		_add_wall(t00, t01, pos, Vector2i(pos.x, pos.y + 1), lip, foot)
 
 
 ## Wall between two top corners and the floor-level lattice points below them.
-func _add_wall(st: SurfaceTool, top_a: Vector3, top_b: Vector3, foot_a: Vector2i, foot_b: Vector2i, lip: Color, foot: Color) -> void:
+func _add_wall(top_a: Vector3, top_b: Vector3, foot_a: Vector2i, foot_b: Vector2i, lip: Color, foot: Color) -> void:
 	var a := Vector3(foot_a.x, 0.0, foot_a.y) * HeightField3D.CELL_WORLD
 	var b := Vector3(foot_b.x, 0.0, foot_b.y) * HeightField3D.CELL_WORLD
-	_add_face(st, top_a, top_b, b, a, lip, foot)
+	_add_face(top_a, top_b, b, a, lip, foot)
 
 
 ## Quad a-b-c-d (clockwise seen from its front); a/b and c/d share a color.
-func _add_face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, ab: Color, cd: Color) -> void:
-	st.set_color(ab)
-	st.add_vertex(a)
-	st.set_color(ab)
-	st.add_vertex(b)
-	st.set_color(cd)
-	st.add_vertex(c)
-	st.set_color(ab)
-	st.add_vertex(a)
-	st.set_color(cd)
-	st.add_vertex(c)
-	st.set_color(cd)
-	st.add_vertex(d)
+func _add_face(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ab: Color, cd: Color) -> void:
+	var n1 := (a - c).cross(a - b).normalized()
+	var n2 := (a - d).cross(a - c).normalized()
+	_verts.append_array([a, b, c, a, c, d])
+	_normals.append_array([n1, n1, n1, n2, n2, n2])
+	_colors.append_array([ab, ab, cd, ab, cd, cd])
 
 
 ## Plan 13: true when pos is genuine excavated space — a real in-bounds
@@ -594,19 +686,21 @@ func _has_floor_seam(pos: Vector2i) -> bool:
 
 ## One flat floor quad (plus its optional seam strips) for an excavated cell.
 ## Purely presentational — the sim never gains a Cell and A* stays untouched.
-func _add_excavated_floor(st: SurfaceTool, pos: Vector2i) -> void:
+func _add_excavated_floor(pos: Vector2i) -> void:
 	var center: Vector2 = _grid.grid_to_world(pos, true)
 	var cx := center.x * WORLD_SCALE
 	var cz := center.y * WORLD_SCALE
 	var color := _excavated_floor_color(pos)
-	_add_quad(st, cx, cz, color)
+	var half: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
+	_add_face(Vector3(cx - half, 0.0, cz - half), Vector3(cx + half, 0.0, cz - half),
+		Vector3(cx + half, 0.0, cz + half), Vector3(cx - half, 0.0, cz + half), color, color)
 	if _has_floor_seam(pos):
-		_add_floor_seam(st, pos, cx, cz, color)
+		_add_floor_seam(pos, cx, cz, color)
 
 
 ## Subtle deterministic seam/crack strips, drawn at FLOOR_SEAM_LIFT (under the
 ## lava glow lift and the fog overlay) in the fog-tinted floor's darkened hue.
-func _add_floor_seam(st: SurfaceTool, pos: Vector2i, cx: float, cz: float, color: Color) -> void:
+func _add_floor_seam(pos: Vector2i, cx: float, cz: float, color: Color) -> void:
 	var seam_color := color.darkened(0.38)
 	var half: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
 	var h1 := ArtStyle3D.cell_hash(pos, FLOOR_SEAM_SALT + 1)
@@ -616,34 +710,23 @@ func _add_floor_seam(st: SurfaceTool, pos: Vector2i, cx: float, cz: float, color
 	var mid := Vector3(cx - half * 0.6 + h2 * half * 1.2, FLOOR_SEAM_LIFT,
 		cz - half * 0.6 + h3 * half * 1.2)
 	var b := Vector3(cx + half, FLOOR_SEAM_LIFT, cz - half + h1 * half * 1.6)
-	_add_flat_strip(st, a, mid, 0.013, seam_color)
-	_add_flat_strip(st, mid, b, 0.010, seam_color)
+	_add_flat_strip(a, mid, 0.013, seam_color)
+	_add_flat_strip(mid, b, 0.010, seam_color)
 	if h2 > 0.55:
 		var c := Vector3(cx - half + h3 * half * 2.0, FLOOR_SEAM_LIFT, cz + half)
-		_add_flat_strip(st, mid, c, 0.008, seam_color)
+		_add_flat_strip(mid, c, 0.008, seam_color)
 
 
 ## Thin flat quad strip between two points (a crack segment); y comes from the
 ## endpoints so seams stay a constant lift above the floor.
-func _add_flat_strip(st: SurfaceTool, a: Vector3, b: Vector3, width: float, color: Color) -> void:
+func _add_flat_strip(a: Vector3, b: Vector3, width: float, color: Color) -> void:
 	var dir := b - a
 	dir.y = 0.0
 	if dir.length_squared() < 0.000001:
 		return
 	dir = dir.normalized()
 	var side := Vector3(-dir.z, 0.0, dir.x) * (width * 0.5)
-	st.set_color(color)
-	st.add_vertex(a - side)
-	st.set_color(color)
-	st.add_vertex(a + side)
-	st.set_color(color)
-	st.add_vertex(b + side)
-	st.set_color(color)
-	st.add_vertex(a - side)
-	st.set_color(color)
-	st.add_vertex(b + side)
-	st.set_color(color)
-	st.add_vertex(b - side)
+	_add_face(a - side, a + side, b + side, b - side, color, color)
 
 
 func _has_lava_neighbor(pos: Vector2i) -> bool:
@@ -660,10 +743,8 @@ func _max_ore_value(x_start: int, y_start: int) -> int:
 	for dy in range(CHUNK_ROWS):
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
-			if not _grid.has_cell(pos):
-				continue
-			var cell: GridWorld.Cell = _grid.get_cell(pos)
-			if cell.type == GridWorld.CellType.ORE and cell.coin_value > best:
+			var cell: GridWorld.Cell = _grid._cells.get(pos)
+			if cell != null and cell.type == GridWorld.CellType.ORE and cell.coin_value > best:
 				best = cell.coin_value
 	return best
 

@@ -99,6 +99,11 @@ Each stage should land as its own PR, keep the GUT suite green, and add a captur
 - Screenshots: `stage7-underground.png`, `stage7-mine-entrance.png`, `stage7-mountains.png`.
 - Not done: lava and cave-in telegraph language, mine overview zoom, minimap depth cue.
 
+### Surface forest and performance (2026-12)
+- **Forest:** groves at the foot of the mountains, and a dressed snowfield (pines, shrubs, logs, boulders, drifts) in front of the board. Denser pines and small companion props on the board itself. Screenshot: `stage8-forest.png`.
+- **Underground stutter:** worst frame about 65 ms before, about 17 ms after, with 20 miners at 1080p on a desktop GPU.
+- Not done: switching back to the surface with Tab still costs one frame of about 50 ms. The web build has not been measured.
+
 ## 6. Open items
 - Capture Frostpunk 2 (district map, city view, storm) to fill in the storm and city-UI comparison.
 - Verify the "to verify" gaps above by running the 3D build and capturing screenshots.

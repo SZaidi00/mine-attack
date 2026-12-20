@@ -32,13 +32,20 @@ const CHUNK_ROWS: int = 8
 const PROP_KEYS: Array[String] = [
 	"prop_boulder", "prop_pine", "prop_stump", "prop_crate",
 	"pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3",
-	"pack_dead_tree_3", "pack_dead_tree_5", "pack_grass_wispy", "pack_bush_common",
+	"pack_dead_tree_3", "pack_dead_tree_5", "pack_grass_wispy", "foliage_shrub",
+	"foliage_pine_tall", "foliage_pine_broad", "foliage_log",
 ]
 const ROCK_KINDS: Array[int] = [0, 4, 5, 6]
-const TREE_KINDS: Array[int] = [1, 7, 8]
-const LOW_KINDS: Array[int] = [2, 3, 9, 10]
-const BASE_PROP_DENSITY: float = 0.12
-const CLUSTER_PROP_DENSITY: float = 0.42
+## Repeats are weights: snow pines dominate, bare trees break them up.
+const TREE_KINDS: Array[int] = [11, 12, 11, 12, 11, 7, 8]
+const LOW_KINDS: Array[int] = [2, 3, 9, 9, 10, 10, 10, 13]
+const PINE_KINDS: Array[int] = [11, 12]
+const TUFT_KINDS: Array[int] = [9, 10]
+const BASE_PROP_DENSITY: float = 0.17
+const CLUSTER_PROP_DENSITY: float = 0.62
+## Extra smaller props sharing a scattered cell (0..max, seeded).
+const COMPANIONS_MAX: int = 2
+const COMPANION_SCALE: float = 0.55
 ## Scatter hash salts — distinct from the drift/crystal/ember salts (7..99)
 ## and mixed with the map seed so a pinned seed replays the same board.
 const SALT_KIND := 500
@@ -47,6 +54,8 @@ const SALT_OFFSET_Z := 502
 const SALT_BAND := 503
 const SALT_ROT := 504
 const SALT_SCALE := 505
+## Companions also reuse the offset/rot/scale salts + 10 per index.
+const SALT_COMPANION := 540
 ## Scale band keeps the plan-06 height bands visually sub-cell.
 const PROP_SCALE_MIN := 0.7
 const PROP_SCALE_MAX := 1.1
@@ -135,6 +144,10 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 		_containers[key] = holder
 	if not ArtStyle3D.detail_enabled():
 		return
+	# Decorations only exist on visible cells, so dark chunks end here.
+	var fog := _grid.fog_states_rect(GameManager.Team.PLAYER, Vector2i(x_start, y_start), Vector2i(CHUNK_COLS, CHUNK_ROWS))
+	if not fog.has(2):
+		return
 	var crystals_xf: Array[Transform3D] = []
 	var crystals_col: Array[Color] = []
 	var drifts_xf: Array[Transform3D] = []
@@ -150,7 +163,9 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 			var pos := Vector2i(x_start + dx, y_start + dy)
 			if pos.y < GridWorld.SURFACE_TOP or pos.y > GridWorld.Y_MAX + 1:
 				continue
-			if not _grid.has_cell(pos):
+			# No decoration on fog-hidden cells; remembered intel is left
+			# plain rather than half-decorated.
+			if fog[dy * CHUNK_COLS + dx] != 2 or not _grid.has_cell(pos):
 				continue
 			if underground_view and _grid.is_surface_row(pos.y):
 				continue
@@ -158,10 +173,6 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 				continue
 			var cell: GridWorld.Cell = _grid.get_cell(pos)
 			if cell.type == GridWorld.CellType.EMPTY:
-				continue
-			# No decoration on fog-hidden cells; remembered intel is left
-			# plain rather than half-decorated.
-			if _grid.fog_state_at(GameManager.Team.PLAYER, pos) != 2:
 				continue
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var cx := center.x * WORLD_SCALE
@@ -194,7 +205,7 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 		# Plan 13: timber supports and edge rubble run as their own timed
 		# section (underground_detail), never inside the surface scatter probe.
 		var ug_start := Time.get_ticks_usec() if Probe3D.enabled else 0
-		_populate_underground(key, x_start, y_start, holder)
+		_populate_underground(key, x_start, y_start, holder, fog)
 		if Probe3D.enabled:
 			Probe3D.add("underground_detail", (Time.get_ticks_usec() - ug_start) / 1000.0)
 	var log: Dictionary = {}
@@ -270,7 +281,7 @@ func _add_embers(pos: Vector2i, cx: float, cz: float, xforms: Array[Transform3D]
 ## on Standard/Fancy (the caller gates on detail_enabled), only on fog-visible
 ## cells, and everything is seed-deterministic via _scatter_salt. Decorative
 ## only — no collision, no support mechanic, no sim writes.
-func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: Node3D) -> void:
+func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: Node3D, fog: PackedByteArray) -> void:
 	var posts_xf: Array[Transform3D] = []
 	var posts_col: Array[Color] = []
 	var lintels_xf: Array[Transform3D] = []
@@ -286,7 +297,7 @@ func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: No
 			var cell: GridWorld.Cell = _grid._cells.get(pos)
 			if cell == null or cell.type == GridWorld.CellType.EMPTY:
 				continue
-			if _grid.fog_state_at(GameManager.Team.PLAYER, pos) != 2:
+			if fog[dy * CHUNK_COLS + dx] != 2:
 				continue
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var cx := center.x * WORLD_SCALE
@@ -438,22 +449,43 @@ func _add_prop(pos: Vector2i, cx: float, cz: float, ground: HeightField3D, xfs: 
 	var density: float = _prop_density(pos, cluster) * float(region.get("density", 1.0))
 	if ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_KIND)) >= density:
 		return
-	var ox := (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_X)) - 0.5) * 0.18
-	var oz := (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_Z)) - 0.5) * 0.18
-	var wx := cx + ox
-	var wz := cz + oz
-	if ground != null and ground.clearance_at_cell(wx / HeightField3D.CELL_WORLD, wz / HeightField3D.CELL_WORLD) > 0.0:
-		return
 	var band := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_BAND))
 	var kind := _pick_kind(pos, band, cluster, str(region.get("recipe", "")))
+	_place_prop(pos, cx, cz, ground, kind, 0, 1.0, 0.18, xfs)
+	# Companions from the same family turn single props into little groves,
+	# rock piles and tufts.
+	var family := _family_of(kind)
+	var extra := int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_COMPANION)) * (COMPANIONS_MAX + 1))
+	for index in range(1, extra + 1):
+		var pick := int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_COMPANION + index)) * family.size())
+		_place_prop(pos, cx, cz, ground, family[mini(pick, family.size() - 1)], index,
+			COMPANION_SCALE, 0.28, xfs)
+
+
+## Drop one prop into its cell: seeded offset (spread = full width in world
+## units), yaw and size, on the dune surface and outside structure clearances.
+func _place_prop(pos: Vector2i, cx: float, cz: float, ground: HeightField3D, kind: int, index: int, size: float, spread: float, xfs: Array) -> void:
+	var salt := index * 10
+	var wx := cx + (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_X + salt)) - 0.5) * spread
+	var wz := cz + (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_Z + salt)) - 0.5) * spread
+	if ground != null and ground.clearance_at_cell(wx / HeightField3D.CELL_WORLD, wz / HeightField3D.CELL_WORLD) > 0.0:
+		return
 	var source := _prop_source(PROP_KEYS[kind])
 	if source.is_empty():
 		return
-	var rot := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_ROT)) * TAU
-	var s := lerpf(PROP_SCALE_MIN, PROP_SCALE_MAX, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SCALE)))
+	var rot := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_ROT + salt)) * TAU
+	var s := size * lerpf(PROP_SCALE_MIN, PROP_SCALE_MAX, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SCALE + salt)))
 	var gy := 0.0 if ground == null else ground.height_at(wx, wz)
 	var place := Transform3D(Basis.from_euler(Vector3(0.0, rot, 0.0)).scaled(Vector3(s, s, s)), Vector3(wx, gy, wz))
 	(xfs[kind] as Array[Transform3D]).append(place * (source["norm"] as Transform3D))
+
+
+func _family_of(kind: int) -> Array[int]:
+	if TREE_KINDS.has(kind):
+		return PINE_KINDS
+	if ROCK_KINDS.has(kind):
+		return ROCK_KINDS
+	return TUFT_KINDS
 
 
 func _prop_density(pos: Vector2i, cluster: float) -> float:
@@ -475,7 +507,7 @@ func _pick_kind(pos: Vector2i, band: float, cluster: float, recipe: String = "")
 		"low":
 			choices = LOW_KINDS
 		_:
-			if abs(pos.x) > 10 and cluster > 0.05 and pos.y < 0 and band < 0.34:
+			if abs(pos.x) > 10 and cluster > -0.1 and pos.y < -1 and band < 0.5:
 				choices = TREE_KINDS
 			elif band >= 0.68:
 				choices = LOW_KINDS
@@ -497,6 +529,12 @@ static var _prop_sources: Dictionary = {}
 
 static func _prop_source(key: String) -> Dictionary:
 	if _prop_sources.has(key):
+		return _prop_sources[key]
+	if Foliage3D.has_mesh(key):
+		_prop_sources[key] = {
+			"mesh": Foliage3D.mesh(key),
+			"norm": Transform3D(Basis.from_scale(Vector3.ONE * float(Foliage3D.HEIGHTS[key])), Vector3.ZERO),
+		}
 		return _prop_sources[key]
 	var source := {}
 	var entry := ModelManifest.entry_for(key)

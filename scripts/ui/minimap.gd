@@ -25,6 +25,13 @@ const _COLOR_FRESH_ORE: Color = Color("#FFD34D")
 const _COLOR_LAVA: Color = Color("#D94E12")
 const _COLOR_MAGMA_ROCK: Color = Color("#3D221A")
 const _COLOR_SOLID_ROCK: Color = Color("#3A3D44")
+## Overlay per fog state: hidden, remembered, visible.
+const _FOG_TINTS: Array[Color] = [
+	Color(0.02, 0.03, 0.06, 0.88), Color(0.02, 0.03, 0.06, 0.45), Color(0.0, 0.0, 0.0, 0.0),
+]
+const _PATTERNED_TYPES: Array[int] = [
+	GridWorld.CellType.ORE, GridWorld.CellType.FRESH_ORE, GridWorld.CellType.LAVA,
+]
 
 # Live map geometry, computed from the GridWorld profile in _ready.
 var _cols: int = 0
@@ -32,11 +39,13 @@ var _y_top: int = 0
 var _rows: int = 0
 var _grid: Node2D = null
 var _camera: Camera2D = null
+var _terrain_texture: ImageTexture = null
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(220, 64)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_cols = GridWorld.X_MAX - GridWorld.X_MIN + 1
 	_y_top = GridWorld.SURFACE_TOP
 	_rows = GridWorld.Y_MAX - _y_top + 1
@@ -107,65 +116,76 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), UIThemeTokens.COLOR_RECESSED_BORDER, false, 1.0)
 
 
+## Terrain and fog are baked into a one-pixel-per-cell texture: a redraw used
+## to issue ~6000 draw_rect calls and stalled the frame four times a second.
 func _draw_terrain() -> void:
-	var cw: float = size.x / _cols
-	var ch: float = size.y / _rows
 	var colorblind: bool = SettingsManager.get_colorblind()
-	for pos: Vector2i in _grid._cells:
-		var cell: GridWorld.Cell = _grid._cells[pos]
-		var rect := Rect2(
-			(pos.x - GridWorld.X_MIN) * cw,
-			(pos.y - _y_top) * ch,
-			cw + 0.6, ch + 0.6)
-		match cell.type:
-			GridWorld.CellType.SURFACE_GROUND:
-				draw_rect(rect, GameManager.COLOR_ICE, true)
-			GridWorld.CellType.DIRT:
-				draw_rect(rect, _DIRT_BY_LAYER.get(cell.layer, GameManager.COLOR_DIRT_3), true)
-			GridWorld.CellType.ORE:
-				_draw_ore_cell(rect, colorblind)
-			GridWorld.CellType.WALL:
-				draw_rect(rect, GameManager.COLOR_STEEL, true)
-			GridWorld.CellType.LAVA:
-				_draw_lava_cell(rect, colorblind)
-			GridWorld.CellType.MAGMA_ROCK:
-				draw_rect(rect, _COLOR_MAGMA_ROCK, true)
-			GridWorld.CellType.FRESH_ORE:
-				draw_rect(rect, _COLOR_FRESH_ORE, true)
-				if colorblind:
-					draw_rect(rect, Color(0.0, 0.0, 0.0, 0.7), false, 1.0)
-			GridWorld.CellType.SOLID_ROCK:
-				draw_rect(rect, _COLOR_SOLID_ROCK, true)
-		var fog: int = _grid.fog_state_at(GameManager.Team.PLAYER, pos)
-		if fog == 0:
-			draw_rect(rect, Color(0.02, 0.03, 0.06, 0.88), true)
-		elif fog == 1:
-			draw_rect(rect, Color(0.02, 0.03, 0.06, 0.45), true)
+	var fog: PackedByteArray = _grid.fog_states_rect(GameManager.Team.PLAYER,
+		Vector2i(GridWorld.X_MIN, _y_top), Vector2i(_cols, _rows))
+	var pixels := PackedByteArray()
+	pixels.resize(_cols * _rows * 4)
+	var patterned: Array[Vector2i] = []
+	var palette: Dictionary = {}  # base color -> its three fogged pixel values
+	for y in range(_rows):
+		for x in range(_cols):
+			var cell: GridWorld.Cell = _grid._cells.get(Vector2i(x + GridWorld.X_MIN, y + _y_top))
+			if cell == null or cell.type == GridWorld.CellType.EMPTY:
+				continue
+			var index := y * _cols + x
+			var base := _cell_color(cell, colorblind)
+			if not palette.has(base):
+				palette[base] = _FOG_TINTS.map(func(tint: Color) -> int: return base.blend(tint).to_abgr32())
+			pixels.encode_u32(index * 4, palette[base][fog[index]])
+			if colorblind and fog[index] != 0 and cell.type in _PATTERNED_TYPES:
+				patterned.append(Vector2i(x, y))
+	var image := Image.create_from_data(_cols, _rows, false, Image.FORMAT_RGBA8, pixels)
+	if _terrain_texture == null:
+		_terrain_texture = ImageTexture.create_from_image(image)
+	else:
+		_terrain_texture.update(image)
+	draw_texture_rect(_terrain_texture, Rect2(Vector2.ZERO, size), false)
+	var cell_size := Vector2(size.x / _cols, size.y / _rows)
+	for at in patterned:
+		var cell: GridWorld.Cell = _grid._cells[at + Vector2i(GridWorld.X_MIN, _y_top)]
+		var strength := 1.0 if fog[at.y * _cols + at.x] == 2 else 1.0 - _FOG_TINTS[1].a
+		_draw_pattern(Rect2(Vector2(at) * cell_size, cell_size), cell.type, strength)
 
 
-## Colorblind-safe ore: neutral fill plus a dark dot pattern so the vein does
-## not rely on hue alone.
-func _draw_ore_cell(rect: Rect2, colorblind: bool) -> void:
-	if not colorblind:
-		draw_rect(rect, _COLOR_ORE, true)
-		return
-	draw_rect(rect, Color(0.42, 0.40, 0.38), true)
-	var center: Vector2 = rect.get_center()
-	draw_rect(Rect2(center - Vector2.ONE * 0.8, Vector2(1.6, 1.6)), Color(0.08, 0.08, 0.09), true)
-	draw_rect(Rect2(rect.position + rect.size * 0.2 - Vector2.ONE * 0.6, Vector2(1.2, 1.2)), Color(0.08, 0.08, 0.09), true)
-	draw_rect(Rect2(rect.end - rect.size * 0.2 - Vector2.ONE * 0.6, Vector2(1.2, 1.2)), Color(0.08, 0.08, 0.09), true)
+func _cell_color(cell: GridWorld.Cell, colorblind: bool) -> Color:
+	match cell.type:
+		GridWorld.CellType.SURFACE_GROUND:
+			return GameManager.COLOR_ICE
+		GridWorld.CellType.DIRT:
+			return _DIRT_BY_LAYER.get(cell.layer, GameManager.COLOR_DIRT_3)
+		GridWorld.CellType.ORE:
+			return Color(0.42, 0.40, 0.38) if colorblind else _COLOR_ORE
+		GridWorld.CellType.WALL:
+			return GameManager.COLOR_STEEL
+		GridWorld.CellType.LAVA:
+			return Color(0.16, 0.10, 0.09) if colorblind else _COLOR_LAVA
+		GridWorld.CellType.MAGMA_ROCK:
+			return _COLOR_MAGMA_ROCK
+		GridWorld.CellType.FRESH_ORE:
+			return _COLOR_FRESH_ORE
+		GridWorld.CellType.SOLID_ROCK:
+			return _COLOR_SOLID_ROCK
+	return Color.TRANSPARENT
 
 
-## Colorblind-safe lava: dark base with bright diagonal stripes instead of a
-## flat hot color.
-func _draw_lava_cell(rect: Rect2, colorblind: bool) -> void:
-	if not colorblind:
-		draw_rect(rect, _COLOR_LAVA, true)
-		return
-	draw_rect(rect, Color(0.16, 0.10, 0.09), true)
-	var a: Vector2 = rect.position + Vector2(rect.size.x * 0.25, 0.0)
-	var b: Vector2 = rect.position + Vector2(rect.size.x * 0.75, rect.size.y)
-	draw_line(a, b, _COLOR_LAVA, 1.2, true)
+## Colorblind-safe marks, so ore and lava never rely on hue alone: dark dots
+## for ore, a dark outline for fresh ore, a bright diagonal stripe for lava.
+func _draw_pattern(rect: Rect2, type: GridWorld.CellType, strength: float) -> void:
+	match type:
+		GridWorld.CellType.ORE:
+			var dot := Color(0.08, 0.08, 0.09, strength)
+			draw_rect(Rect2(rect.get_center() - Vector2.ONE * 0.8, Vector2(1.6, 1.6)), dot, true)
+			draw_rect(Rect2(rect.position + rect.size * 0.2 - Vector2.ONE * 0.6, Vector2(1.2, 1.2)), dot, true)
+			draw_rect(Rect2(rect.end - rect.size * 0.2 - Vector2.ONE * 0.6, Vector2(1.2, 1.2)), dot, true)
+		GridWorld.CellType.FRESH_ORE:
+			draw_rect(rect, Color(0.0, 0.0, 0.0, 0.7 * strength), false, 1.0)
+		GridWorld.CellType.LAVA:
+			draw_line(rect.position + Vector2(rect.size.x * 0.25, 0.0),
+				rect.position + Vector2(rect.size.x * 0.75, rect.size.y), Color(_COLOR_LAVA, strength), 1.2, true)
 
 
 func _draw_entities() -> void:

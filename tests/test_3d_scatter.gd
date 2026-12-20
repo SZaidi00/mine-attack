@@ -273,7 +273,7 @@ func test_authored_regions_use_their_prop_families() -> void:
 	await _frames(45)
 	var map: MapDefinition = _main.get("map_definition")
 	for region in map.surface_regions:
-		var expected: Array = ["prop_pine", "pack_dead_tree_3", "pack_dead_tree_5"] if region.recipe == "trees" else ["prop_boulder", "pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3"]
+		var expected: Array = ["foliage_pine_tall", "foliage_pine_broad", "pack_dead_tree_3", "pack_dead_tree_5"] if region.recipe == "trees" else ["prop_boulder", "pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3"]
 		var count := 0
 		for chunk in detail_as_terrain_detail().scatter_log.values():
 			for kind in chunk:

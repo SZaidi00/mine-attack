@@ -146,7 +146,17 @@ mine-attack/
 │   │                  # run on unconditional 0.5s timers — with a 5s terrain
 │   │                  # backstop for signal-less mutations), throttled selection
 │   │                  # hover scans, and probe_3d.gd (opt-in script-time probes the
-│   │                  # F3 debug overlay and capture BENCH mode read),
+│   │                  # F3 debug overlay and capture BENCH mode read); the 2026-12
+│   │                  # underground pass adds GridWorld.fog_states_rect() (bulk fog read —
+│   │                  # never loop fog_state_at over the board), a fog layer drawn as one
+│   │                  # quad + one texel per cell, terrain chunk rebuilds spread over
+│   │                  # frames under Terrain3D.REBUILD_BUDGET_USEC, and a minimap terrain
+│   │                  # texture,
+│   │                  # foliage_3d.gd (shared procedural snow pines / shrubs / logs /
+│   │                  # drifts: TerrainDetail3D scatters them on visible surface cells with
+│   │                  # small companions, Backdrop3D uses them for the mountain-foot forest
+│   │                  # and the snowfield in front of the board, where tall trees keep
+│   │                  # FOREST_GAP from the front lane),
 │   │                  # plus the 3D-rework Phase 1 feedback layer:
 │   │                  # presentation_3d.gd (3D-shell detection + 2D->3D conversion
 │   │                  # for sim-side spawn points), flat_geo_3d.gd (shared unshaded

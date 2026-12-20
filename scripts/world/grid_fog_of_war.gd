@@ -34,10 +34,14 @@ func _update_vision(team: GameManager.Team) -> void:
 	var now: float = GameManager.match_time
 
 	for ix in range(vision.size()):
-		for iy in range(vision[ix].size()):
-			if vision[ix][iy]:
-				memory[ix][iy] = now
-				vision[ix][iy] = false
+		var seen: Array = vision[ix]
+		if not seen.has(true):
+			continue
+		var remembered: Array = memory[ix]
+		for iy in range(seen.size()):
+			if seen[iy]:
+				remembered[iy] = now
+				seen[iy] = false
 
 	for source in _get_vision_sources(team):
 		_reveal_circle(team, source[0], source[1], source[2])
@@ -101,6 +105,9 @@ func _detect_player_fog_changes() -> void:
 		var states: Array = _prev_player_states[ix]
 		var vcol: Array = vision[ix]
 		var mcol: Array = memory[ix]
+		# A column that is dark, was dark, and holds no memory cannot change.
+		if not reveal_all and not vcol.has(true) and states.count(0) == states.size() and mcol.max() < 0.0:
+			continue
 		for iy in range(states.size()):
 			var state := 2
 			if not reveal_all and not vcol[iy]:
@@ -175,22 +182,16 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 
 func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer_mask: int = GridWorld.VISION_LAYER_BOTH) -> void:
 	var vision: Array = grid._vision_maps[team]
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			if dx * dx + dy * dy > radius * radius:
-				continue
-			var x: int = center.x + dx
-			var y: int = center.y + dy
-			if x < grid.X_MIN or x > grid.X_MAX or y < grid.SURFACE_TOP or y > grid.Y_MAX:
-				continue
-			# Layer-locked sources (lanterns, built towers, miners, dragons)
-			# only light their own layer: the surface band, or everything
-			# below it.
-			if layer_mask == GridWorld.VISION_LAYER_SURFACE and not grid.is_surface_row(y):
-				continue
-			if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND and y <= grid.Y_MIN:
-				continue
-			vision[x - grid.X_MIN][y - grid.SURFACE_TOP] = true
+	# Layer-locked sources (lanterns, built towers, miners, dragons) only light
+	# their own layer: the surface band, or everything below it.
+	var top: int = grid.Y_MIN + 1 if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND else grid.SURFACE_TOP
+	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX
+	for x in range(maxi(center.x - radius, grid.X_MIN), mini(center.x + radius, grid.X_MAX) + 1):
+		var dx := x - center.x
+		var reach := int(sqrt(float(radius * radius - dx * dx)))
+		var column: Array = vision[x - grid.X_MIN]
+		for y in range(maxi(center.y - reach, top), mini(center.y + reach, bottom) + 1):
+			column[y - grid.SURFACE_TOP] = true
 
 
 func _prune_unit_ghosts() -> void:
@@ -243,6 +244,38 @@ func fog_state_at(team: GameManager.Team, grid_pos: Vector2i) -> int:
 	if _is_cell_visible(team, grid_pos):
 		return 2
 	return 1 if is_remembered_by(team, grid.grid_to_world(grid_pos)) else 0
+
+
+## fog_state_at for a whole rectangle in one call, row-major; cells off the map
+## read 0. The 3D projections scan thousands of cells per refresh, where the
+## per-cell call chain dominated the cost.
+func fog_states_rect(team: GameManager.Team, origin: Vector2i, size: Vector2i) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(size.x * size.y)
+	var reveal_all: bool = grid._reveal_all.get(team, false)
+	var vision: Array = grid._vision_maps[team]
+	var memory: Array = grid._memory_maps[team]
+	var now: float = GameManager.match_time
+	var duration: float = grid._Constants.FOG_MEMORY_DURATION
+	var x_min: int = grid.X_MIN
+	var y_min: int = grid.SURFACE_TOP
+	var from_y := maxi(origin.y, y_min)
+	var to_y := mini(origin.y + size.y - 1, grid.Y_MAX)
+	for x in range(maxi(origin.x, x_min), mini(origin.x + size.x - 1, grid.X_MAX) + 1):
+		var seen: Array = vision[x - x_min]
+		var remembered: Array = memory[x - x_min]
+		var dx := x - origin.x
+		for y in range(from_y, to_y + 1):
+			var state := 0
+			if reveal_all or seen[y - y_min]:
+				state = 2
+			else:
+				var last_seen: float = remembered[y - y_min]
+				if last_seen >= 0.0 and now >= last_seen and now - last_seen < duration:
+					state = 1
+			if state != 0:
+				out[(y - origin.y) * size.x + dx] = state
+	return out
 
 
 ## Fog of War overlay from the player's perspective: revealed cells draw

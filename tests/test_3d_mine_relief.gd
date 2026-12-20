@@ -127,3 +127,31 @@ func test_climbers_switch_layers_at_the_crust() -> void:
 	unit.global_position = Vector2(top.x, GridWorld.CELL_SIZE * 3.0)
 	assert_false(proxy._on_layer(false), "deep in the shaft it left the surface")
 	assert_true(proxy._on_layer(true), "and shows in the mine")
+
+
+func test_bulk_fog_read_matches_the_per_cell_query() -> void:
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	var team := GameManager.Team.PLAYER
+	# A remembered cell and an expired one join the live vision.
+	grid._memory_maps[team][40][20] = GameManager.match_time
+	grid._memory_maps[team][41][20] = GameManager.match_time - Constants.FOG_MEMORY_DURATION - 1.0
+	var origin := Vector2i(GridWorld.X_MIN - 2, GridWorld.SURFACE_TOP - 2)
+	var size := Vector2i(GridWorld.X_MAX - GridWorld.X_MIN + 5, GridWorld.Y_MAX - GridWorld.SURFACE_TOP + 5)
+	var bulk := grid.fog_states_rect(team, origin, size)
+	var mismatches := 0
+	for y in range(size.y):
+		for x in range(size.x):
+			if bulk[y * size.x + x] != grid.fog_state_at(team, origin + Vector2i(x, y)):
+				mismatches += 1
+	assert_eq(mismatches, 0, "bulk and per-cell fog agree everywhere, off-map skirt included")
+	assert_true(bulk.has(1) and bulk.has(2), "fixture covers remembered and visible cells")
+
+
+func test_queued_terrain_rebuilds_are_spread_over_frames() -> void:
+	var terrain := _terrain()
+	terrain._queue_all()
+	var queued: int = terrain._dirty.size()
+	terrain._process(0.0)
+	assert_lt(terrain._dirty.size(), queued, "every frame makes progress")
+	await _frames(queued + 2)
+	assert_lt(terrain._dirty.size(), queued, "the queue drains")
