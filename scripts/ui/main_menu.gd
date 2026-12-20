@@ -432,7 +432,7 @@ func _build_map_theme_picker(row: HBoxContainer) -> void:
 	ids.append_array(MapTheme3D.ids())
 	var saved := SettingsManager.get_map_theme()
 	for i in range(ids.size()):
-		picker.add_item(MapTheme3D.display_name(ids[i]))
+		picker.add_icon_item(MapTheme3D.swatch_texture(ids[i]), MapTheme3D.display_name(ids[i]))
 		picker.set_item_metadata(i, ids[i])
 		if ids[i] != MapTheme3D.RANDOM_ID:
 			picker.set_item_tooltip(i, str(MapTheme3D.THEMES[ids[i]]["blurb"]))

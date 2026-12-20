@@ -57,8 +57,8 @@ static func build_post(p: Node3D, pivot: Node3D, cell: Vector2i, team: Color, si
 		Vector3(0.0, cap_y - 0.035, cell_w * POST_D * 0.5 + 0.01)), rod, pivot)
 	if ArtStyle3D.detail_enabled():
 		# Snow crust on the cap between the merlons.
-		p._add_body(ArtStyle3D.make_box(Vector3(cell_w * 0.12, 0.02, cell_w * (POST_D + 0.02)), SNOW,
-			Vector3(0.0, cap_y + 0.04, 0.0)), SNOW, pivot)
+		p._add_body(ArtStyle3D.make_box(Vector3(cell_w * 0.12, 0.02, cell_w * (POST_D + 0.02)), MapTheme3D.cover(SNOW),
+			Vector3(0.0, cap_y + 0.04, 0.0)), MapTheme3D.cover(SNOW), pivot)
 
 
 ## One rail toward a side. axis_x: true for left/right, false for up/down.
@@ -92,5 +92,5 @@ static func build_rail(p: Node3D, links: Node3D, axis_x: bool, dir: float, lengt
 		p._add_body(ArtStyle3D.make_box(m_size, shade, m_pos), shade, rail)
 	# Snow line along the rail top.
 	var snow := Vector3(length, 0.015, depth * 0.9) if axis_x else Vector3(depth * 0.9, 0.015, length)
-	p._add_body(ArtStyle3D.make_box(snow, SNOW, Vector3(0.0, RAIL_H * 0.5 + 0.008, 0.0)), SNOW, rail)
+	p._add_body(ArtStyle3D.make_box(snow, MapTheme3D.cover(SNOW), Vector3(0.0, RAIL_H * 0.5 + 0.008, 0.0)), MapTheme3D.cover(SNOW), rail)
 	return rail

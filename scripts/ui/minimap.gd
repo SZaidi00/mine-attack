@@ -29,6 +29,8 @@ const _COLOR_SOLID_ROCK: Color = Color("#3A3D44")
 const _FOG_TINTS: Array[Color] = [
 	Color(0.02, 0.03, 0.06, 0.88), Color(0.02, 0.03, 0.06, 0.45), Color(0.0, 0.0, 0.0, 0.0),
 ]
+const _COLOR_UNKNOWN := Color(0.05, 0.06, 0.09)
+var _unknown_abgr: int = _COLOR_UNKNOWN.to_abgr32()
 const _PATTERNED_TYPES: Array[int] = [
 	GridWorld.CellType.ORE, GridWorld.CellType.FRESH_ORE, GridWorld.CellType.LAVA,
 ]
@@ -132,6 +134,10 @@ func _draw_terrain() -> void:
 			if cell == null or cell.type == GridWorld.CellType.EMPTY:
 				continue
 			var index := y * _cols + x
+			if fog[index] == 0:
+				# Unexplored: a flat unknown tone — no faint ore/terrain hints.
+				pixels.encode_u32(index * 4, _unknown_abgr)
+				continue
 			var base := _cell_color(cell, colorblind)
 			if not palette.has(base):
 				palette[base] = _FOG_TINTS.map(func(tint: Color) -> int: return base.blend(tint).to_abgr32())
@@ -154,7 +160,10 @@ func _draw_terrain() -> void:
 func _cell_color(cell: GridWorld.Cell, colorblind: bool) -> Color:
 	match cell.type:
 		GridWorld.CellType.SURFACE_GROUND:
-			return GameManager.COLOR_ICE
+			# Cosmetic map themes recolor the surface strip to match the board.
+			if MapTheme3D.current == MapTheme3D.DEFAULT_ID:
+				return GameManager.COLOR_ICE
+			return MapTheme3D.color("snow")
 		GridWorld.CellType.DIRT:
 			return _DIRT_BY_LAYER.get(cell.layer, GameManager.COLOR_DIRT_3)
 		GridWorld.CellType.ORE:

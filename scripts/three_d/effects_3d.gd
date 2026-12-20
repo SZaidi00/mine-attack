@@ -56,6 +56,7 @@ var _embers: GPUParticles3D
 var _ash: GPUParticles3D
 var _ash_near: GPUParticles3D
 var _meteor_shower: GPUParticles3D
+var _ambience: GPUParticles3D
 var _bursts: Array[GPUParticles3D] = []
 var _burst_index := 0
 var _mine_burst_cooldown := 0.0
@@ -112,6 +113,7 @@ func _process(delta: float) -> void:
 	_track_camera_volume(_ash, ERUPTION_VOLUME_CENTER)
 	_track_camera_volume(_ash_near, NEAR_VOLUME_CENTER)
 	_track_camera_volume(_meteor_shower, ERUPTION_VOLUME_CENTER)
+	_track_camera_volume(_ambience, ThemeAmbience3D.VOLUME_CENTER)
 
 
 func _track_camera_volume(p: GPUParticles3D, center: Vector3) -> void:
@@ -250,6 +252,9 @@ func _refresh_emitters() -> void:
 	_embers.emitting = surface_view and (_volcano_active or _volcano_warning)
 	_ash.emitting = surface_view and _volcano_active
 	_ash_near.emitting = _ash.emitting
+	# Theme air drifts only in calm surface weather (storms/eruptions own the sky).
+	_ambience.emitting = surface_view and ArtStyle3D.detail_enabled() \
+		and not _storm_active and not _volcano_active
 	_meteor_shower.emitting = _ash.emitting
 
 
@@ -300,22 +305,37 @@ func _build_emitters() -> void:
 		_motes_process())
 	add_child(_motes)
 
+	# Map themes tint the storm (grey ash in the barrens) and turn it to thin,
+	# fast rain streaks on the thawed tundra.
+	var storm_tint := ThemeAmbience3D.storm_tint(MapTheme3D.current)
+	var rain := ThemeAmbience3D.storm_is_rain(MapTheme3D.current)
+	var streak := Vector2(0.014, 0.5) if rain else Vector2(0.035, 0.32)
 	_storm = _make_continuous(
 		STORM_NAME, STORM_SNOW_BASE_AMOUNT,
-		_particle_material(Color(1, 1, 1), 0.9), _fade_ramp(Color(0.97, 0.98, 1.0, 0.96)),
+		_particle_material(Color(1, 1, 1), 0.9), _fade_ramp(storm_tint),
 		_storm_process())
 	_configure_camera_volume(_storm, STORM_VOLUME_EXTENTS)
-	(_storm.draw_pass_1 as QuadMesh).size = Vector2(0.035, 0.32)
+	(_storm.draw_pass_1 as QuadMesh).size = streak
 	add_child(_storm)
 
 	_storm_near = _make_continuous(
 		STORM_NEAR_NAME, STORM_NEAR_BASE_AMOUNT,
-		_particle_material(Color(1, 1, 1), 0.95), _fade_ramp(Color(0.98, 0.99, 1.0, 0.98)),
+		_particle_material(Color(1, 1, 1), 0.95), _fade_ramp(storm_tint),
 		_storm_near_process())
 	_storm_near.lifetime = 2.2
 	_configure_camera_volume(_storm_near, NEAR_VOLUME_EXTENTS)
-	(_storm_near.draw_pass_1 as QuadMesh).size = Vector2(0.035, 0.32)
+	(_storm_near.draw_pass_1 as QuadMesh).size = streak
 	add_child(_storm_near)
+	if rain:
+		for p: GPUParticles3D in [_storm, _storm_near]:
+			var pm := p.process_material as ParticleProcessMaterial
+			pm.initial_velocity_min *= 1.8
+			pm.initial_velocity_max *= 1.8
+			pm.gravity *= 1.6
+
+	var amb: Color = ThemeAmbience3D.spec(MapTheme3D.current).color
+	_ambience = ThemeAmbience3D.build(_particle_material(Color(1, 1, 1), 1.0), _fade_ramp(amb))
+	add_child(_ambience)
 
 	_embers = _make_continuous(
 		EMBERS_NAME, EMBERS_BASE_AMOUNT,

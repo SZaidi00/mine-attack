@@ -609,7 +609,7 @@ func _build_mine_entry() -> void:
 	var wood: Color = ArtStyle3D.PALETTE.wood
 	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
 	var rock: Color = ArtStyle3D.PALETTE.steel
-	var snow: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, 0.35)
+	var snow: Color = MapTheme3D.cover(ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, 0.35))
 	var team := ArtStyle3D.team_color(_team)
 
 	# Rock outcrop behind the mouth, with snow lying on its crown.

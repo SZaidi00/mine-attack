@@ -124,6 +124,15 @@ static func tone(key: String, fallback: Color) -> Color:
 	return THEMES[current]["colors"].get(key, fallback)
 
 
+## Ground cover lying on structures (roof/crown/rail snow). The default
+## theme keeps the stock tone; others swap in their own ground color (ash,
+## old grass-flecked snow, moonlit snow).
+static func cover(stock: Color) -> Color:
+	if current == DEFAULT_ID:
+		return stock
+	return color("snow").lerp(color("snow_shadow"), 0.2)
+
+
 ## Themed palette lookup; falls back to ArtStyle3D.PALETTE.
 static func color(key: String) -> Color:
 	var colors: Dictionary = THEMES[current]["colors"]
@@ -141,3 +150,27 @@ static func surface_mood(base: Dictionary) -> Dictionary:
 	for key: String in mood:
 		out[key] = mood[key]
 	return out
+
+
+## Small preview swatch for menus: sky band, pines, then snow fading to its
+## shadow tone. "random" shows the five themes as vertical stripes.
+static func swatch_texture(id: String, size := Vector2i(36, 18)) -> ImageTexture:
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var all := ids()
+	for x in range(size.x):
+		var theme_id := id
+		if id == RANDOM_ID:
+			theme_id = all[mini(x * all.size() / size.x, all.size() - 1)]
+		for y in range(size.y):
+			img.set_pixel(x, y, _swatch_pixel(theme_id, float(y) / float(size.y - 1)))
+	return ImageTexture.create_from_image(img)
+
+
+static func _swatch_pixel(id: String, t: float) -> Color:
+	var colors: Dictionary = THEMES.get(id, THEMES[DEFAULT_ID])["colors"]
+	var pick := func(key: String) -> Color: return colors.get(key, ArtStyle3D.PALETTE[key])
+	if t < 0.3:
+		return pick.call("night")
+	if t < 0.5:
+		return pick.call("pine")
+	return (pick.call("snow") as Color).lerp(pick.call("snow_shadow"), (t - 0.5) * 1.6)

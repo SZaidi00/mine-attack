@@ -76,3 +76,24 @@ func test_settings_pick_is_validated() -> void:
 	assert_eq(SettingsManager.get_map_theme(), "glacier")
 	SettingsManager.set_map_theme("bogus")
 	assert_eq(SettingsManager.get_map_theme(), MapTheme3D.RANDOM_ID)
+
+
+func test_swatch_textures_follow_theme_colors() -> void:
+	var tex := MapTheme3D.swatch_texture("ashfall")
+	assert_eq(tex.get_size(), Vector2(36, 18))
+	var img := tex.get_image()
+	assert_true(img.get_pixel(0, 0).is_equal_approx(MapTheme3D.THEMES.ashfall.colors.night), "sky band")
+	var random := MapTheme3D.swatch_texture(MapTheme3D.RANDOM_ID).get_image()
+	assert_ne(random.get_pixel(0, 17), random.get_pixel(35, 17), "random shows several themes")
+
+
+func test_theme_ambience_specs_cover_every_theme() -> void:
+	for id in MapTheme3D.ids():
+		var s: Dictionary = ThemeAmbience3D.spec(id)
+		assert_true(int(s.amount) > 0, "%s has ambient air" % id)
+	assert_true(ThemeAmbience3D.storm_is_rain("tundra"))
+	assert_false(ThemeAmbience3D.storm_is_rain("frostpine"))
+	var p := ThemeAmbience3D.build(StandardMaterial3D.new(), GradientTexture1D.new())
+	autofree(p)
+	assert_eq(p.name, ThemeAmbience3D.NAME)
+	assert_false(p.emitting, "built idle; Effects3D decides when it drifts")

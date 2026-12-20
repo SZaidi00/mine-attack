@@ -193,7 +193,13 @@ mine-attack/
 │   │                  # MapTheme3D.color(key); the shell resolves
 │   │                  # GameManager.map_theme_request in _enter_tree, "random"
 │   │                  # following a pinned map seed; the menu pick persists as
-│   │                  # SettingsManager [video] map_theme),
+│   │                  # SettingsManager [video] map_theme; MapTheme3D.cover() themes the
+│   │                  # snow on the mine portal and wall rails, swatch_texture() feeds the
+│   │                  # menu dropdown icons, and theme_ambience_3d.gd (ThemeAmbience3D)
+│   │                  # supplies calm-weather ambient air per theme — flurries, ice glints,
+│   │                  # ash, seed fluff, aurora motes — plus themed storm tints, rain on the
+│   │                  # tundra; the minimap's surface strip follows the theme and draws
+│   │                  # unexplored cells as a flat unknown tone),
 │   │                  # batch-2 dunes/fog: height_field.gd shapes wind-sculpted transverse
 │   │                  # dunes (windward ramp + slip face, warped crests), terrain_3d.gd adds
 │   │                  # a ridged wind-ripple normal map and crest/trough tints, fog_3d.gd
