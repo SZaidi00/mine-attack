@@ -334,7 +334,7 @@ func _add_drift(pos: Vector2i, cx: float, cz: float, snow_level: float, xforms: 
 	var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, gy + h * 0.3, cz + oz))
 	xf.basis = Basis.from_euler(Vector3(0.0, ArtStyle3D.cell_hash(pos, 84) * TAU, 0.0)).scaled(Vector3(r, h, r))
 	xforms.append(xf)
-	colors.append(ArtStyle3D.PALETTE.snow)
+	colors.append(MapTheme3D.color("snow"))
 
 
 func _add_embers(pos: Vector2i, cx: float, cz: float, xforms: Array[Transform3D], colors: Array[Color]) -> void:
@@ -601,6 +601,14 @@ func _scatter_salt(base: int) -> int:
 ## read. norm is the StructureModelLoader-style normalization composed into
 ## every instance transform.
 static var _prop_sources: Dictionary = {}
+
+
+## Forgets the foliage-backed sources (vertex colors follow the map theme);
+## imported GLB sources are theme-independent and stay cached.
+static func forget_foliage_sources() -> void:
+	for key: String in _prop_sources.keys():
+		if Foliage3D.has_mesh(key):
+			_prop_sources.erase(key)
 
 
 static func _prop_source(key: String) -> Dictionary:

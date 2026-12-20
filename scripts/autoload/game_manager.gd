@@ -106,6 +106,10 @@ var map_seed_locked: bool = false
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
 var world_profile_request: String = "wide"
+# Cosmetic 3D map theme for the next 3D shell launch ("random" or a
+# MapTheme3D id), same launch-intent rules as world_profile_request. The
+# default keeps tests and captures on the stock Frostpine look.
+var map_theme_request: String = "frostpine"
 # Endless mode (main-menu pick): a grace period with no enemy aggression, then
 # endless escalating waves until the player's base falls. Survives reset() like
 # the difficulty pick so Play Again replays the same mode.
@@ -289,6 +293,11 @@ func clear_map_seed() -> void:
 func set_endless_mode(on: bool) -> void:
 	endless_mode = on
 	DebugLog.log_command("GameManager", "set_endless_mode", str(on))
+
+
+func set_map_theme_request(request: String) -> void:
+	map_theme_request = request
+	DebugLog.log_command("GameManager", "set_map_theme_request", request)
 
 
 func set_world_profile_request(request: String) -> void:

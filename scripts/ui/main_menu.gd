@@ -391,6 +391,7 @@ func _build_faction_select() -> void:
 	reroll.pressed.connect(func(): AudioManager.play("click"))
 	reroll.pressed.connect(func(): _seed_edit.text = str(randi()))
 	seed_row.add_child(reroll)
+	_build_map_theme_picker(seed_row)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 16)
@@ -415,6 +416,31 @@ func _build_faction_select() -> void:
 	_play_button.pressed.connect(func(): AudioManager.play("click"))
 	_play_button.pressed.connect(_on_play)
 	buttons.add_child(_play_button)
+
+
+## Cosmetic map theme dropdown (persisted). Only the 3D look changes — the
+## board, seed and rules are identical across themes.
+func _build_map_theme_picker(row: HBoxContainer) -> void:
+	var label := Label.new()
+	label.text = "  Map:"
+	label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	row.add_child(label)
+	var picker := OptionButton.new()
+	picker.name = "MapThemePicker"
+	picker.custom_minimum_size = Vector2(190, 0)
+	var ids: Array[String] = [MapTheme3D.RANDOM_ID]
+	ids.append_array(MapTheme3D.ids())
+	var saved := SettingsManager.get_map_theme()
+	for i in range(ids.size()):
+		picker.add_item(MapTheme3D.display_name(ids[i]))
+		picker.set_item_metadata(i, ids[i])
+		if ids[i] != MapTheme3D.RANDOM_ID:
+			picker.set_item_tooltip(i, str(MapTheme3D.THEMES[ids[i]]["blurb"]))
+		if ids[i] == saved:
+			picker.selected = i
+	picker.tooltip_text = "Cosmetic map theme (3D mode): colors, foliage and lighting only"
+	picker.item_selected.connect(func(index: int): SettingsManager.set_map_theme(str(picker.get_item_metadata(index))))
+	row.add_child(picker)
 
 
 func _build_faction_card(faction: FactionData) -> PanelContainer:
@@ -583,6 +609,7 @@ func _on_play() -> void:
 	# resolves the MapDefinition (wide authored board vs. the 81x1 legacy
 	# resource) and applies it before the grid initializes.
 	GameManager.set_world_profile_request(_play_world_profile())
+	GameManager.set_map_theme_request(SettingsManager.get_map_theme())
 	get_tree().change_scene_to_file(_play_scene_path())
 
 

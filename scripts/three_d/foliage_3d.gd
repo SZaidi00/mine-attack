@@ -20,6 +20,11 @@ static var _meshes: Dictionary = {}
 static var _material: StandardMaterial3D
 
 
+## Drops the baked meshes so the next mesh() call re-reads the map theme.
+static func clear_cache() -> void:
+	_meshes.clear()
+
+
 static func has_mesh(key: String) -> bool:
 	return HEIGHTS.has(key)
 
@@ -78,8 +83,8 @@ static func multimesh(source: Mesh, xforms: Array[Transform3D], colors: Array[Co
 ## from dark needles at the rim to snow near its crown.
 static func _pine(st: SurfaceTool, tiers: int, radius: float, phase: float) -> void:
 	var bark: Color = ArtStyle3D.PALETTE.wood_dark
-	var needles: Color = ArtStyle3D.PALETTE.pine.darkened(0.15)
-	var frost: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, 0.35)
+	var needles: Color = MapTheme3D.color("pine").darkened(0.15)
+	var frost: Color = MapTheme3D.color("snow_shadow").lerp(MapTheme3D.color("snow"), 0.35)
 	_skirt(st, 0.0, 0.24, 0.045, 0.0, 5, phase, bark, bark)
 	for tier in range(tiers):
 		var t := float(tier) / tiers
@@ -108,8 +113,8 @@ static func _skirt(st: SurfaceTool, y0: float, y1: float, radius: float, droop: 
 
 ## Three squat evergreen clumps with a little snow on their crowns.
 static func _shrub(st: SurfaceTool) -> void:
-	var leaf: Color = ArtStyle3D.PALETTE.pine.lerp(ArtStyle3D.PALETTE.wood, 0.22)
-	var crown: Color = leaf.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.5)
+	var leaf: Color = MapTheme3D.color("pine").lerp(ArtStyle3D.PALETTE.wood, 0.22)
+	var crown: Color = leaf.lerp(MapTheme3D.color("snow_shadow"), 0.5)
 	for clump: Vector4 in [Vector4(0.0, 0.0, 0.85, 1.0), Vector4(0.72, 0.25, 0.6, 0.7), Vector4(-0.35, 0.65, 0.55, 0.6)]:
 		var part := SurfaceTool.new()
 		part.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -145,7 +150,7 @@ static func _mound(st: SurfaceTool) -> void:
 	const SIDES := 14
 	const RADIUS := 6.0
 	var field := Backdrop3D.snowfield_color()
-	var crest := field.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.16)
+	var crest := field.lerp(MapTheme3D.color("snow_shadow"), 0.16)
 	var rings: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.78, 0.1), Vector2(0.55, 0.38), Vector2(0.3, 0.78), Vector2(0.0, 1.0)]
 	for ring in range(rings.size() - 1):
 		for side in range(SIDES):
@@ -164,7 +169,7 @@ static func _mound(st: SurfaceTool) -> void:
 static func _log(st: SurfaceTool) -> void:
 	st.set_smooth_group(-1)
 	var bark: Color = ArtStyle3D.PALETTE.wood
-	var snow: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, 0.4)
+	var snow: Color = MapTheme3D.color("snow_shadow").lerp(MapTheme3D.color("snow"), 0.4)
 	const SIDES := 8
 	const HALF := 2.3
 	for side in range(SIDES):

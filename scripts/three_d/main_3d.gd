@@ -103,6 +103,14 @@ var _cine_to_focus := Vector3.ZERO
 var _cine_from_dolly := 0.0
 
 
+## Cosmetic map theme: resolved before any World3D child builds meshes.
+## "random" follows a pinned map seed (Play Again replays the same look) and
+## rolls fresh otherwise.
+func _enter_tree() -> void:
+	var roll: int = GameManager.map_seed if GameManager.map_seed_locked else randi()
+	MapTheme3D.apply(MapTheme3D.resolve(GameManager.map_theme_request, roll))
+
+
 func _ready() -> void:
 	# §2.7: the quality preset gates shadows/post/particles globally. The
 	# Settings panel can override the platform auto-detect (persisted as

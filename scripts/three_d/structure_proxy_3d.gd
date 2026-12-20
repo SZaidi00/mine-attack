@@ -423,7 +423,6 @@ func _build_tower_range_disc() -> void:
 
 
 func _build_wall() -> void:
-	var stone: Color = ArtStyle3D.PALETTE.rock.lightened(0.06)
 	var team := ArtStyle3D.team_color(_team)
 	var sink := -0.14 if _underground_structure else 0.0
 
@@ -432,19 +431,9 @@ func _build_wall() -> void:
 	_damage_pivot.name = "WallPivot"
 	add_child(_damage_pivot)
 
-	# Chained-wall look (plan 16): a narrow post at the cell center and short
-	# rails to each connected neighbor, replacing the old full-cell slab.
-	_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.34, 0.5, CELL * 0.42), stone,
-		Vector3(0.0, 0.25 + sink, 0.0)), stone, _damage_pivot)
-	# Team-colored capstone.
-	_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.40, 0.08, CELL * 0.46), team,
-		Vector3(0.0, 0.54 + sink, 0.0)), team, _damage_pivot)
-	if ArtStyle3D.detail_enabled():
-		for i in range(3):
-			var h := ArtStyle3D.cell_hash(_cell, 60 + i)
-			_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.16, 0.2, CELL * 0.44),
-				stone.darkened(0.08 + h * 0.08),
-				Vector3((float(i) - 1.0) * CELL * 0.085, 0.32 + sink, 0.0)), stone, _damage_pivot)
+	# Chained-wall look (plan 16): a masonry post at the cell center and
+	# crenellated rails to each connected neighbor (WallModel3D).
+	WallModel3D.build_post(self, _damage_pivot, _cell, team, sink)
 
 	# Link meshes live in their own container so a connection change can
 	# rebuild them without touching the post. Registered via _add_body like
@@ -485,21 +474,17 @@ func _rebuild_wall_links(conns: Dictionary) -> void:
 	_body_meshes.resize(_wall_body_base)
 	_body_mats.resize(_wall_body_base)
 	_body_colors.resize(_wall_body_base)
-	var stone: Color = ArtStyle3D.PALETTE.rock.lightened(0.02)
 	var half: float = CELL * 0.5
 	var post_edge: float = CELL * 0.17
 	for side: String in ["left", "right"]:
 		var dir: float = -1.0 if side == "left" else 1.0
 		var length: float = (half - post_edge) if conns.get(side, false) else CELL * 0.2
-		_add_body(ArtStyle3D.make_box(Vector3(length, 0.24, CELL * 0.14), stone,
-			Vector3(dir * (post_edge + length * 0.5), 0.27, 0.0)), stone, _wall_links)
+		WallModel3D.build_rail(self, _wall_links, true, dir, length, post_edge, _cell)
 	for side: String in ["up", "down"]:
 		if not conns.get(side, false):
 			continue
 		var dir: float = -1.0 if side == "up" else 1.0
-		var length: float = half - post_edge
-		_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.14, 0.24, length), stone,
-			Vector3(0.0, 0.27, dir * (post_edge + length * 0.5))), stone, _wall_links)
+		WallModel3D.build_rail(self, _wall_links, false, dir, half - post_edge, post_edge, _cell)
 
 
 # ─── Lantern: the dynamic-light hero ───
@@ -508,7 +493,6 @@ func _rebuild_wall_links(conns: Dictionary) -> void:
 func _build_lantern(s: Node2D) -> void:
 	_lantern_underground = bool(s.get("is_underground_lantern"))
 	_underground_structure = _lantern_underground
-	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
 
 	# Surface lanterns use the imported lamp post on Standard/Fancy; the
 	# underground bracket keeps the procedural recipe (no GLB exists for it).
@@ -521,22 +505,22 @@ func _build_lantern(s: Node2D) -> void:
 		_lantern_head = _model_wrapper
 	else:
 		_procedural_lantern_head = true
-		# Thin wood post + small arm holding the head.
-		_add_body(ArtStyle3D.make_cylinder(0.03, 0.6, wood_dark, 5, Vector3(0.0, 0.3, 0.0)), wood_dark)
-		_add_body(ArtStyle3D.make_box(Vector3(0.16, 0.03, 0.03), wood_dark, Vector3(0.07, 0.6, 0.0)), wood_dark)
-
-		_lantern_head = ArtStyle3D.make_box(Vector3(0.15, 0.15, 0.15), Color.WHITE, Vector3(0.13, 0.52, 0.0))
-		_lantern_head.name = "Head"
-		add_child(_lantern_head)
+		# Caged lamp on a post (underground: a short stake under the rock
+		# tops); the glass core is the "Head" material-swap target.
+		_lantern_head = LanternModel3D.build(self, _lantern_underground)
 
 	_lantern_light = OmniLight3D.new()
 	_lantern_light.name = "LanternLight"
 	_lantern_light.light_color = ArtStyle3D.PALETTE.lamp_warm
 	# Imported lamp: hang the light in the cage at the top of the post.
-	var light_y := 0.52
-	if not _procedural_lantern_head:
-		light_y = float(ModelManifest.entry_for("lantern_surface").get("height", 0.8)) * 0.7
-	_lantern_light.position = Vector3(0.13 if _procedural_lantern_head else 0.0, light_y, 0.0)
+	if _procedural_lantern_head:
+		_lantern_light.position = LanternModel3D.head_position(_lantern_underground)
+		# The glow lives on a halo under the light (hidden with it) rather
+		# than in raw emission, which bloomed the old head to a white tile.
+		_lantern_light.add_child(LanternModel3D.make_halo(ArtStyle3D.PALETTE.lamp_warm))
+	else:
+		_lantern_light.position = Vector3(0.0,
+			float(ModelManifest.entry_for("lantern_surface").get("height", 0.8)) * 0.7, 0.0)
 	add_child(_lantern_light)
 
 	if _lantern_underground:
@@ -559,7 +543,7 @@ func _build_lantern(s: Node2D) -> void:
 
 static func _lantern_head_material(built: bool) -> StandardMaterial3D:
 	if built:
-		return ArtStyle3D.get_material(ArtStyle3D.PALETTE.lamp_warm, ArtStyle3D.PALETTE.lamp_warm, 1.4)
+		return ArtStyle3D.get_material(ArtStyle3D.PALETTE.lamp_warm, ArtStyle3D.PALETTE.lamp_warm, 0.75)
 	return ArtStyle3D.get_material(Color(0.3, 0.26, 0.2), ArtStyle3D.PALETTE.lamp_warm, 0.05)
 
 
@@ -682,7 +666,9 @@ func _build_minecart(at: Vector3) -> void:
 func _build_portal_lamp(at: Vector3) -> void:
 	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
 	_add_body(ArtStyle3D.make_cylinder(0.018, 0.4, wood_dark, 5, at + Vector3(0.0, 0.2, 0.0)), wood_dark)
-	var head := ArtStyle3D.make_box(Vector3(0.07, 0.09, 0.07), Color.WHITE, at + Vector3(0.0, 0.43, 0.0))
+	var head_at := at + Vector3(0.0, 0.43, 0.0)
+	LanternModel3D.build_cage(self, head_at)
+	var head := ArtStyle3D.make_box(LanternModel3D.GLASS_SIZE, Color.WHITE, head_at)
 	head.name = "PortalLamp"
 	head.set_material_override(_lantern_head_material(true))
 	add_child(head)
@@ -693,6 +679,9 @@ func _build_portal_lamp(at: Vector3) -> void:
 	light.omni_range = 1.1
 	light.position = at + Vector3(-0.08, 0.42, 0.08)
 	add_child(light)
+	var halo := LanternModel3D.make_halo(ArtStyle3D.PALETTE.lamp_warm, 0.2, 0.45)
+	halo.position = head_at
+	add_child(halo)
 
 
 ## Faceted half-dome of rock; `reach` trims it to the crown for the snow cap.

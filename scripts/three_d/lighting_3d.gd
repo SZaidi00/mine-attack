@@ -145,8 +145,8 @@ func apply_quality_settings() -> void:
 		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		_sun.directional_shadow_blend_splits = true
 	if _env != null:
-		_env.background_color = ArtStyle3D.PALETTE.night
-		_env.fog_light_color = ArtStyle3D.PALETTE.night
+		_env.background_color = MapTheme3D.color("night")
+		_env.fog_light_color = MapTheme3D.color("night")
 		_env.glow_enabled = ArtStyle3D.glow_enabled()
 		_env.glow_hdr_threshold = ArtStyle3D.BLOOM_HDR_THRESHOLD
 		_env.glow_intensity = ArtStyle3D.BLOOM_INTENSITY
@@ -216,6 +216,8 @@ func _process(delta: float) -> void:
 func _resolve_mood(delta: float, lava_glow: bool) -> Dictionary:
 	var mood_name := get_mood_name()
 	var base: Dictionary = _MOODS[mood_name]
+	if mood_name == "overcast":
+		base = MapTheme3D.surface_mood(base)
 	_resolved["sun_color"] = base["sun_color"]
 	_resolved["sun_energy"] = base["sun_energy"]
 	_resolved["ambient_color"] = base["ambient_color"]

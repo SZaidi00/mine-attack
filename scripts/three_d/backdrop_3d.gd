@@ -152,7 +152,7 @@ func layout_signature() -> Dictionary:
 static func snowfield_color() -> Color:
 	# Closer in value to the board's snow so the playable band blends into the
 	# landscape instead of reading as a bright strip on a dark plate.
-	return ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.42)
+	return MapTheme3D.color("snow_shadow").lerp(MapTheme3D.color("night"), 0.42)
 
 
 func _build_ground(min_x: float, max_x: float) -> void:
@@ -312,7 +312,7 @@ func _ground_color(point: Vector3, normal: Vector3, shade: float) -> Color:
 	var band := 0.5 + 0.5 * sin(point.y * 7.0 + _warp.get_noise_2d(point.x, point.z) * 3.0)
 	var rock: Color = ArtStyle3D.PALETTE.rock.lerp(ArtStyle3D.PALETTE.steel, 0.1 + 0.4 * band)
 	rock = rock.darkened(0.14 * shade)
-	var snow: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, smoothstep(0.8, 2.4, height))
+	var snow: Color = MapTheme3D.color("snow_shadow").lerp(MapTheme3D.color("snow"), smoothstep(0.8, 2.4, height))
 	var line := 1.25 + 0.35 * _warp.get_noise_2d(point.x * 1.7, point.z * 1.7)
 	var cover := smoothstep(line - 0.18, line + 0.3, height + (normal.y - 0.62) * 1.5)
 	var mountain := rock.lerp(snow, clampf(cover, 0.0, 1.0))
@@ -328,10 +328,10 @@ func _ground_color(point: Vector3, normal: Vector3, shade: float) -> Color:
 		basalt = basalt.lerp(scorch, smoothstep(VOLCANO_RADIUS * 0.22, CRATER_RADIUS, vd) * 0.75)
 		var gully := 0.5 + 0.5 * sin(atan2(point.z - vc.z, point.x - vc.x) * 11.0 + _warp.get_noise_2d(point.x * 2.0, point.z * 2.0) * 2.0)
 		var snow_low := smoothstep(0.55, 0.9, gully) * (1.0 - smoothstep(0.9, 1.9, height)) * smoothstep(0.75, 0.95, normal.y + 0.25)
-		basalt = basalt.lerp(ArtStyle3D.PALETTE.snow_shadow, snow_low * 0.85)
+		basalt = basalt.lerp(MapTheme3D.color("snow_shadow"), snow_low * 0.85)
 		color = color.lerp(basalt, vol)
 	var haze := smoothstep(4.0, MASSIF_DEPTH, _rear_z - point.z) * 0.45
-	return color.lerp(ArtStyle3D.PALETTE.night.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.12), haze)
+	return color.lerp(MapTheme3D.color("night").lerp(MapTheme3D.color("snow_shadow"), 0.12), haze)
 
 
 ## Forest at the foot of the mountains, thinning out toward the tree line.
