@@ -12,11 +12,11 @@ extends Resource
 # true; corner-origin on row 0 (the legacy main layout) when false.
 @export var mine_entries_centered: bool = true
 # Authored starting bookmark for the player Camera2D.
-@export var camera_start: Vector2 = Vector2(0, -128)
-@export var player_building_cell: Vector2i = Vector2i(-25, -2)
-@export var enemy_building_cell: Vector2i = Vector2i(25, -2)
-@export var player_mine_cell: Vector2i = Vector2i(-15, -5)
-@export var enemy_mine_cell: Vector2i = Vector2i(15, -5)
+@export var camera_start: Vector2 = Vector2(-1104, -288)
+@export var player_building_cell: Vector2i = Vector2i(-42, -7)
+@export var enemy_building_cell: Vector2i = Vector2i(42, -7)
+@export var player_mine_cell: Vector2i = Vector2i(-32, -10)
+@export var enemy_mine_cell: Vector2i = Vector2i(32, -10)
 @export var surface_regions: Array[Dictionary] = []
 @export var surface_roads: Array[Rect2i] = []
 

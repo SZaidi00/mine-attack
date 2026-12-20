@@ -74,15 +74,18 @@ func _generate_map() -> void:
 		_set_cell(Vector2i(x, grid.Y_MAX + 1), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 
 
+const _DEFAULT_LAYOUT: MapDefinition = preload("res://scripts/resources/maps/default.tres")
+
+
 func _layout() -> MapDefinition:
-	if not grid.is_inside_tree():
-		return MapDefinition.new()
-	var main: Node = grid.get_node_or_null("/root/Main")
-	if main != null:
-		var layout := main.get("map_definition") as MapDefinition
-		if layout != null:
-			return layout
-	return MapDefinition.new()
+	if grid.is_inside_tree():
+		var main: Node = grid.get_node_or_null("/root/Main")
+		if main != null:
+			var layout := main.get("map_definition") as MapDefinition
+			if layout != null:
+				return layout
+	# Detached grids (tests, tools) fall back to the authored wide board.
+	return _DEFAULT_LAYOUT
 
 
 func _layer_miner_level(layer: int) -> int:

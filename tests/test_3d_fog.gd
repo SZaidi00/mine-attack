@@ -244,12 +244,11 @@ func test_overflow_recovers_with_one_full_fog_refresh() -> void:
 func test_built_tower_clears_surface_fog_but_not_the_cell_below() -> void:
 	var fog := _fog()
 	var grid := _grid()
-	# Far-backfield column: quiet at test time (plan 17 centered the base at
-	# x=-25, so the old -30 probes sit inside the mining neighborhood and the
-	# tower itself would land in the footprint's no-build zone).
-	var tower_cell := Vector2i(-45, 0)
-	var surface_probe := Vector2i(-45, -4)  # 4 rows up, at TOWER_VISION's edge (plan 18)
-	var underground_probe := Vector2i(-45, GridWorld.Y_MIN + 1)
+	# Quiet own-half midfield column: well clear of the base (x=-42) and the
+	# mine shaft (x=-32) neighborhoods, so nothing has revealed it at test time.
+	var tower_cell := Vector2i(-18, 0)
+	var surface_probe := Vector2i(-18, -4)  # 4 rows up, at TOWER_VISION's edge (plan 18)
+	var underground_probe := Vector2i(-18, GridWorld.Y_MIN + 1)
 	# Precondition: an otherwise-hidden surface area on the own half. The
 	# fog-diff-cap tests above force-visible the whole underground half, which
 	# the next _update_vision demotes to fresh memory — wipe the maps so the

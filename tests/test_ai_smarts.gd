@@ -68,9 +68,10 @@ func _building_for(team: int) -> Node2D:
 
 func test_defense_easy_picks_nearest_threat() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.EASY)
-	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(700, 16))
-	var near_full: Node2D = _spawn_fighter(PLAYER, Vector2(640, 16))
-	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(400, 16))
+	var bx: float = _building_for(ENEMY).global_position.x
+	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(bx - 100, 16))
+	var near_full: Node2D = _spawn_fighter(PLAYER, Vector2(bx - 160, 16))
+	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(bx - 400, 16))
 	far_wounded.hp = int(far_wounded.data.max_hp * 0.1)
 	_ai._defend_building()
 	assert_eq(defender.get("_target_unit"), near_full, "tier 0 defense must pick the nearest threat")
@@ -78,9 +79,10 @@ func test_defense_easy_picks_nearest_threat() -> void:
 
 func test_defense_normal_focuses_wounded_threat() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
-	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(700, 16))
-	_spawn_fighter(PLAYER, Vector2(640, 16))  # nearer, but full HP
-	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(400, 16))
+	var bx: float = _building_for(ENEMY).global_position.x
+	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(bx - 100, 16))
+	_spawn_fighter(PLAYER, Vector2(bx - 160, 16))  # nearer, but full HP
+	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(bx - 400, 16))
 	far_wounded.hp = int(far_wounded.data.max_hp * 0.1)
 	_ai._defend_building()
 	assert_eq(defender.get("_target_unit"), far_wounded, "tier 1+ defense must focus-fire the wounded intruder")
@@ -90,7 +92,7 @@ func test_defense_normal_focuses_wounded_threat() -> void:
 
 func test_wounded_fighter_retreats_when_base_safe() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
-	var fighter: Node2D = _spawn_fighter(ENEMY, Vector2(0, 16))  # 960px from home
+	var fighter: Node2D = _spawn_fighter(ENEMY, Vector2(0, 16))  # far from home
 	fighter.hp = int(fighter.data.max_hp * 0.2)
 	_ai._retreat_wounded()
 	assert_eq(fighter._state, Unit.State.MOVE, "wounded fighter must be ordered home")
@@ -103,7 +105,7 @@ func test_wounded_fighter_holds_when_base_under_attack() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 	var fighter: Node2D = _spawn_fighter(ENEMY, Vector2(0, 16))
 	fighter.hp = int(fighter.data.max_hp * 0.2)
-	_spawn_fighter(PLAYER, Vector2(700, 16))  # intruder next to the enemy base
+	_spawn_fighter(PLAYER, Vector2(_building_for(ENEMY).global_position.x - 100, 16))  # intruder next to the enemy base
 	_ai._retreat_wounded()
 	assert_eq(fighter._state, Unit.State.IDLE, "no retreats while the base needs every defender")
 

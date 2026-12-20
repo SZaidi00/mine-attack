@@ -10,10 +10,12 @@ func before_each() -> void:
 
 
 func test_default_layout_uses_wider_markers() -> void:
-	assert_eq(_map.player_building_cell, Vector2i(-25, -7))
-	assert_eq(_map.enemy_building_cell, Vector2i(25, -7))
-	assert_eq(_map.player_mine_cell, Vector2i(-15, -10))
-	assert_eq(_map.enemy_mine_cell, Vector2i(15, -10))
+	# Bases sit deep in their halves (5 columns of backyard), mines 8 columns
+	# ahead of the base front, so the midfield between the players is wide.
+	assert_eq(_map.player_building_cell, Vector2i(-42, -7))
+	assert_eq(_map.enemy_building_cell, Vector2i(42, -7))
+	assert_eq(_map.player_mine_cell, Vector2i(-32, -10))
+	assert_eq(_map.enemy_mine_cell, Vector2i(32, -10))
 
 
 func test_default_resource_carries_wide_world_profile() -> void:
@@ -22,7 +24,7 @@ func test_default_resource_carries_wide_world_profile() -> void:
 	assert_eq(_map.grid_x_max - _map.grid_x_min + 1, 101)
 	assert_eq(_map.surface_rows, 20)
 	assert_true(_map.mine_entries_centered, "wide mines are cell-centered on the surface band")
-	assert_eq(_map.camera_start, Vector2(0, -288))
+	assert_eq(_map.camera_start, Vector2(-1104, -288), "opens over the player base + mine")
 
 
 func test_legacy_resource_matches_main_branch_layout() -> void:
@@ -52,11 +54,11 @@ func test_front_road_and_mine_spurs_cover_their_cells() -> void:
 
 
 func test_authored_regions_use_distinct_recipes() -> void:
-	assert_eq(_map.region_at(Vector2i(-32, -5)).get("recipe"), "trees")
-	assert_eq(_map.region_at(Vector2i(32, -5)).get("recipe"), "rocks")
+	assert_eq(_map.region_at(Vector2i(-48, -5)).get("recipe"), "trees")
+	assert_eq(_map.region_at(Vector2i(48, -5)).get("recipe"), "rocks")
 	assert_eq(_map.region_at(Vector2i(0, -5)), {})
-	assert_gt(_map.region_at(Vector2i(-32, -5)).get("density"), 1.0)
-	assert_gt(_map.region_at(Vector2i(32, -5)).get("density"), 1.0)
+	assert_gt(_map.region_at(Vector2i(-48, -5)).get("density"), 1.0)
+	assert_gt(_map.region_at(Vector2i(48, -5)).get("density"), 1.0)
 
 
 func test_authored_rectangles_stay_inside_the_surface() -> void:

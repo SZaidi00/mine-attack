@@ -76,6 +76,9 @@ func _spawn_crawler(team: int, pos: Vector2, underground: bool = false) -> Node2
 	_main.get_node("Units").add_child(unit)
 	if underground:
 		unit.set("is_underground", true)
+	# Bait holds still: otherwise the enemy AI (or its own idle handler) can
+	# send it digging toward ore or its far-off home shaft mid-test.
+	unit.set("shelter_in_place", true)
 	autofree(unit)
 	return unit
 

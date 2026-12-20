@@ -121,7 +121,7 @@ func test_surface_war_speeds_up_surface_fighters() -> void:
 # ─── Reinforced Pack: cave-in push immunity ───
 
 func test_reinforced_pack_miner_braces_against_cave_in_push() -> void:
-	var center: Vector2i = Vector2i(-20, 10)
+	var center: Vector2i = _beside_shaft(10)
 	var packed: Node2D = _spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, _grid.grid_to_world(center))
 	packed.is_underground = true
 	packed.set("hp", 500)  # survive the collapse damage for the assertion
@@ -534,3 +534,9 @@ func test_storm_dragon_makes_dragons_weather_immune() -> void:
 	assert_eq(WeatherManager.get_speed_multiplier(dragon), 1.0, "storm dragon ignores storm speed penalty")
 	assert_eq(WeatherManager.get_unit_vision_multiplier(dragon), 1.0, "storm dragon ignores storm vision penalty")
 	WeatherManager.force_snowstorm_end()
+
+
+## A rock cell five columns west of the player's mine shaft: the shaft gives
+## cave-in pushes a walkable escape within reach, whatever the map layout.
+func _beside_shaft(depth: int) -> Vector2i:
+	return Vector2i(_main.get("map_definition").player_mine_cell.x - 5, depth)
