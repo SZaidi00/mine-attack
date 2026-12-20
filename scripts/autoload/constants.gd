@@ -129,6 +129,9 @@ const VISION_ENGINEER: int = 6
 # (slightly farther — raiding is their job), and only the layer they are on.
 const VISION_CRAWLER: int = 4
 const VISION_BUILDING: int = 6
+# Surface sight around a team's own mine entry (the portal is crewed and lit),
+# so the shaft mouth never sits in the dark between the base and midfield.
+const VISION_MINE_ENTRY: int = 3
 const FOG_MEMORY_DURATION: float = 10.0
 const FOG_COLOR: Color = Color("#05070a")
 # Alpha of the fog overlay on remembered tiles (revealed tiles draw none).

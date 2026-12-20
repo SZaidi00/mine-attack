@@ -115,6 +115,18 @@ func test_player_base_area_visible_at_match_start() -> void:
 	assert_eq(_grid.fog_state_at(PLAYER, base_cell), 2, "own building must light its surroundings")
 
 
+func test_own_mine_entry_lights_its_surroundings() -> void:
+	await wait_seconds(0.1)
+	var entry: Node2D = _main.get_node("World/PlayerMineEntry")
+	var cell: Vector2i = _grid.world_to_grid(entry.global_position)
+	assert_eq(_grid.fog_state_at(PLAYER, cell), 2, "the mine mouth is never in the dark")
+	assert_eq(_grid.fog_state_at(PLAYER, cell + Vector2i(Constants.VISION_MINE_ENTRY, 0)), 2,
+		"the entry reveals a small radius around it")
+	var enemy_entry: Node2D = _main.get_node("World/EnemyMineEntry")
+	assert_eq(_grid.fog_state_at(PLAYER, _grid.world_to_grid(enemy_entry.global_position)), 0,
+		"the enemy's mine entry gives the player no sight")
+
+
 func test_enemy_base_area_fogged_at_match_start() -> void:
 	await wait_seconds(0.1)
 	var base_cell: Vector2i = _main.get("map_definition").enemy_building_cell

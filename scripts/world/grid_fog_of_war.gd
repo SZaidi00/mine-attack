@@ -143,8 +143,8 @@ func _detect_player_fog_changes() -> void:
 
 
 ## Every vision source for a team as [center_cell, radius_cells, layer_mask]
-## triples: living units (per-type radii), the team's building, built
-## lanterns, and built sentry towers (surface only). A raging snowstorm
+## triples: living units (per-type radii), the team's building, its mine
+## entry (surface only), built lanterns, and built sentry towers (surface only). A raging snowstorm
 ## (Revamp Phase 5) scales unit, lantern, and tower radius; buildings keep
 ## their full radius.
 func _get_vision_sources(team: GameManager.Team) -> Array:
@@ -166,6 +166,10 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 			var under_y: int = maxi(b_cell.y, grid.Y_MIN - 2)
 			if under_y != b_cell.y:
 				sources.append([Vector2i(b_cell.x, under_y), grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_UNDERGROUND])
+	for entry in grid.get_tree().get_nodes_in_group("mine_entries"):
+		if entry.get("team") == team:
+			var radius: int = maxi(1, roundi(grid._Constants.VISION_MINE_ENTRY * WeatherManager.get_vision_multiplier()))
+			sources.append([grid.world_to_grid(entry.call("get_surface_position")), radius, GridWorld.VISION_LAYER_SURFACE])
 	for lantern in grid.get_tree().get_nodes_in_group("lanterns"):
 		if lantern.team == team and lantern.is_built():
 			var layer: int = GridWorld.VISION_LAYER_UNDERGROUND if lantern.is_underground_lantern else GridWorld.VISION_LAYER_SURFACE
