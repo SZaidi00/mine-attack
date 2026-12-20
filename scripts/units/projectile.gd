@@ -62,6 +62,9 @@ func _process(delta: float) -> void:
 	if is_dragon_flame:
 		_update_flame_trail(delta)
 	if dist <= step:
+		# Land on the target first: the hit test measures from here, and at low
+		# frame rates the last step is longer than the hit radius.
+		global_position = target_position
 		_impact()
 		queue_free()
 		return
