@@ -78,7 +78,12 @@ mine-attack/
 │   │                  # only, decorative only, logged to underground_log for tests),
 │   │                  # backdrop_3d.gd (plan-09 seeded noninteractive ground skirt,
 │   │                  # three distant ridge layers and Standard+ pine silhouettes,
-│   │                  # all outside playable cells and hidden underground),
+│   │                  # all outside playable cells and hidden underground;
+│   │                  # a midfield stratovolcano is part of its height field),
+│   │                  # volcano_3d.gd (the backdrop volcano's crater glow, steam/ash
+│   │                  # plume and lava fountain; eruption lava fronts run down
+│   │                  # carved channels into lava fields on the foothills, then cool
+│   │                  # to crust — event meteors launch from its crater),
 │   │                  # entity_proxies_3d.gd
 │   │                  # (group reconcile), unit_proxy_3d.gd (1.4x proxy-root
 │   │                  # scale-up, counter-scaled HP bars, R3 dune ground-snap)

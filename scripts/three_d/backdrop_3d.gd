@@ -25,6 +25,15 @@ const FOREGROUND_TRIES: int = 1300
 const FOREGROUND_DEPTH: float = 7.5
 const FOREST_GAP: float = 0.85
 const PINES: Array[String] = ["foliage_pine_tall", "foliage_pine_broad"]
+## The volcano: a lone stratovolcano standing in front of the massif at
+## midfield (both sides see it). It owns the crater the eruption's meteors
+## launch from and the lava channels that flood the foothills (Volcano3D).
+const VOLCANO_X: float = 0.0
+const VOLCANO_BACK: float = 6.4
+const VOLCANO_HEIGHT: float = 3.5
+const VOLCANO_RADIUS: float = 4.8
+const CRATER_RADIUS: float = 0.62
+const CRATER_DEPTH: float = 0.34
 
 var layout_log: Array[Dictionary] = []
 var detail_log: Array[Dictionary] = []
@@ -39,6 +48,7 @@ var _vertex_material: StandardMaterial3D
 var _peak_buckets: Dictionary = {}
 var _warp := FastNoiseLite.new()
 var _erosion := FastNoiseLite.new()
+var _volcano: Volcano3D
 
 
 func setup(grid: GridWorld) -> void:
@@ -76,6 +86,10 @@ func setup(grid: GridWorld) -> void:
 	_build_massif(min_x, max_x)
 	_build_distant_pines(min_x, max_x)
 	_build_foreground(min_x, max_x)
+	_volcano = Volcano3D.new()
+	_volcano.name = "Volcano3D"
+	add_child(_volcano)
+	_volcano.build(self)
 	apply_quality()
 	set_underground_view(_underground)
 
@@ -88,6 +102,45 @@ func set_underground_view(underground: bool) -> void:
 func apply_quality() -> void:
 	if _details != null:
 		_details.visible = ArtStyle3D.detail_enabled()
+	if _volcano != null:
+		_volcano.apply_quality()
+
+
+## Center of the volcano's base on the snowfield (backdrop-local).
+func volcano_center() -> Vector3:
+	return Vector3(VOLCANO_X, GROUND_Y, _rear_z - VOLCANO_BACK)
+
+
+## Crater floor at the summit (backdrop-local).
+func volcano_crater() -> Vector3:
+	var c := volcano_center()
+	return Vector3(c.x, height_at(c.x, c.z), c.z)
+
+
+func get_volcano() -> Volcano3D:
+	return _volcano
+
+
+## Height of the volcano cone above GROUND_Y: a concave stratovolcano profile
+## (steep summit, long gentle apron), gullied flanks and a summit crater bowl.
+func _volcano_height(x: float, z: float) -> float:
+	var c := volcano_center()
+	var dx := x - c.x
+	var dz := z - c.z
+	var d := sqrt(dx * dx + dz * dz)
+	if d >= VOLCANO_RADIUS:
+		return 0.0
+	var t := 1.0 - d / VOLCANO_RADIUS
+	var h := VOLCANO_HEIGHT * pow(t, 1.75)
+	# Radial gullies, strongest mid-slope.
+	var ang := atan2(dz, dx)
+	h *= 1.0 + 0.05 * sin(ang * 11.0 + _warp.get_noise_2d(x * 2.0, z * 2.0) * 2.0) * smoothstep(0.1, 0.5, t) * (1.0 - t)
+	# Crater bowl.
+	var rim := CRATER_RADIUS * 1.25
+	if d < rim:
+		var k := d / rim
+		h -= CRATER_DEPTH * (1.0 - k * k)
+	return h
 
 
 func layout_signature() -> Dictionary:
@@ -169,7 +222,12 @@ func height_at(x: float, z: float) -> float:
 	mass *= 1.0 + 0.13 * ridged
 	# Foothill swell between the board and the first peaks.
 	var swell := (0.5 + 0.5 * _warp.get_noise_2d(x * 0.6 - 20.0, z * 0.6)) * 0.34
-	return GROUND_Y + (mass + swell) * smoothstep(0.0, 3.2, behind)
+	# The volcano stands alone: the massif opens up around it.
+	var c := volcano_center()
+	var vd := Vector2(x - c.x, z - c.z).length()
+	mass *= lerpf(0.25, 1.0, smoothstep(VOLCANO_RADIUS * 0.55, VOLCANO_RADIUS * 1.3, vd))
+	var land := (mass + swell) * smoothstep(0.0, 3.2, behind)
+	return GROUND_Y + maxf(land, _volcano_height(x, z) + swell * smoothstep(0.0, 3.2, behind) * 0.5)
 
 
 func _build_massif(min_x: float, max_x: float) -> void:
@@ -258,6 +316,19 @@ func _ground_color(point: Vector3, normal: Vector3, shade: float) -> Color:
 	var cover := smoothstep(line - 0.18, line + 0.3, height + (normal.y - 0.62) * 1.5)
 	var mountain := rock.lerp(snow, clampf(cover, 0.0, 1.0))
 	var color := field.lerp(mountain, smoothstep(0.2, 0.62, height))
+	# Volcano: dark basalt and ash, snow only in the lower gullies, a rusty
+	# scorched summit around the crater.
+	var vc := volcano_center()
+	var vd := Vector2(point.x - vc.x, point.z - vc.z).length()
+	var vol := 1.0 - smoothstep(VOLCANO_RADIUS * 0.5, VOLCANO_RADIUS * 1.02, vd)
+	if vol > 0.0:
+		var basalt := Color(0.17, 0.145, 0.15).lerp(Color(0.26, 0.22, 0.22), band * 0.6).darkened(0.2 * shade)
+		var scorch := Color(0.34, 0.16, 0.1)
+		basalt = basalt.lerp(scorch, smoothstep(VOLCANO_RADIUS * 0.22, CRATER_RADIUS, vd) * 0.75)
+		var gully := 0.5 + 0.5 * sin(atan2(point.z - vc.z, point.x - vc.x) * 11.0 + _warp.get_noise_2d(point.x * 2.0, point.z * 2.0) * 2.0)
+		var snow_low := smoothstep(0.55, 0.9, gully) * (1.0 - smoothstep(0.9, 1.9, height)) * smoothstep(0.75, 0.95, normal.y + 0.25)
+		basalt = basalt.lerp(ArtStyle3D.PALETTE.snow_shadow, snow_low * 0.85)
+		color = color.lerp(basalt, vol)
 	var haze := smoothstep(4.0, MASSIF_DEPTH, _rear_z - point.z) * 0.45
 	return color.lerp(ArtStyle3D.PALETTE.night.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.12), haze)
 
@@ -278,6 +349,11 @@ func _build_distant_pines(min_x: float, max_x: float) -> void:
 			continue
 		var ground := height_at(x, z)
 		if ground - GROUND_Y > 0.95:
+			continue
+		# No trees on the volcano or in its lava apron.
+		if Vector2(x - VOLCANO_X, z - volcano_center().z).length() < VOLCANO_RADIUS * 1.05:
+			continue
+		if absf(x - VOLCANO_X) < VOLCANO_RADIUS * 1.3 and z > volcano_center().z:
 			continue
 		_add_scenery(scatter, PINES[index % 2], x, ground - 0.02, z, height, yaw, roll)
 		detail_log.append({"x": x, "z": z, "height": height})

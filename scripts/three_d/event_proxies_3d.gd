@@ -183,6 +183,9 @@ func _sync_meteor(proxy: Node3D, meteor: Meteor) -> void:
 	if parts.target != target:
 		parts.target = target
 		parts.ground = Presentation3D.ground_height(get_tree(), target.x * WORLD_SCALE, target.y * WORLD_SCALE)
+		var volcano := _volcano()
+		if volcano != null and not meteor._impacted:
+			volcano.launch_flash()
 	proxy.position = Presentation3D.to_3d(target, parts.ground)
 	var radius: float = meteor.impact_radius * WORLD_SCALE
 	if meteor._impacted:
@@ -203,8 +206,13 @@ func _sync_meteor(proxy: Node3D, meteor: Meteor) -> void:
 		ring.visible = false
 		streak.visible = true
 		var t: float = clampf(meteor._elapsed / Meteor.FALL_DURATION, 0.0, 1.0)
-		var eased: float = t * t
-		streak.position = METEOR_APPROACH * METEOR_START_DISTANCE * (1.0 - eased) + Vector3(0.0, 0.06, 0.0)
+		var crater: Variant = _crater_point()
+		if crater != null:
+			# Lava bomb lobbed out of the backdrop volcano's crater.
+			streak.position = _arc_point(crater, proxy.position + Vector3(0.0, 0.06, 0.0), t) - proxy.position
+		else:
+			var eased: float = t * t
+			streak.position = METEOR_APPROACH * METEOR_START_DISTANCE * (1.0 - eased) + Vector3(0.0, 0.06, 0.0)
 		# Reticle: contracts from 1.6x onto the exact blast radius, pulsing
 		# faster as the strike nears.
 		reticle.visible = true
@@ -337,7 +345,10 @@ func _update_decor_meteors(delta: float) -> void:
 			_release_meteor_proxy(proxy)
 			_decor.remove_at(i)
 			continue
-		(parts.streak as Node3D).position = METEOR_APPROACH * d.dist * (1.0 - u * u) + Vector3(0.0, 0.06, 0.0)
+		if d.has("from"):
+			(parts.streak as Node3D).position = _arc_point(d.from, proxy.position + Vector3(0.0, 0.06, 0.0), u) - proxy.position
+		else:
+			(parts.streak as Node3D).position = METEOR_APPROACH * d.dist * (1.0 - u * u) + Vector3(0.0, 0.06, 0.0)
 		i += 1
 
 
@@ -355,14 +366,60 @@ func _launch_decor_meteor() -> void:
 	else:
 		z = _decor_rng.randf_range(bottom + 0.5, bottom + 3.5)  # in front of it
 	var x: float = cx + _decor_rng.randf_range(-7.5, 7.5)
+	var crater: Variant = _crater_point()
+	var y: float = Backdrop3D.GROUND_Y + 0.02
+	var volcano := _volcano()
+	if volcano != null:
+		var backdrop := volcano.get_parent() as Backdrop3D
+		var base: Vector3 = backdrop.to_global(backdrop.volcano_center())
+		if _decor_rng.randf() < 0.55:
+			# Bombs raining on the volcano's own apron.
+			var ang := _decor_rng.randf_range(0.0, TAU)
+			var r := _decor_rng.randf_range(1.2, Backdrop3D.VOLCANO_RADIUS * 1.1)
+			x = base.x + cos(ang) * r
+			z = minf(base.z + sin(ang) * r, top - 0.6)
+		elif z < top:
+			x = base.x + _decor_rng.randf_range(-8.0, 8.0) if _decor_rng.randf() < 0.5 else x
+		var local := backdrop.to_local(Vector3(x, 0.0, z))
+		y = backdrop.to_global(Vector3(local.x, backdrop.height_at(local.x, local.z), local.z)).y + 0.02
 	var proxy := _acquire_meteor_proxy()
-	proxy.position = Vector3(x, Backdrop3D.GROUND_Y + 0.02, z)
+	proxy.position = Vector3(x, y, z)
 	var parts: Dictionary = _meteor_parts[proxy.get_instance_id()]
 	(parts.reticle as Node3D).visible = false
 	(parts.ring as Node3D).visible = false
 	(parts.streak as Node3D).visible = true
-	_decor.append({"proxy": proxy, "t": 0.0, "dur": _decor_rng.randf_range(0.8, 1.2),
-		"dist": _decor_rng.randf_range(5.0, 8.0), "radius": _decor_rng.randf_range(0.35, 0.6)})
+	var entry := {"proxy": proxy, "t": 0.0, "dur": _decor_rng.randf_range(0.8, 1.2),
+		"dist": _decor_rng.randf_range(5.0, 8.0), "radius": _decor_rng.randf_range(0.35, 0.6)}
+	if crater != null:
+		entry["from"] = crater
+		entry["dur"] = _decor_rng.randf_range(1.4, 2.3)
+		if volcano != null and _decor_rng.randf() < 0.35:
+			volcano.launch_flash()
+	_decor.append(entry)
+
+
+func _volcano() -> Volcano3D:
+	if not is_inside_tree():
+		return null
+	return get_tree().get_first_node_in_group("volcano_3d") as Volcano3D
+
+
+## World position of the backdrop volcano's crater, or null without one.
+func _crater_point() -> Variant:
+	var volcano := _volcano()
+	if volcano == null or not volcano.is_inside_tree():
+		return null
+	return volcano.crater_global() + Vector3(0.0, 0.15, 0.0)
+
+
+## Ballistic lob from `from` to `to`: linear in the ground plane, parabolic
+## height peaking above the higher end.
+static func _arc_point(from: Vector3, to: Vector3, u: float) -> Vector3:
+	var flat := Vector2(to.x - from.x, to.z - from.z).length()
+	var apex := maxf(from.y, to.y) + 1.6 + flat * 0.14
+	var base := from.lerp(to, u)
+	var lift := 4.0 * u * (1.0 - u) * (apex - lerpf(from.y, to.y, 0.5))
+	return Vector3(base.x, base.y + lift, base.z)
 
 
 # ─── Meteor impact explosions (detached, pooled) ───
