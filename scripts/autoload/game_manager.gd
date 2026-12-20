@@ -13,15 +13,18 @@ enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 #   upgrade_speed: multiplier on the AI economy decision rate.
 #   push_ratio / defend_ratio: fighter-count ratios for the aggression level.
 #   retaliation:   chance a damaged AI sieger peels off to fight back.
-#   smarts:        behavior tier (0-3) gating the AI's smart behaviors —
+#   smarts:        behavior tier (0-5) gating the AI's smart behaviors —
 #                  1: focus-fire defense + wounded retreat,
 #                  (EASY: none of them; also the 1-crawler guard + 1 engineer)
 #                  2: + counter-attack windows, miner raids, wave hunting and
 #                     retreat, counter-composition army mix, scouting, weather
 #                     strikes, crawler raids (NORMAL; no row uses tier 1 — only
 #                     adaptive smoothing passes through it),
-#                  3: + a second engineer; otherwise the full suite — HARD and
-#                     up differentiate on rates, not extra behaviors.
+#                  3: HARD — + a second engineer, bigger/more frequent raids,
+#                     snowstorm strikes timed for the storm's end,
+#                  4: NIGHTMARE — + threat-priority focus fire, pincer waves,
+#                  5: GODLY — + reinforcements stream into live waves, intel
+#                     refreshed twice as often (AIEliteTactics owns 3-5).
 #   wave:          attack-tempo multiplier (lower = earlier, more frequent
 #                  waves); scales the wave size thresholds and the wave tick.
 #   snowstorm_speed:   surface movement multiplier during snowstorms (lower on
@@ -34,8 +37,8 @@ const DIFFICULTY_MODIFIERS: Dictionary = {
 	Difficulty.EASY: { "coin": 0.9, "train_time": 1.0, "upgrade_speed": 0.8, "push_ratio": 1.8, "defend_ratio": 0.8, "retaliation": 0.35, "smarts": 0, "wave": 1.15, "snowstorm_speed": 0.9, "snowstorm_interval": 1.2, "snowstorm_damage": 0.8, "volcano_interval": 1.25, "volcano_damage": 0.75, "volcano_duration": 0.9, "volcano_meteor_rate": 0.75 },
 	Difficulty.NORMAL: { "coin": 1.3, "train_time": 0.95, "upgrade_speed": 1.15, "push_ratio": 1.4, "defend_ratio": 0.5, "retaliation": 0.6, "smarts": 2, "wave": 1.0, "snowstorm_speed": 0.8, "snowstorm_interval": 1.0, "snowstorm_damage": 1.0, "volcano_interval": 1.0, "volcano_damage": 1.0, "volcano_duration": 1.0, "volcano_meteor_rate": 1.0 },
 	Difficulty.HARD: { "coin": 1.55, "train_time": 0.8, "upgrade_speed": 1.45, "push_ratio": 1.2, "defend_ratio": 0.35, "retaliation": 0.8, "smarts": 3, "wave": 0.85, "snowstorm_speed": 0.6, "snowstorm_interval": 0.8, "snowstorm_damage": 1.3, "volcano_interval": 0.8, "volcano_damage": 1.3, "volcano_duration": 1.15, "volcano_meteor_rate": 1.25 },
-	Difficulty.NIGHTMARE: { "coin": 1.9, "train_time": 0.65, "upgrade_speed": 1.8, "push_ratio": 1.1, "defend_ratio": 0.2, "retaliation": 1.0, "smarts": 3, "wave": 0.7, "snowstorm_speed": 0.5, "snowstorm_interval": 0.65, "snowstorm_damage": 1.6, "volcano_interval": 0.65, "volcano_damage": 1.65, "volcano_duration": 1.25, "volcano_meteor_rate": 1.45 },
-	Difficulty.GODLY: { "coin": 2.5, "train_time": 0.45, "upgrade_speed": 2.5, "push_ratio": 1.0, "defend_ratio": 0.15, "retaliation": 1.0, "smarts": 3, "wave": 0.55, "snowstorm_speed": 0.5, "snowstorm_interval": 0.5, "snowstorm_damage": 2.0, "volcano_interval": 0.55, "volcano_damage": 2.0, "volcano_duration": 1.35, "volcano_meteor_rate": 1.6 },
+	Difficulty.NIGHTMARE: { "coin": 1.9, "train_time": 0.65, "upgrade_speed": 1.8, "push_ratio": 1.1, "defend_ratio": 0.2, "retaliation": 1.0, "smarts": 4, "wave": 0.7, "snowstorm_speed": 0.5, "snowstorm_interval": 0.65, "snowstorm_damage": 1.6, "volcano_interval": 0.65, "volcano_damage": 1.65, "volcano_duration": 1.25, "volcano_meteor_rate": 1.45 },
+	Difficulty.GODLY: { "coin": 2.5, "train_time": 0.45, "upgrade_speed": 2.5, "push_ratio": 1.0, "defend_ratio": 0.15, "retaliation": 1.0, "smarts": 5, "wave": 0.55, "snowstorm_speed": 0.5, "snowstorm_interval": 0.5, "snowstorm_damage": 2.0, "volcano_interval": 0.55, "volcano_damage": 2.0, "volcano_duration": 1.35, "volcano_meteor_rate": 1.6 },
 }
 
 # AI openers: one is rolled per real match (main_menu Play, restart, Play
@@ -390,7 +393,7 @@ func get_ai_retaliation_chance() -> float:
 	return get_difficulty_modifiers().retaliation
 
 
-## AI behavior tier (0-3) gating the smart behaviors in AIController.
+## AI behavior tier (0-5) gating the smart behaviors in AIController.
 func get_ai_smarts() -> int:
 	return int(get_difficulty_modifiers().smarts)
 

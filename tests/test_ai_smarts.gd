@@ -3,8 +3,8 @@ extends GutTest
 # AI smarts: the difficulty "smarts" tier gates behavior quality (rates stay
 # fair-play below GODLY). Tier 1 = focus-fire defense + wounded retreat,
 # tier 2 = + counter-attack windows + miner raids + wave hunting/retreat +
-# counter-composition army mix. Tier 3 is currently the full suite; harder
-# difficulties differentiate on rates. GODLY gets everything plus stacked rates.
+# counter-composition army mix. Tiers 3-5 (HARD/NIGHTMARE/GODLY) add the
+# elite tactics in test_ai_elite.gd. GODLY gets everything plus stacked rates.
 
 const PLAYER: int = 0
 const ENEMY: int = 1
@@ -229,7 +229,7 @@ func test_counter_mix_applies_on_normal() -> void:
 
 func test_godly_breaks_fair_play_and_gets_every_behavior() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.GODLY)
-	assert_eq(GameManager.get_ai_smarts(), 3, "godly gets every smart behavior")
+	assert_eq(GameManager.get_ai_smarts(), 5, "godly gets every smart behavior")
 	assert_gt(GameManager.get_ai_coin_multiplier(), 1.5, "godly income exceeds nightmare")
 	assert_lt(GameManager.get_ai_train_time_multiplier(), 0.8, "godly trains faster than nightmare")
 	assert_eq(GameManager.get_ai_retaliation_chance(), 1.0, "godly always retaliates")

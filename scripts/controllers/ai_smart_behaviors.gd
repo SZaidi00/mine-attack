@@ -65,15 +65,15 @@ func _run_focus_fire() -> void:
 		tally[target] = int(tally.get(target, 0)) + 1
 	if tally.size() < 2:
 		return  # zero or one brawl: nothing to converge
+	# Most attackers wins (ties: lowest HP); from tier 4 the score also
+	# weighs how dangerous the target is (AIEliteTactics.focus_score).
 	var focus: Unit = null
-	var focus_count: int = 0
-	var focus_hp_fraction: float = INF
+	var focus_score: float = -INF
 	for target in tally:
-		var hp_fraction: float = float(target.hp) / maxf(1.0, float(target.data.max_hp))
-		if int(tally[target]) > focus_count or (int(tally[target]) == focus_count and hp_fraction < focus_hp_fraction):
+		var score: float = AIEliteTactics.focus_score(target, int(tally[target]))
+		if score > focus_score:
 			focus = target
-			focus_count = int(tally[target])
-			focus_hp_fraction = hp_fraction
+			focus_score = score
 	for unit in ai.get_tree().get_nodes_in_group(ai._combat.team_name()):
 		if not unit.data.is_fighter or unit._state != Unit.State.ATTACK:
 			continue
@@ -292,7 +292,7 @@ func _run_harassment() -> void:
 	# fanned out a little so the squad doesn't stack on one pixel.
 	free_fighters.sort_custom(func(a: Unit, b: Unit) -> bool:
 		return a.global_position.distance_squared_to(camp) < b.global_position.distance_squared_to(camp))
-	var raid_count: int = mini(_Constants.ENEMY_RAID_SIZE, free_fighters.size())
+	var raid_count: int = mini(AIEliteTactics.raid_size(), free_fighters.size())
 	var building: Node2D = ai._combat._get_building()
 	var inward: float = signf(building.global_position.x - camp.x) if building != null else 1.0
 	for i in range(raid_count):

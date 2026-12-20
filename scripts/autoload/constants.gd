@@ -1017,6 +1017,28 @@ const ENEMY_MINER_UPGRADE_MIN_CREW: int = 5
 # periodically re-visits the enemy base to refresh tower/army intel — skipped
 # while an own pigeon is out (pigeons auto-patrol) or while defending.
 const ENEMY_RESCOUT_INTERVAL: float = 75.0
+
+# Elite tactics (AIEliteTactics): the behaviors that separate HARD (tier 3),
+# NIGHTMARE (tier 4) and GODLY (tier 5) beyond their rate multipliers.
+#   Tier 3: bigger, more frequent miner raids; weather strikes wait for the
+#           snowstorm to END (its own army is spared the frost march).
+const ELITE_TIER_TACTICAL: int = 3
+const ELITE_RAID_SIZE_BONUS: int = 1
+const ELITE_HARASS_INTERVAL_MULT: float = 0.7
+#   Tier 4: threat-priority focus fire (casters/archers/engineers/dragons
+#           first) and pincer waves that split over the band's top and bottom
+#           lanes before converging on the base.
+const ELITE_TIER_COORDINATED: int = 4
+const ELITE_FOCUS_PRIORITY: Dictionary = { "wizard": 3.0, "engineer": 2.5, "archer": 2.0, "dragon": 2.0, "swordsman": 1.0 }
+const ELITE_PINCER_MIN_MARCHERS: int = 6
+const ELITE_PINCER_LANE_ROWS: int = 7  # flank waypoint offset from the base's row
+const ELITE_PINCER_STANDOFF_COLS: int = 9  # flank waypoints sit this far in front of the base
+#   Tier 5: reinforcements stream into a live wave instead of idling at home,
+#           and the scout re-visits twice as often.
+const ELITE_TIER_RELENTLESS: int = 5
+const ELITE_REINFORCE_HOME_GUARD: int = 2  # idle fighters kept home
+const ELITE_REINFORCE_MIN_FRONT: int = 3  # wave fighters still fighting forward
+const ELITE_RESCOUT_INTERVAL_MULT: float = 0.5
 # Engineer maintenance (support unit): the AI hires an engineer from surplus
 # (never a save goal, so fighter production and the skeleton standing army are
 # untouched) when one of its structures sits below
