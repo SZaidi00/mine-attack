@@ -477,6 +477,7 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 	if not has_crust and _fog_scan.count(0) == _fog_scan.size():
 		return
 	_rock.compute_corners(key, x_start, y_start, _open, _scan_origin)
+	_rock.corner_colors = _blended_corner_colors()
 	var max_ore := _max_ore_value(x_start, y_start)
 	_rock.clear()
 	var glow: SurfaceTool = null
@@ -525,6 +526,50 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 		return
 	chunk.mesh = _rock.build_mesh()
 	chunk.set_material_override(_mat)
+
+
+## Rock lattice corner colors: the average of the seen rock cells meeting at
+## each corner (alpha 0 where none do). Contributions come only from the grid
+## and fog state — ore uses its host-rock vein color, not the chunk-relative
+## richness tint — so two chunks sharing a seam compute identical corners and
+## unexplored cells never leak a color.
+func _blended_corner_colors() -> PackedColorArray:
+	var cell_colors := PackedColorArray()
+	cell_colors.resize(_fog_scan.size())
+	for at in range(_fog_scan.size()):
+		cell_colors[at] = _blend_source_color(at)
+	var out := PackedColorArray()
+	out.resize((CHUNK_COLS + 1) * (CHUNK_ROWS + 1))
+	for dy in range(CHUNK_ROWS + 1):
+		for dx in range(CHUNK_COLS + 1):
+			var at := (dy + 1) * SCAN_STRIDE + dx + 1
+			var sum := Color(0, 0, 0, 0)
+			var n := 0
+			for k: int in [at - SCAN_STRIDE - 1, at - SCAN_STRIDE, at - 1, at]:
+				var c := cell_colors[k]
+				if c.a > 0.0:
+					sum += c
+					n += 1
+			out[dy * (CHUNK_COLS + 1) + dx] = sum / float(n) if n > 0 else Color(0, 0, 0, 0)
+	return out
+
+
+func _blend_source_color(at: int) -> Color:
+	var pos := _scan_origin + Vector2i(at % SCAN_STRIDE, at / SCAN_STRIDE)
+	if pos.y < GridWorld.Y_MIN or pos.y > GridWorld.Y_MAX + 1:
+		return Color(0, 0, 0, 0)
+	var cell: GridWorld.Cell = _grid._cells.get(pos)
+	if cell == null:
+		return Color(0, 0, 0, 0)
+	if pos.y == GridWorld.Y_MIN:
+		return MapTheme3D.color("snow_shadow").darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT))
+	if _fog_scan[at] == 0 or _open[at] != 0:
+		return Color(0, 0, 0, 0)
+	var color := _cell_color(cell, pos, 0)
+	if _fog_scan[at] == 1:
+		color = color.lerp(FOG_SHADOW_TINT, 0.8)
+	color.a = 1.0
+	return color
 
 
 func _near_seen_cell(at: int) -> bool:

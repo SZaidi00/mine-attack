@@ -41,10 +41,15 @@ var _range_disc_3d: RangeDisc3D = null
 ## zoom-to-cursor move only the rig), floating nowhere near the cursor's 3D
 ## ground point. Null in 2D mode.
 var _ghost_3d: BuildGhost3D = null
+## Cursor-side readout (invalid reason / wall-run cost); lives under the ghost.
+var _hint: PlacementHint = null
+## Click-drag wall runs (wall mode only).
+var wall_drag: PlayerWallDrag
 
 
 func _init(p: PlayerController) -> void:
 	pc = p
+	wall_drag = PlayerWallDrag.new(self)
 
 
 func _update_ghost() -> void:
@@ -67,6 +72,13 @@ func _update_ghost() -> void:
 		if _ghost_3d != null:
 			_ghost_3d.position = Presentation3D.to_3d(pc._build_ghost.global_position, _ground_y(pc._build_ghost.global_position))
 			_ghost_3d.set_valid(err == "")
+		if _hint != null:
+			var mouse: Vector2 = pc.get_viewport().get_mouse_position()
+			if wall_drag.is_active():
+				var info: String = wall_drag.update(cell)
+				_hint.show_at(info, mouse, wall_drag.preview_count == 0)
+			else:
+				_hint.show_at(err, mouse, true)
 
 
 ## R3: placement previews ride the dune surface (0 on the flat underground
@@ -80,6 +92,8 @@ func _handle_input(event: InputEvent) -> void:
 	# Lantern placement mode: left-click confirms (stays active on an invalid
 	# spot so the player can adjust), right-click or Esc cancels. Swallowed
 	# either way so no selection/command leaks through.
+	if pc._build_mode == "wall" and _handle_wall_drag(event):
+		return
 	if event.is_action_pressed(pc._Constants.INPUT_SELECT):
 		var world: Vector2 = pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())
 		# Shift-click keeps the ghost armed for the next placement (wall runs,
@@ -89,6 +103,22 @@ func _handle_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(pc._Constants.INPUT_COMMAND) or event.is_action_pressed(pc._Constants.INPUT_PAUSE):
 		_cancel_build_mode()
 		DebugLog.log_command("PlayerController", "build", "placement cancelled")
+
+
+## Wall mode: press anchors a run, release places the dragged line (a click
+## without movement places the single cell). Returns true when consumed.
+func _handle_wall_drag(event: InputEvent) -> bool:
+	var world: Vector2 = pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())
+	var cell: Vector2i = pc._grid.world_to_grid(world)
+	if event.is_action_pressed(pc._Constants.INPUT_SELECT):
+		wall_drag.begin(cell)
+		return true
+	if event.is_action_released(pc._Constants.INPUT_SELECT) and wall_drag.is_active():
+		var placed: int = wall_drag.finish(cell)
+		if placed > 0 and not keeps_build_mode(event):
+			_cancel_build_mode()
+		return true
+	return false
 
 
 ## True for a Shift-held confirm: the ghost stays armed after placing.
@@ -154,6 +184,8 @@ func start_build_placement(kind: String) -> void:
 			var indicator := _RangeIndicator.new()
 			indicator.radius = ring_radius_cells * GridWorld.CELL_SIZE
 			pc._build_ghost.add_child(indicator)
+	_hint = PlacementHint.new()
+	pc._build_ghost.add_child(_hint)
 	pc.add_child(pc._build_ghost)
 	DebugLog.log_command("PlayerController", "build", "placement mode: " + kind)
 
@@ -171,6 +203,8 @@ func _tower_attack_range_cells() -> float:
 
 
 func _cancel_build_mode() -> void:
+	wall_drag.cancel()
+	_hint = null
 	if _range_disc_3d != null:
 		_range_disc_3d.queue_free()
 		_range_disc_3d = null

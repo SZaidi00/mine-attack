@@ -21,7 +21,7 @@ const SURFACE_LIFT: float = 0.28
 const UNDERGROUND_LIFT: float = 0.27
 
 const ALPHA_VISIBLE: float = 0.0
-const ALPHA_REMEMBERED: float = 0.72
+const ALPHA_REMEMBERED: float = 0.8
 const ALPHA_HIDDEN: float = 1.0
 const VOID_COLOR := ArtStyle3D.PALETTE.fog_void
 const SHADOW_COLOR := ArtStyle3D.PALETTE.rock_dark
@@ -44,10 +44,11 @@ uniform vec2 grid_size;
 uniform float cell_world = 0.32;
 uniform vec3 void_color = vec3(0.063, 0.078, 0.11);
 uniform vec3 shadow_color = vec3(0.1, 0.1, 0.12);
-// sRGB, mid-tone: low storm cloud sitting on the board, not a black void.
-uniform vec3 cloud_dark = vec3(0.23, 0.27, 0.35);
-uniform vec3 cloud_light = vec3(0.45, 0.51, 0.61);
-uniform vec3 cloud_rim = vec3(0.70, 0.76, 0.86);
+// sRGB: a dark, cold fog bank sitting on the board — murky enough that the
+// unexplored half reads as menace, lighter than the underground rock void.
+uniform vec3 cloud_dark = vec3(0.16, 0.19, 0.25);
+uniform vec3 cloud_light = vec3(0.35, 0.40, 0.49);
+uniform vec3 cloud_rim = vec3(0.58, 0.64, 0.74);
 
 varying vec3 local_pos;
 
@@ -85,8 +86,23 @@ void fragment() {
 		mix(corner(base + vec2(0.0, 1.0)), corner(base + vec2(1.0, 1.0)), f.x),
 		f.y);
 	float base_alpha = clamp(fog.a, 0.0, 1.0);
+	// Creeping gloom (surface): a wide blur of the opacity pushes a soft
+	// shadow a cell or two into the vision area, so sight fades out into the
+	// murk instead of ending on a crisp edge. max() keeps every hidden cell
+	// at least as opaque as before — the blur can only add cover.
+	float spread = 1.6;
+	float wide = 0.25 * (
+		texture(cell_colors, (cell_pos + vec2(spread, 0.0) - grid_origin) / grid_size).a
+		+ texture(cell_colors, (cell_pos - vec2(spread, 0.0) - grid_origin) / grid_size).a
+		+ texture(cell_colors, (cell_pos + vec2(0.0, spread) - grid_origin) / grid_size).a
+		+ texture(cell_colors, (cell_pos - vec2(0.0, spread) - grid_origin) / grid_size).a);
+	float gloom = wide * wide * 0.7 * (1.0 - underground);
+	if (gloom > base_alpha) {
+		fog.r = max(fog.r, gloom);
+	}
+	base_alpha = max(base_alpha, gloom);
 	float edge_weight = sin(PI * base_alpha);
-	float drift = n * 0.055 * edge_weight * drift_enabled;
+	float drift = n * 0.09 * edge_weight * drift_enabled;
 	// Unexplored surface = a rolling bank of storm cloud: domain-warped fbm,
 	// lit tops and darker troughs, a pale rim where it thins toward vision.
 	vec2 q = local_pos.xz * 0.9;
@@ -105,6 +121,11 @@ void fragment() {
 	// systems, not a uniform texture.
 	float bank = fbm(local_pos.xz * 0.18 + vec2(t * 0.008, 0.0));
 	cloud *= 0.86 + 0.28 * bank;
+	// Eerie drifting shadows: slow dark shapes wander through the bank on
+	// their own noise field. Pure shader noise — never tied to sim state, so
+	// they suggest movement without revealing any.
+	float lurk = fbm(local_pos.xz * 0.55 + vec2(t * 0.06, -t * 0.025) + warp * 0.8);
+	cloud *= 1.0 - 0.3 * smoothstep(0.58, 0.74, lurk);
 	float thin = clamp(1.0 - fog.r, 0.0, 1.0) * fog.r * 4.0;  // peaks mid-boundary
 	cloud = mix(cloud, cloud_rim, clamp(thin * 0.45 * (0.6 + 0.4 * c), 0.0, 1.0));
 	// Underground keeps the solid-rock void (lightly mottled) so the mine
@@ -120,7 +141,7 @@ void fragment() {
 	vec3 col = w > 0.001 ? (hidden_col * fog.r + memory_col * fog.g) / w : void_color;
 	// The state colors are authored sRGB; spatial shaders work in linear.
 	ALBEDO = pow(col, vec3(2.2));
-	float memory_lift = fog.g * (0.2 + 0.1 * wisp) * (1.0 - underground);
+	float memory_lift = fog.g * (0.12 + 0.08 * wisp) * (1.0 - underground);
 	ALPHA = clamp(base_alpha + drift - memory_lift, 0.0, 1.0);
 }
 """

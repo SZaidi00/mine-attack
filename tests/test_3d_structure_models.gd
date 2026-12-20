@@ -285,12 +285,18 @@ func test_lantern_light_scales_with_tier() -> void:
 	var world_scale: float = StructureProxy3D.WORLD_SCALE
 	assert_almost_eq(light.omni_range, Constants.LANTERN_T1_VISION * GridWorld.CELL_SIZE * world_scale,
 		0.001, "T1 light radius matches T1 vision")
-	assert_almost_eq(light.light_energy, 0.8, 0.001, "T1 energy")
+	assert_almost_eq(light.light_energy, 0.6, 0.001, "T1 energy")
 
 	lantern.upgraded.emit(3)
 	assert_almost_eq(light.omni_range, Constants.LANTERN_T3_VISION * GridWorld.CELL_SIZE * world_scale,
 		0.001, "upgraded light radius matches T3 vision")
-	assert_almost_eq(light.light_energy, 1.6, 0.001, "T3 energy")
+	assert_almost_eq(light.light_energy, 1.0, 0.001, "T3 energy")
+	var flicker := light.get_child(light.get_child_count() - 1) as LanternFlicker3D
+	assert_not_null(flicker, "the lamp flickers")
+	assert_almost_eq(flicker.base_energy, 1.0, 0.001, "flicker wanders around the tier energy")
+	for i in range(40):
+		var e: float = flicker.energy_at(i * 0.37)
+		assert_true(e > 0.7 and e < 1.1, "flicker stays subtle (%.3f)" % e)
 	assert_almost_eq(light.light_color.r, ArtStyle3D.PALETTE.lamp_warm.r, 0.001,
 		"light burns warm")
 

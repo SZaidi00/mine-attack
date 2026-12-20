@@ -43,10 +43,12 @@ const _LANTERN_POOL_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;
 uniform vec4 pool_color : source_color;
+uniform float strength = 0.55;
+uniform float curve = 1.0;
 void fragment() {
 	float falloff = clamp(1.0 - length((UV - vec2(0.5)) * 2.0), 0.0, 1.0);
 	ALBEDO = pool_color.rgb;
-	ALPHA = falloff * 0.55;
+	ALPHA = pow(falloff, curve) * strength;
 }
 """
 
@@ -94,6 +96,7 @@ var _wall_conns: Dictionary = {}
 var _wall_body_base: int = 0
 
 var _lantern_light: OmniLight3D
+var _lantern_flicker: LanternFlicker3D = null
 var _lantern_pool: MeshInstance3D
 # Node3D (not MeshInstance3D): the procedural head box or, on the imported
 # surface lamp, the whole "Model" wrapper that the tier scaling grows.
@@ -522,21 +525,27 @@ func _build_lantern(s: Node2D) -> void:
 		_lantern_light.position = Vector3(0.0,
 			float(ModelManifest.entry_for("lantern_surface").get("height", 0.8)) * 0.7, 0.0)
 	add_child(_lantern_light)
+	_lantern_flicker = LanternFlicker3D.new()
+	_lantern_light.add_child(_lantern_flicker)
 
-	if _lantern_underground:
-		_lantern_pool = MeshInstance3D.new()
-		_lantern_pool.name = "LanternPool"
-		_lantern_pool.mesh = QuadMesh.new()
-		_lantern_pool.rotation_degrees.x = -90.0
-		_lantern_pool.position.y = 0.018
-		_lantern_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var shader := Shader.new()
-		shader.code = _LANTERN_POOL_SHADER
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		material.set_shader_parameter("pool_color", ArtStyle3D.PALETTE.lamp_warm)
-		_lantern_pool.set_material_override(material)
-		add_child(_lantern_pool)
+	# Warm ground pool: underground it makes the vision radius readable over
+	# empty tunnels; on the surface a smaller, fainter one marks the lamp as a
+	# warm island in the gloom.
+	_lantern_pool = MeshInstance3D.new()
+	_lantern_pool.name = "LanternPool"
+	_lantern_pool.mesh = QuadMesh.new()
+	_lantern_pool.rotation_degrees.x = -90.0
+	_lantern_pool.position.y = 0.018
+	_lantern_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shader := Shader.new()
+	shader.code = _LANTERN_POOL_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("pool_color", ArtStyle3D.PALETTE.lamp_warm)
+	material.set_shader_parameter("strength", 0.55 if _lantern_underground else 0.5)
+	material.set_shader_parameter("curve", 1.0 if _lantern_underground else 2.0)
+	_lantern_pool.set_material_override(material)
+	add_child(_lantern_pool)
 
 	_apply_lantern_tier(clampi(int(s.get("tier")), 1, 3))
 
@@ -558,22 +567,28 @@ func _apply_lantern_tier(tier: int) -> void:
 		cells = Constants.UNDERGROUND_LANTERN_VISION
 		energy = 0.9
 	else:
+		# Surface lamps light bright snow: modest energies with a steep falloff
+		# (attenuation below) keep a warm pool instead of a blown-out white disc.
 		match tier:
 			1:
 				cells = Constants.LANTERN_T1_VISION
-				energy = 0.8
+				energy = 0.6
 			2:
 				cells = Constants.LANTERN_T2_VISION
-				energy = 1.2
+				energy = 0.8
 			_:
 				cells = Constants.LANTERN_T3_VISION
-				energy = 1.6
+				energy = 1.0
 	_lantern_light.omni_range = cells * GridWorld.CELL_SIZE * WORLD_SCALE
-	_lantern_light.omni_attenuation = 1.0 if _lantern_underground else 1.4
+	_lantern_light.omni_attenuation = 1.0 if _lantern_underground else 2.2
 	_lantern_light.light_energy = energy
+	if _lantern_flicker != null:
+		_lantern_flicker.base_energy = energy
 	_lantern_light.shadow_enabled = ArtStyle3D.shadows_enabled() and not _lantern_underground
 	if _lantern_pool != null:
 		var diameter: float = cells * GridWorld.CELL_SIZE * WORLD_SCALE * 2.0 / PROXY_SCALE
+		if not _lantern_underground:
+			diameter *= 0.5
 		(_lantern_pool.mesh as QuadMesh).size = Vector2.ONE * diameter
 	if _lantern_head != null and not _lantern_underground:
 		_lantern_head.scale = Vector3.ONE * (1.0 + 0.18 * float(tier - 1))
@@ -900,9 +915,12 @@ func refresh(underground_view: bool) -> void:
 		# lamp has no separate head mesh — construction alpha from
 		# _tint_bodies already fades the whole model, so only the procedural
 		# head swaps its override material.
-		_lantern_light.visible = built
+		# A remembered enemy lamp goes dark: the player knows where it stood,
+		# not whether it still burns.
+		var lit: bool = built and not remembered
+		_lantern_light.visible = lit
 		if _lantern_pool != null:
-			_lantern_pool.visible = built
+			_lantern_pool.visible = lit
 		if _procedural_lantern_head and _lantern_head != null:
 			(_lantern_head as MeshInstance3D).set_material_override(_lantern_head_material(built))
 

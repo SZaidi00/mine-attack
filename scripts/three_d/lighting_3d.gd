@@ -28,16 +28,19 @@ const WARNING_PULSE_TINT := Color(1.0, 0.28, 0.12)
 
 const _MOODS: Dictionary = {
 	"overcast": {
-		"sun_color": Color("#C4D3E6"),
+		# Eerie dusk: a cold key, thin ambient and a low ground mist so the board sits in
+		# gloom and lantern pools read as warm islands of safety.
+		"sun_color": Color("#B4C4DA"),
 		"sun_energy": 1.0,
 		"ambient_color": ArtStyle3D.PALETTE.night,
-		"ambient_energy": 0.65,
+		"ambient_energy": 0.52,
 		"background_color": ArtStyle3D.PALETTE.night,
 		"fog_color": ArtStyle3D.PALETTE.night,
-		"fog_density": 0.02,
+		"fog_density": 0.026,
+		# Gloom grade (Standard+): a touch darker and contrastier, hue intact.
 		"grade_sat": 1.0,
-		"grade_con": 1.0,
-		"grade_bri": 1.0,
+		"grade_con": 1.06,
+		"grade_bri": 0.9,
 	},
 	"underground": {
 		# A dim raking key gives the carved rock its shape; headlamps, lanterns
@@ -75,10 +78,10 @@ const _MOODS: Dictionary = {
 		"sun_color": Color("#E9A483"),
 		"sun_energy": 0.74,
 		"ambient_color": Color("#463640"),
-		"ambient_energy": 0.5,
+		"ambient_energy": 0.4,
 		"background_color": Color("#1E1416"),
 		"fog_color": Color("#2C2226"),
-		"fog_density": 0.034,
+		"fog_density": 0.04,
 		# Smoky, contrasty grade; saturation held so the snow stays snow and
 		# the fire carries the color.
 		"grade_sat": 0.96,
@@ -160,8 +163,8 @@ func apply_quality_settings() -> void:
 		_env.fog_aerial_perspective = 0.35
 		_env.fog_sun_scatter = 0.12
 		_env.fog_sky_affect = 0.6
-		_env.fog_height = 0.25
-		_env.fog_height_density = 0.12 if ArtStyle3D.quality != ArtStyle3D.Quality.POTATO else 0.0
+		_env.fog_height = 0.32
+		_env.fog_height_density = 0.18 if ArtStyle3D.quality != ArtStyle3D.Quality.POTATO else 0.0
 		# Per-mood color grading, Standard+ (same post gate as bloom). Reset to
 		# neutral here; _tween_toward eases the live values to the mood target.
 		_env.adjustment_enabled = ArtStyle3D.adjustments_enabled()

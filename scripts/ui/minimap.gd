@@ -192,11 +192,32 @@ func _draw_entities() -> void:
 	for b in get_tree().get_nodes_in_group("buildings"):
 		if not (b is Node2D):
 			continue
+		if not is_entity_shown(b, false):
+			continue
 		_draw_dot(world_to_map(b.global_position), b.get("team"), 4.0)
 	for unit in get_tree().get_nodes_in_group("units"):
 		if not (unit is Node2D):
 			continue
+		if not is_entity_shown(unit, true):
+			continue
 		_draw_dot(world_to_map(unit.global_position), unit.team, 2.5)
+
+
+## Fog gate for minimap dots: player-team entities always show; enemy units
+## only while the player currently sees their cell, and enemy buildings once
+## scouted (remembered or visible). The minimap never leaks hidden activity.
+func is_entity_shown(entity: Node2D, is_unit: bool) -> bool:
+	if entity.get("team") == GameManager.Team.PLAYER:
+		return true
+	var fog: int = _player_fog_at(entity.global_position)
+	return fog >= 2 if is_unit else fog >= 1
+
+
+## The player's fog state (0 hidden, 1 remembered, 2 visible) at a world point.
+func _player_fog_at(world_pos: Vector2) -> int:
+	if _grid == null:
+		return 0
+	return _grid.fog_state_at(GameManager.Team.PLAYER, _grid.world_to_grid(world_pos))
 
 
 func _draw_dot(map_pos: Vector2, team: Variant, radius: float) -> void:

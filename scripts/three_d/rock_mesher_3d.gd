@@ -43,6 +43,10 @@ var _push := PackedVector3Array()  # unit-ish direction into the solid side
 var _base: Dictionary = {}  # chunk key -> jittered lattice before pull-back
 var _open := PackedByteArray()
 var _scan_origin := Vector2i.ZERO
+## Optional per-lattice-corner colors (alpha 0 = no blend at that corner).
+## Terrain3D fills them with the average of the rock cells meeting there, so
+## neighboring cells shade into each other instead of reading as tiles.
+var corner_colors := PackedColorArray()
 
 
 func _init(chunk_cols: int, chunk_rows: int) -> void:
@@ -126,11 +130,17 @@ func add_block(pos: Vector2i, color: Color) -> void:
 	var t11 := _tops[i11]
 	var center := (t00 + t10 + t01 + t11) * 0.25 \
 		+ Vector3(0.0, DOME_RISE * (0.35 + 0.65 * ArtStyle3D.cell_hash(pos, ROCK_SALT + 7)), 0.0)
+	# The crown keeps the cell's own color (ore tint, depth band); the rim
+	# corners take the blended lattice color.
 	var crown := color.lightened(0.06)
-	add_tri(t00, t10, center, color, color, crown)
-	add_tri(t10, t11, center, color, color, crown)
-	add_tri(t11, t01, center, color, color, crown)
-	add_tri(t01, t00, center, color, color, crown)
+	var c00 := _corner_color(i00, color)
+	var c10 := _corner_color(i10, color)
+	var c01 := _corner_color(i01, color)
+	var c11 := _corner_color(i11, color)
+	add_tri(t00, t10, center, c00, c10, crown)
+	add_tri(t10, t11, center, c10, c11, crown)
+	add_tri(t11, t01, center, c11, c01, crown)
+	add_tri(t01, t00, center, c01, c00, crown)
 	var at := (local.y + 1) * stride + local.x + 1
 	if _open[at + stride] | _open[at - stride] | _open[at + 1] | _open[at - 1] == 0:
 		return
@@ -142,6 +152,13 @@ func add_block(pos: Vector2i, color: Color) -> void:
 		_add_wall(i11, i10, color)
 	if _open[at - 1] != 0:
 		_add_wall(i00, i01, color)
+
+
+func _corner_color(i: int, fallback: Color) -> Color:
+	if i >= corner_colors.size():
+		return fallback
+	var c := corner_colors[i]
+	return fallback if c.a <= 0.0 else Color(c.r, c.g, c.b, 1.0)
 
 
 ## Wall between lattice corners a and b: top -> bulge -> foot, two bands.
