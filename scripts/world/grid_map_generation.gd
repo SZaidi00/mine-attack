@@ -65,6 +65,8 @@ func _generate_map() -> void:
 	var layout := _layout()
 	carve_shaft(layout.player_mine_cell.x)
 	carve_shaft(layout.enemy_mine_cell.x)
+	# Treasure caves (sealed until breached), mirrored per side.
+	grid._caves.generate(layout.player_mine_cell.x)
 
 	# Border walls.
 	for y in range(grid.SURFACE_TOP, grid.Y_MAX + 1):

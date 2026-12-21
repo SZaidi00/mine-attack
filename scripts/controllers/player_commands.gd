@@ -141,7 +141,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		DebugLog.log_command("PlayerController", "move_to", "pos=%s units=%d formation=%s" % [str(world_pos), pc._selected_units.size(), pc.get_formation_mode()])
 		var destinations: Array = _formation_destinations(fighters, world_pos, pc.get_formation_mode())
 		for i in range(fighters.size()):
-			fighters[i].move_to(destinations[i])
+			fighters[i].station_at(destinations[i])
 		for u in pc._selected_units:
 			if not fighters.has(u):
 				u.move_to(world_pos)
@@ -160,7 +160,7 @@ func _issue_or_queue(u: Unit, order: Dictionary, shift_queued: bool) -> void:
 		return
 	match String(order["type"]):
 		"move":
-			u.move_to(order["pos"])
+			u.station_at(order["pos"])
 		"attack_unit":
 			u.attack_unit(order["target"])
 		"attack_building":

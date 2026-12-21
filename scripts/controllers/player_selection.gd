@@ -3,6 +3,11 @@ extends RefCounted
 
 var pc: PlayerController
 
+## Double-click window (ms) for "select every unit of this type".
+const DOUBLE_CLICK_MSEC: int = 350
+var _last_click_unit: Unit = null
+var _last_click_msec: int = -100000
+
 
 func _init(p: PlayerController) -> void:
 	pc = p
@@ -21,6 +26,13 @@ func _single_select(screen_pos: Vector2) -> void:
 	# Check units first.
 	var clicked_unit: Unit = _unit_at(world_pos)
 	if clicked_unit != null and clicked_unit.team == GameManager.Team.PLAYER:
+		var now: int = Time.get_ticks_msec()
+		var double: bool = clicked_unit == _last_click_unit and now - _last_click_msec <= DOUBLE_CLICK_MSEC
+		_last_click_unit = null if double else clicked_unit
+		_last_click_msec = now
+		if double:
+			select_same_type(clicked_unit, shift)
+			return
 		if shift:
 			if not pc._selected_units.has(clicked_unit):
 				pc._selected_units.append(clicked_unit)
@@ -58,6 +70,18 @@ func _single_select(screen_pos: Vector2) -> void:
 		return
 	pc._inspected_enemy = null
 	_select_units([])
+
+
+## Double-click: every living player unit of the clicked unit's type on the
+## same layer (surface or underground). Shift adds them to the selection.
+func select_same_type(sample: Unit, additive: bool = false) -> void:
+	var picked: Array = pc._selected_units.duplicate() if additive else []
+	for u in pc.get_tree().get_nodes_in_group("player"):
+		if not (u is Unit) or u._state == Unit.State.DEAD or picked.has(u):
+			continue
+		if u.data.unit_name == sample.data.unit_name and u.is_underground == sample.is_underground:
+			picked.append(u)
+	_select_units(picked)
 
 
 func _box_select(start: Vector2, end: Vector2) -> void:

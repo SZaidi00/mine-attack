@@ -58,7 +58,9 @@ static func instantiate(key: String, team: int = GameManager.Team.PLAYER, allow_
 	instance.scale = Vector3.ONE * model_scale
 	instance.rotation.y = float(entry.get("yaw", 0.0))
 	var center := bounds.get_center()
-	instance.position = Vector3(-center.x * model_scale, -bounds.position.y * model_scale, -center.z * model_scale)
+	# Center the footprint after the yaw correction (KayKit rigs face +Z).
+	var flat := Basis(Vector3.UP, instance.rotation.y) * Vector3(center.x, 0.0, center.z)
+	instance.position = Vector3(-flat.x * model_scale, -bounds.position.y * model_scale, -flat.z * model_scale)
 
 	var team_slots: Array = entry.get("team_slots", [])
 	var accent_slots: Array = entry.get("accent_slots", [])

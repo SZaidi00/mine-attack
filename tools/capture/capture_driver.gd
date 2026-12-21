@@ -59,7 +59,7 @@ const CapturePilot := preload("res://tools/capture/capture_pilot.gd")
 const DEFAULT_SEED := 12345
 const VALID_FACTIONS: Array[String] = ["arcane", "brute", "industrial"]
 const VALID_POSES: Array[String] = [
-	"start", "surface", "zoomout", "underground", "breach", "storm", "volcano",
+	"start", "surface", "zoomout", "underground", "breach", "caves", "storm", "volcano",
 	"units", "units_underground", "unit_actions", "unit_actions_underground", "base", "dunes", "fortress",
 ]
 

@@ -209,7 +209,7 @@ func test_pebbles_use_only_curated_keys_and_sit_on_rock_cells() -> void:
 	for key in detail.underground_log:
 		var kinds: Dictionary = detail.underground_log[key]
 		for kind in kinds:
-			if kind == "support_post" or kind == "support_lintel":
+			if kind == "support_post" or kind == "support_lintel" or CaveDetail3D.LOG_KINDS.has(kind):
 				continue
 			assert_true(TerrainDetail3D.UNDERGROUND_PEBBLE_KEYS.has(kind),
 				"only the three curated pebble keys appear, found %s" % kind)

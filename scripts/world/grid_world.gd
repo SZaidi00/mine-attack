@@ -27,6 +27,11 @@ signal lava_risen(layers: int)
 signal lava_receded()
 signal cave_in_warning(seconds: float, center: Vector2i)
 signal cave_in_occurred(center: Vector2i)
+## A sealed treasure cave was broken into (GridCaves): the cave Dictionary and
+## the team whose dig opened it.
+signal cave_opened(cave: Dictionary, team: int)
+## A cave-in is about to collapse (GridEvents' short always-on tremor).
+signal cave_in_tremor(seconds: float)
 
 # Revamp Phase 4: LAVA is indestructible/impassable while the flood is up;
 # MAGMA_ROCK is the diggable rock it leaves behind; FRESH_ORE is high-value
@@ -48,6 +53,8 @@ class Cell:
 	var claimed_by: int = 0
 	# Teams whose Ore Sonar scan has revealed this cell (team -> true).
 	var sonar_revealed: Dictionary = {}
+	# GridCaves.Treasure: NONE for ordinary tiles, CACHE/GEM on cave treasure.
+	var treasure: int = 0
 
 	func _init(t: CellType, l: int = 0, ml: int = 1, hp_val: int = 0, coin: int = 0, wall: bool = false):
 		type = t
@@ -141,6 +148,7 @@ const GridPathfinding = preload("res://scripts/world/grid_pathfinding.gd")
 const GridFogOfWar = preload("res://scripts/world/grid_fog_of_war.gd")
 const GridDrawing = preload("res://scripts/world/grid_drawing.gd")
 const GridMining = preload("res://scripts/world/grid_mining.gd")
+const GridCaves = preload("res://scripts/world/grid_caves.gd")
 const GridAmbience = preload("res://scripts/world/grid_ambience.gd")
 const GridEvents = preload("res://scripts/world/grid_events.gd")
 
@@ -217,6 +225,7 @@ var _draw_helper: GridDrawing
 var _mining: GridMining
 var _ambience: GridAmbience
 var _events: GridEvents
+var _caves: GridCaves
 
 
 func _init() -> void:
@@ -227,6 +236,7 @@ func _init() -> void:
 	_mining = GridMining.new(self)
 	_ambience = GridAmbience.new(self)
 	_events = GridEvents.new(self)
+	_caves = GridCaves.new(self)
 
 
 ## Seed chain: a user-pinned seed wins; debug builds honor DEBUG_SEED (test
@@ -250,6 +260,8 @@ func _ready() -> void:
 	_map_gen._generate_map()
 	_map_gen._init_astar()
 	_fog._init_vision_maps()
+	if not cell_mined.is_connected(_caves.on_cell_mined):
+		cell_mined.connect(_caves.on_cell_mined)
 	_connect_view_mode()
 	_ambience._spawn_ambient_particles()
 	_events.schedule_initial()

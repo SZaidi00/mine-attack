@@ -42,6 +42,9 @@ func setup(target_position: Vector2, damage_multiplier: float = 1.0, duration_mu
 	impact_damage = maxi(1, roundi(_Constants.VOLCANO_METEOR_IMPACT_DAMAGE_BASE * damage_multiplier))
 	burn_dps = _Constants.VOLCANO_BURN_DPS_BASE * damage_multiplier
 	burn_duration = _Constants.VOLCANO_BURN_DURATION_BASE * duration_multiplier
+	var size: float = randf_range(_Constants.VOLCANO_METEOR_RADIUS_MULT_MIN, _Constants.VOLCANO_METEOR_RADIUS_MULT_MAX)
+	impact_radius = _Constants.VOLCANO_METEOR_RADIUS_CELLS * GridWorld.CELL_SIZE * size
+	burn_radius = _Constants.VOLCANO_BURN_RADIUS_CELLS * GridWorld.CELL_SIZE * size
 
 
 func _process(delta: float) -> void:
@@ -89,7 +92,7 @@ func _apply_impact_damage() -> void:
 			if _is_protected_structure(node):
 				continue
 			if node.global_position.distance_to(global_position) <= impact_radius:
-				node.take_damage(impact_damage)
+				node.take_damage(roundi(impact_damage * _Constants.VOLCANO_STRUCTURE_IMPACT_MULT))
 	for building in get_tree().get_nodes_in_group("buildings"):
 		if _is_protected_structure(building):
 			continue
@@ -131,6 +134,12 @@ func _draw() -> void:
 	var t: float = clampf(_elapsed / FALL_DURATION, 0.0, 1.0)
 	var head_pos: Vector2 = Vector2.ZERO
 	var tail_pos: Vector2 = Vector2(0.0, -FALL_HEIGHT * (1.0 - t) * 0.6)
+	# Ground shadow at the strike point: wide and faint while high, shrinking
+	# and darkening onto the blast radius as the rock comes down.
+	var shadow_pos: Vector2 = to_local(_target_pos)
+	var shadow_r: float = impact_radius * lerpf(2.4, 1.0, t)
+	draw_circle(shadow_pos, shadow_r, Color(0.0, 0.0, 0.0, lerpf(0.06, 0.3, t)))
+	draw_circle(shadow_pos, shadow_r * 0.62, Color(0.0, 0.0, 0.0, lerpf(0.08, 0.4, t)))
 	# Flickering core.
 	var pulse: float = 0.8 + 0.2 * sin(_flicker)
 	draw_circle(head_pos, 12.0 * pulse, Color(1.0, 0.9, 0.4, 1.0))

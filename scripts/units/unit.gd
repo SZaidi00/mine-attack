@@ -150,6 +150,9 @@ var _guerrilla_timer: float = 0.0
 var _guerrilla_active: bool = false
 # Heavy Bolt (Brute archer): movement-slow debuff.
 var _slow_mult: float = 1.0
+# AI wave cohesion: a leader ahead of its wave walks at this pace until the
+# body catches up (AIWaveTactics). Any new order resets it.
+var march_pace: float = 1.0
 var _slow_timer: float = 0.0
 # Crush (Brute dragon): hard stun — no movement or attacks while it lasts.
 var _stun_timer: float = 0.0
@@ -451,6 +454,12 @@ func move_to(world_pos: Vector2) -> void:
 	_commands.move_to(world_pos)
 
 
+## Player move order: go there and hold it as a post (fighters engage nearby
+## enemies, then walk back). See UnitCommands.station_at.
+func station_at(world_pos: Vector2) -> void:
+	_commands.station_at(world_pos)
+
+
 func attack_unit(target) -> void:
 	_commands.attack_unit(target)
 
@@ -678,6 +687,7 @@ func _set_state(new_state: State, reason: String = "") -> void:
 
 func _clear_target() -> void:
 	_release_claim()
+	march_pace = 1.0
 	_rally_active = false
 	_auto_engaged = false
 	_attack_move_active = false

@@ -132,6 +132,9 @@ const VISION_BUILDING: int = 6
 # Surface sight around a team's own mine entry (the portal is crewed and lit),
 # so the shaft mouth never sits in the dark between the base and midfield.
 const VISION_MINE_ENTRY: int = 3
+# Built walls carry a brazier: a tiny surface light radius (just the wall
+# cell and its neighbors) so a wall line is never pitch dark.
+const VISION_WALL: int = 1
 const FOG_MEMORY_DURATION: float = 10.0
 const FOG_COLOR: Color = Color("#05070a")
 # Alpha of the fog overlay on remembered tiles (revealed tiles draw none).
@@ -267,6 +270,27 @@ const CAVEIN_MAX_INTERVAL: float = 75.0
 const CAVEIN_AREA_SIZE: int = 3  # 3x3
 const CAVEIN_DAMAGE: int = 50
 const CAVEIN_ROCK_DURATION: float = 10.0
+# Always-on settling tremor before an unwarned cave-in: a brief rumble and
+# camera shiver with no location (the Weather Alert research still gives the
+# full located warning).
+const CAVEIN_TREMOR_SEC: float = 1.2
+
+# ─── Treasure caves (GridCaves) ───
+# 2-3 sealed caverns per side, mirrored, from the map seed. Depth bands are
+# row ranges for the cave's center row: one shallow, one deep, plus a mid
+# cave on 3-cave maps.
+const CAVE_COUNT_MIN: int = 2
+const CAVE_COUNT_MAX: int = 3
+const CAVE_BAND_SHALLOW := Vector2i(4, 8)
+const CAVE_BAND_MID := Vector2i(9, 12)
+const CAVE_BAND_DEEP := Vector2i(14, 18)
+const CAVE_WALL_CLEARANCE: int = 6      # min |x| of a cave's inner edge
+const CAVE_SHAFT_CLEARANCE: int = 6     # columns kept plain around the shaft
+const CAVE_SHAFT_CLEAR_DEPTH: int = 9   # ...down to this row
+const CAVE_GEM_MIN_LAYER: int = 5       # deeper caves hold gems, not caches
+const CAVE_CACHE_COIN_MULT: float = 2.0  # x the layer's max ore coin
+const CAVE_GEM_COIN_MULT: float = 3.0
+const CAVE_TREASURE_HP_MULT: float = 1.5
 # Ore depletion: once an ore tile has yielded ORE_DEPLETION_RATIO of its
 # gold, per-swing trickle drops to ORE_DEPLETED_YIELD_MULT of normal (the
 # destruction payout still pays the remainder, so totals stay exact).
@@ -314,9 +338,20 @@ const VOLCANO_DURATION: float = 18.0
 const VOLCANO_METEOR_INTERVAL_BASE: float = 0.9
 const VOLCANO_METEOR_IMPACT_DAMAGE_BASE: int = 35
 const VOLCANO_METEOR_RADIUS_CELLS: float = 1.5
+# Each meteor rolls its blast size: the base radius times a random factor in
+# [MIN, MAX], so impacts (and their fire patches, scaled alike) vary.
+const VOLCANO_METEOR_RADIUS_MULT_MIN: float = 2.0
+const VOLCANO_METEOR_RADIUS_MULT_MAX: float = 3.0
 const VOLCANO_BURN_DPS_BASE: float = 6.0
 const VOLCANO_BURN_DURATION_BASE: float = 9.0
 const VOLCANO_BURN_RADIUS_CELLS: float = 1.0
+# Structures (towers, walls, lanterns) take extra volcano damage so an
+# eruption visibly batters a defensive line, and a share of each eruption's
+# meteors aims at a random built surface structure (either team) instead of
+# a random cell. HQs and mine entries stay protected.
+const VOLCANO_STRUCTURE_IMPACT_MULT: float = 3.0
+const VOLCANO_STRUCTURE_BURN_MULT: float = 2.0
+const VOLCANO_STRUCTURE_AIM_CHANCE: float = 0.4
 
 # ─── RESEARCH TREE (Revamp Phase 6+) ───
 # Timed research bought through ResearchManager (one active research per team,
@@ -949,6 +984,40 @@ const ENEMY_BAIT_INTERVAL: float = 45.0
 # rate beats ours by this ratio and we have at least this many free fighters.
 const ENEMY_ECON_PRESSURE_RATIO: float = 1.2
 const ENEMY_TIMING_ATTACK_ARMY: int = 4
+## AI base defense split (AIBaseDefense): enemy fighters inside the radius
+## draw ceil(count * RATIO) defenders (at least MIN), recalled only from
+## fighters within RECALL_RADIUS of the HQ on the own half; defenders drop a
+## chase once the target is past LEASH from the HQ.
+const ENEMY_DEFENSE_RADIUS: float = 650.0
+const ENEMY_DEFENSE_RECALL_RADIUS: float = 1100.0
+const ENEMY_DEFENSE_LEASH: float = 900.0
+const ENEMY_DEFENSE_RATIO: float = 1.5
+const ENEMY_DEFENSE_MIN: int = 2
+
+# ─── AI wave tactics (spread lanes, cohesion, structure sweeps) ───
+# Smarts tier from which waves fan out over lanes on the way to the front.
+const ENEMY_WAVE_LANES_MIN_TIER: int = 2
+const ENEMY_WAVE_LANES_MIN_MARCHERS: int = 4
+# Muster line: columns short of the midfield line, on the AI's own side.
+const ENEMY_WAVE_STAGING_COLS: int = 4
+# Cohesion: a marcher this far (px, along the march axis) ahead of the
+# wave's rear body slows to ENEMY_WAVE_LEADER_PACE until the rest catch up.
+const ENEMY_WAVE_REGROUP_GAP: float = 220.0
+const ENEMY_WAVE_LEADER_PACE: float = 0.25
+# Structure sweep: wave members on the enemy half break off onto an enemy
+# tower within this radius (px), or a wall within ENEMY_WAVE_WALL_RADIUS.
+const ENEMY_WAVE_TOWER_RADIUS: float = 360.0
+const ENEMY_WAVE_WALL_RADIUS: float = 160.0
+# Peel share of a launching wave sent at remembered structures.
+const ENEMY_WAVE_PEEL_FRACTION: float = 0.6
+
+# ─── AI pickets (spread-out sentries for vision) ───
+# Pickets per smarts tier (index = tier 0..5).
+const ENEMY_PICKET_COUNT: Array[int] = [0, 1, 2, 3, 3, 4]
+# Fighters kept at home before any picket is posted.
+const ENEMY_PICKET_HOME_GUARD: int = 2
+# Post line as a fraction of the base->midfield distance.
+const ENEMY_PICKET_DEPTH: float = 0.55
 # Combat predictor: seconds of abstract focus-fire exchange simulated per call.
 const ENEMY_COMBAT_SIM_DURATION: float = 2.0
 # Wave veto (tier 2+): organic launches below this simulated outcome ratio hold

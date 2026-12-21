@@ -10,7 +10,7 @@
 ##   - Meteors: per-frame reconcile against Meteor nodes (they parent to
 ##     current_scene). A fireball (core, halo, light, fire + smoke trail)
 ##     dives in from the volcano side over the sim's fall time while a
-##     contracting reticle marks the exact impact_radius; the impact spawns a
+##     shrinking ground shadow closes onto the impact_radius; the impact spawns a
 ##     detached explosion and an expanding ring. The sky event shows through
 ##     fog; only the reticle is fog-gated.
 ##   - Burning ground: per-frame reconcile against the "burning_grounds"
@@ -55,6 +55,9 @@ const BURN_LIGHT_ENERGY: float = 1.6
 const IMPACT_RING_ENERGY: float = 3.0
 
 const IMPACT_COLOR := Color(1.0, 0.62, 0.15)
+# Falling-meteor ground shadow: starts this many blast radii wide.
+const SHADOW_START_SCALE: float = 2.4
+const SHADOW_COLOR := Color(0.02, 0.015, 0.012)
 
 var _grid: GridWorld
 var _underground_view := false
@@ -132,7 +135,7 @@ func _process(delta: float) -> void:
 #
 # A meteor reads as a real fireball: a white-hot core with a bloom halo and a
 # point light, diving in from the volcano side (north, high) with a world-space
-# fire + smoke trail. While it falls, a contracting reticle marks the exact
+# fire + smoke trail. While it falls, a shrinking, darkening ground shadow marks the
 # blast radius on the ground — the sim's 0.95s fall gives units a beat to get
 # clear. The impact spawns a detached explosion (flash, fireball, ember and
 # rock debris, a kicked-up snow-dust ring, a lingering smoke puff and a light
@@ -203,14 +206,13 @@ func _sync_meteor(proxy: Node3D, meteor: Meteor) -> void:
 		else:
 			var eased: float = t * t
 			streak.position = METEOR_APPROACH * METEOR_START_DISTANCE * (1.0 - eased) + Vector3(0.0, 0.06, 0.0)
-		# Reticle: contracts from 1.6x onto the exact blast radius, pulsing
-		# faster as the strike nears.
+		# Falling shadow: wide and faint while the rock is high, shrinking
+		# and darkening onto the exact blast radius as it nears the ground.
 		reticle.visible = true
-		var rr: float = radius * lerpf(1.6, 1.0, t)
+		var rr: float = radius * lerpf(SHADOW_START_SCALE, 1.0, t)
 		reticle.scale = Vector3(rr, 1.0, rr)
-		var pulse: float = 0.6 + 0.4 * sin(meteor._elapsed * lerpf(10.0, 28.0, t))
-		(parts.reticle_mat as StandardMaterial3D).albedo_color.a = (0.35 + 0.5 * t) * pulse
-		(parts.fill_mat as StandardMaterial3D).albedo_color.a = 0.08 + 0.2 * t
+		(parts.reticle_mat as StandardMaterial3D).albedo_color.a = lerpf(0.12, 0.62, t)
+		(parts.fill_mat as StandardMaterial3D).albedo_color.a = lerpf(0.06, 0.3, t)
 		if parts.light != null:
 			parts.light.light_energy = METEOR_LIGHT_ENERGY * (0.7 + 0.3 * sin(meteor._flicker))
 	# Meteors are a sky event that strikes both teams, so the fireball shows
@@ -271,21 +273,25 @@ func _acquire_meteor_proxy() -> Node3D:
 	var light := FxKit3D.make_light(Color(1.0, 0.55, 0.2), METEOR_LIGHT_ENERGY, 2.6)
 	if light != null:
 		streak.add_child(light)
-	# Ground reticle: a fill + a crisp ring at the blast radius.
+	# Ground shadow of the falling rock (the "Reticle"): a soft penumbra disc
+	# at the scale radius with a darker umbra core, both plain unlit black.
 	var reticle := Node3D.new()
 	reticle.name = "Reticle"
-	var fill := FlatGeo3D.make_disc(1.0, IMPACT_COLOR, Presentation3D.GROUND_LIFT)
-	fill.scale = Vector3.ONE
-	var fill_mat := ArtStyle3D.get_material(Color(1.0, 0.3, 0.06), Color(1.0, 0.3, 0.06), 1.4, 0.15).duplicate()
+	var fill := FlatGeo3D.make_disc(1.0, SHADOW_COLOR, Presentation3D.GROUND_LIFT)
+	fill.name = "Penumbra"
+	var fill_mat := ArtStyle3D.get_material(SHADOW_COLOR, Color(0, 0, 0), 0.0, 0.06).duplicate()
+	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fill.set_material_override(fill_mat)
 	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	reticle.add_child(fill)
-	var reticle_ring := FlatGeo3D.make_ring(1.0, IMPACT_COLOR, Presentation3D.GROUND_LIFT + 0.003, 0.88)
-	reticle_ring.scale = Vector3.ONE
-	var reticle_mat := ArtStyle3D.get_material(Color(1.0, 0.42, 0.1), Color(1.0, 0.42, 0.1), IMPACT_RING_ENERGY, 0.8).duplicate()
-	reticle_ring.set_material_override(reticle_mat)
-	reticle_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	reticle.add_child(reticle_ring)
+	var umbra := FlatGeo3D.make_disc(1.0, SHADOW_COLOR, Presentation3D.GROUND_LIFT + 0.003)
+	umbra.name = "Umbra"
+	umbra.scale = Vector3(0.62, 1.0, 0.62)
+	var reticle_mat := ArtStyle3D.get_material(SHADOW_COLOR, Color(0, 0, 0), 0.0, 0.12).duplicate()
+	reticle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	umbra.set_material_override(reticle_mat)
+	umbra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	reticle.add_child(umbra)
 	proxy.add_child(reticle)
 	var ring := FlatGeo3D.make_ring(1.0, IMPACT_COLOR, Presentation3D.GROUND_LIFT, 0.8)
 	ring.name = "ImpactRing"

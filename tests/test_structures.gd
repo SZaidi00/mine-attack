@@ -401,9 +401,10 @@ func test_wave_peels_fighters_onto_remembered_structures() -> void:
 	_grid.set_reveal_all(ENEMY, false)
 	var structures: Array = result["structures"]
 	assert_eq(structures.size(), 2, "both remembered structures are wave targets")
-	assert_eq(structures[0], lantern, "nearest to the enemy base is hit first")
+	assert_eq(structures[0], tower, "towers come first: they shoot back")
+	assert_eq(structures[1], lantern)
 	assert_eq(result["peel_count"], 4, "2 fighters per structure")
-	assert_eq(small["peel_count"], 1, "the peel is capped at half the wave")
+	assert_eq(small["peel_count"], 1, "the peel is capped at ENEMY_WAVE_PEEL_FRACTION of the wave")
 
 
 # ─── Player demolition ───

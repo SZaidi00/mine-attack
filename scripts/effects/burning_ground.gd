@@ -95,7 +95,7 @@ func _damage_structures(damage: int) -> void:
 			if _is_protected_structure(node):
 				continue
 			if node.global_position.distance_to(global_position) <= radius:
-				node.take_damage(damage)
+				node.take_damage(roundi(damage * Constants.VOLCANO_STRUCTURE_BURN_MULT))
 	# Buildings group includes HQ buildings; skip those but damage nothing else
 	# because the only other buildings are the HQ. Mine entries are also protected.
 	for building in get_tree().get_nodes_in_group("buildings"):

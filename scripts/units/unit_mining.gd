@@ -48,7 +48,16 @@ func _process_mine(delta: float) -> void:
 		unit._mine_timer = 1.0 / max(0.1, unit.data.mining_swings_per_sec)
 		unit._mine_hit_flash = 0.08
 		var dmg: int = max(1, unit.data.mining_damage)
+		var hp_before: int = cell.hp
 		var coin: int = unit._grid.damage_cell(unit._target_cell, dmg, unit.get_effective_miner_level())
+		if coin == 0 and unit._grid.get_cell(unit._target_cell) == cell and cell.hp == hp_before \
+				and not unit._grid._central_wall_cells.has(unit._target_cell):
+			# The swing did nothing (cell turned undiggable under us: a
+			# non-central wall seal, cave-in rubble, lava): give it up and
+			# re-seek instead of chipping at it forever.
+			_mark_cell_unreachable(unit._target_cell)
+			unit._set_state(Unit.State.IDLE, "cell not diggable")
+			return
 		AudioManager.play("pickaxe", unit.global_position, -10.0)
 		if coin > 0:
 			# Efficiency (Industrial): ore yields bonus gold per swing.

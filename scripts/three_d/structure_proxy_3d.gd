@@ -94,6 +94,8 @@ var _last_built := true
 var _wall_links: Node3D = null
 var _wall_conns: Dictionary = {}
 var _wall_body_base: int = 0
+# Tiny brazier light on a built wall (WallModel3D.build_brazier).
+var _wall_brazier: Node3D = null
 
 var _lantern_light: OmniLight3D
 var _lantern_flicker: LanternFlicker3D = null
@@ -437,6 +439,7 @@ func _build_wall() -> void:
 	# Chained-wall look (plan 16): a masonry post at the cell center and
 	# crenellated rails to each connected neighbor (WallModel3D).
 	WallModel3D.build_post(self, _damage_pivot, _cell, team, sink)
+	_wall_brazier = WallModel3D.build_brazier(_damage_pivot, sink)
 
 	# Link meshes live in their own container so a connection change can
 	# rebuild them without touching the post. Registered via _add_body like
@@ -776,6 +779,9 @@ func refresh(underground_view: bool) -> void:
 		_range_disc.visible = built and entity.get("selected") == true
 		if _range_disc.visible:
 			_range_disc.set_radius(float(entity.get("attack_range")) * WORLD_SCALE)
+	if _wall_brazier != null:
+		# Same rule as a lantern: no flame until built, dark when remembered.
+		_wall_brazier.visible = built and not remembered
 	if _kind == _Kind.LANTERN and _lantern_light != null:
 		# Unbuilt lanterns give no light and wear a dim head. The imported
 		# lamp has no separate head mesh — construction alpha from

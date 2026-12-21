@@ -84,6 +84,22 @@ func test_shift_click_keeps_build_mode() -> void:
 	assert_false(PlayerBuildPlacement.keeps_build_mode(InputEventMouseButton.new()))
 
 
+func _mouse(button: MouseButton, pressed: bool) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	return e
+
+
+func test_wall_mode_stays_armed_until_cancelled() -> void:
+	_pc.start_build_placement("wall")
+	_pc._build_placement._handle_input(_mouse(MOUSE_BUTTON_LEFT, true))
+	_pc._build_placement._handle_input(_mouse(MOUSE_BUTTON_LEFT, false))
+	assert_true(_pc.is_build_mode_active(), "a plain click/drag keeps wall mode armed for more walls")
+	_pc._build_placement._handle_input(_mouse(MOUSE_BUTTON_RIGHT, true))
+	assert_false(_pc.is_build_mode_active(), "right-click exits wall mode")
+
+
 func test_wall_line_cells_follow_dominant_axis() -> void:
 	assert_eq(PlayerWallDrag.line_cells(Vector2i(-12, -5), Vector2i(-9, -6)),
 		[Vector2i(-12, -5), Vector2i(-11, -5), Vector2i(-10, -5), Vector2i(-9, -5)] as Array[Vector2i])

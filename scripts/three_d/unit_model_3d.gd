@@ -91,10 +91,13 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitModel3D:
 	var body: Color = ArtStyle3D.team_color(team)
 	var accent: Color = ArtStyle3D.faction_accent_color(team, false)
 	m._target_yaw = -PI * 0.5 if team == GameManager.Team.PLAYER else PI * 0.5
+	# Facing lives on the rig alone (models face -Z); the body carries no
+	# yaw of its own — a spawn yaw here stacked on the rig's travel yaw and
+	# turned every unit 90 degrees off its heading (flyers read sideways).
 	m._rig = Node3D.new()
+	m._rig.rotation.y = m._target_yaw
 	m.add_child(m._rig)
 	m._body = Node3D.new()
-	m._body.rotation.y = m._target_yaw
 	m._rig.add_child(m._body)
 
 	var imported: Dictionary = {}

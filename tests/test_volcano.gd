@@ -163,6 +163,21 @@ func test_volcano_meteor_rate_scales_with_difficulty() -> void:
 
 # ─── Impact damage ───
 
+func test_meteor_blast_radius_varies_between_2x_and_3x() -> void:
+	var base: float = Constants.VOLCANO_METEOR_RADIUS_CELLS * GridWorld.CELL_SIZE
+	var radii: Dictionary = {}
+	for i in range(20):
+		var m: Meteor = load("res://scenes/effects/meteor.tscn").instantiate()
+		m.setup(Vector2.ZERO)
+		assert_between(m.impact_radius, base * Constants.VOLCANO_METEOR_RADIUS_MULT_MIN - 0.01,
+			base * Constants.VOLCANO_METEOR_RADIUS_MULT_MAX + 0.01)
+		assert_almost_eq(m.burn_radius / m.impact_radius,
+			Constants.VOLCANO_BURN_RADIUS_CELLS / Constants.VOLCANO_METEOR_RADIUS_CELLS, 0.001, "fire scales with the blast")
+		radii[snappedf(m.impact_radius, 1.0)] = true
+		m.free()
+	assert_gt(radii.size(), 3, "blast sizes vary meteor to meteor")
+
+
 func test_meteor_targets_cover_the_expanded_surface() -> void:
 	var found_upper_lane := false
 	for i in range(48):
@@ -246,6 +261,42 @@ func test_burn_patch_damages_structure() -> void:
 	_spawn_burn_patch(tower.global_position, 100.0, 2.0)
 	await wait_seconds(0.7)
 	assert_lt(tower.hp, hp_before, "tower takes damage from volcano burn patch")
+
+
+func _built_tower(cell: Vector2i) -> Tower:
+	var tower: Tower = load("res://scenes/tower.tscn").instantiate()
+	tower.team = GameManager.Team.PLAYER
+	tower.global_position = _grid.grid_to_world(cell)
+	tower._build_progress = 999.0
+	_structures.add_child(tower)
+	autofree(tower)
+	tower._process(0.1)
+	return tower
+
+
+func test_meteor_batters_structures_harder_than_units() -> void:
+	var tower := _built_tower(Vector2i(-24, -6))
+	var hp_before: int = tower.hp
+	var meteor: Node = _spawn_meteor_at(tower.global_position, false)
+	await wait_seconds(1.2)
+	assert_eq(hp_before - tower.hp, roundi(meteor.impact_damage * Constants.VOLCANO_STRUCTURE_IMPACT_MULT),
+		"structures take the structure multiplier on impact")
+
+
+func test_meteors_can_aim_at_built_structures() -> void:
+	var tower := _built_tower(Vector2i(-28, -10))
+	var unbuilt: Tower = load("res://scenes/tower.tscn").instantiate()
+	unbuilt.team = GameManager.Team.PLAYER
+	_structures.add_child(unbuilt)
+	autofree(unbuilt)
+	var hit_tower := false
+	for i in range(60):
+		var pick: Node2D = WeatherManager._random_meteor_structure()
+		assert_not_null(pick)
+		assert_ne(pick, unbuilt, "unbuilt structures are never aimed at")
+		assert_true(pick.is_built(), "only built structures are aimed at")
+		hit_tower = hit_tower or pick == tower
+	assert_true(hit_tower, "a built tower is in the aim pool")
 
 
 func test_burn_patch_does_not_damage_hq() -> void:

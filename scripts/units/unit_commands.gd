@@ -26,6 +26,17 @@ func move_to(world_pos: Vector2) -> void:
 	unit._set_state(Unit.State.MOVE, "move_to command")
 
 
+## A player move order for a fighter: walk there and hold it as a post.
+## Once arrived, an enemy that comes into sight near the post is engaged
+## (auto-attack), the chase is leashed to UNIT_DEFEND_LEASH_RANGE of the
+## post, and when the enemy dies, flees, or slips into fog the fighter walks
+## back to the spot it was stationed at (UnitIdle._return_to_post_if_needed).
+func station_at(world_pos: Vector2) -> void:
+	move_to(world_pos)
+	if unit.data.is_fighter and unit._state == Unit.State.MOVE:
+		unit._hold_post = true
+
+
 func attack_unit(target) -> void:
 	if target == null:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "attack_unit", "null target")
@@ -360,7 +371,7 @@ func execute_next_queued_order() -> bool:
 		unit._executing_queued_order = true
 		match kind:
 			"move":
-				move_to(order["pos"])
+				station_at(order["pos"])
 			"attack_unit", "attack_building":
 				var target: Node2D = order["target"]
 				if target != null and is_instance_valid(target):

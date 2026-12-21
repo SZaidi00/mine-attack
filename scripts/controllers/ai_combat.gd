@@ -69,6 +69,10 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 	var structures: Array = assignments["structures"]
 	var peel_count: int = assignments["peel_count"]
 	var marchers: Array = []
+	# Ranged fighters take the structure peel first: they outrange towers.
+	free_fighters.sort_custom(func(a: Unit, b: Unit) -> bool:
+		return AIWaveTactics._is_ranged(a) and not AIWaveTactics._is_ranged(b))
+	ai._waves.register(free_fighters)
 	for i in range(free_fighters.size()):
 		var unit: Unit = free_fighters[i]
 		# Wave hunting (tier 2+): engage a visible enemy field unit in range
@@ -81,9 +85,12 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 			unit.attack_building(structures[i % structures.size()])
 		else:
 			marchers.append(unit)
-	# The main body marches on the base — split into a pincer from tier 4.
+	# The main body marches on the base: a pincer from tier 4, otherwise
+	# fanned out over lanes to a muster line (tier 2+, AIWaveTactics).
+	var pincer: bool = ai._elite.pincer_waypoint(0, marchers.size(), target) != Vector2.INF
 	for i in range(marchers.size()):
-		ai._elite.send_marcher(marchers[i], i, marchers.size(), target)
+		if pincer or not ai._waves.send_on_lane(marchers[i], i, marchers.size(), target):
+			ai._elite.send_marcher(marchers[i], i, marchers.size(), target)
 
 
 ## Wave hunting: the nearest visible enemy surface fighter or engineer within
@@ -110,25 +117,30 @@ func _wave_hunt_target(unit: Unit) -> Unit:
 	return best
 
 
-## Strategic structure targeting: enemy towers and lanterns the team
-## remembers (Fog of War intel), sorted nearest-to-our-base first so the wave
-## cleans up the front line before pushing deeper. Waves peel up to half
-## their fighters (2 per structure) onto these; the rest march on the base.
+## Strategic structure targeting: enemy towers, walls and lanterns the team
+## remembers (Fog of War intel), towers first and nearest-to-our-base first
+## so the wave cleans up the front line before pushing deeper. Waves peel up
+## to ENEMY_WAVE_PEEL_FRACTION of their fighters (2 per structure, ranged
+## first) onto these; the rest march on the base.
 func _wave_structure_assignments(free_count: int) -> Dictionary:
 	var structures: Array = []
 	var home: Node2D = _get_building()
-	for group: String in ["towers", "lanterns"]:
+	# Towers first (they shoot back), then walls (they block), then lanterns
+	# (vision); nearest-to-our-base first within each group.
+	for group: String in ["towers", "walls", "lanterns"]:
+		var found: Array = []
 		for s in ai.get_tree().get_nodes_in_group(group):
 			if s.get("team") == ai.team or not s.is_built():
 				continue
 			if not ai._grid.is_remembered_by(ai.team, s.global_position):
 				continue
-			structures.append(s)
-	if home != null:
-		var home_pos: Vector2 = home.global_position
-		structures.sort_custom(func(a: Node2D, b: Node2D) -> bool:
-			return home_pos.distance_squared_to(a.global_position) < home_pos.distance_squared_to(b.global_position))
-	var peel_count: int = mini(structures.size() * 2, free_count / 2)
+			found.append(s)
+		if home != null:
+			var home_pos: Vector2 = home.global_position
+			found.sort_custom(func(a: Node2D, b: Node2D) -> bool:
+				return home_pos.distance_squared_to(a.global_position) < home_pos.distance_squared_to(b.global_position))
+		structures.append_array(found)
+	var peel_count: int = mini(structures.size() * 2, int(free_count * _Constants.ENEMY_WAVE_PEEL_FRACTION))
 	return { "structures": structures, "peel_count": peel_count }
 
 
@@ -153,44 +165,9 @@ func _wave_threshold(target: Node2D) -> int:
 	return maxi(3, int(round(base * GameManager.get_ai_wave_multiplier() * opener_mult)))
 
 
+## Base defense lives in AIBaseDefense (proportional split + base leash).
 func _defend_building() -> void:
-	var building: Node2D = _get_building()
-	if building == null:
-		return
-	if _nearest_enemy_unit(building.global_position, 650) == null:
-		return
-	for unit in ai.get_tree().get_nodes_in_group(team_name()):
-		if not unit.data.is_fighter:
-			continue
-		if unit._state == Unit.State.IDLE or unit._state == Unit.State.MOVE:
-			var threat: Unit = _pick_defense_target(unit)
-			if threat != null:
-				unit.attack_unit(threat)
-
-
-## Which intruder a defender engages. Smarts tier 0 keeps the legacy behavior
-## (each defender picks its own nearest threat so the defense spreads damage).
-## Tier 1+ scores by hp_fraction * 1000 + distance and takes the minimum, so
-## the defense focuses fire to finish wounded enemies first, with distance as
-## the tiebreak to still spread across multiple intruders.
-func _pick_defense_target(defender: Unit) -> Unit:
-	if GameManager.get_ai_smarts() < 1:
-		return _nearest_enemy_unit(defender.global_position, 650)
-	var best: Unit = null
-	var best_score: float = INF
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
-		if unit._state == Unit.State.DEAD or unit.is_underground:
-			continue
-		var d: float = unit.global_position.distance_to(defender.global_position)
-		if d > 650.0:
-			continue
-		var hp_fraction: float = float(unit.hp) / maxf(1.0, float(unit.data.max_hp))
-		var score: float = hp_fraction * 1000.0 + d
-		if score < best_score:
-			best_score = score
-			best = unit
-	return best
+	ai._defense.run()
 
 
 func _attempt_wall_breach() -> void:

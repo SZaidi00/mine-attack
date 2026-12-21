@@ -94,3 +94,33 @@ static func build_rail(p: Node3D, links: Node3D, axis_x: bool, dir: float, lengt
 	var snow := Vector3(length, 0.015, depth * 0.9) if axis_x else Vector3(depth * 0.9, 0.015, length)
 	p._add_body(ArtStyle3D.make_box(snow, MapTheme3D.cover(SNOW), Vector3(0.0, RAIL_H * 0.5 + 0.008, 0.0)), MapTheme3D.cover(SNOW), rail)
 	return rail
+
+
+## A tiny brazier on the cap: a dark iron bowl with an ember core and a
+## really small warm OmniLight (about the wall cell and its neighbors,
+## matching Constants.VISION_WALL). Returned so the proxy can hide it while
+## the wall is unbuilt or only remembered. Potato keeps the ember, no light.
+static func build_brazier(pivot: Node3D, sink: float) -> Node3D:
+	var cell_w: float = StructureProxy3D.CELL
+	var cap_y: float = POST_H + 0.03 + sink
+	var root := Node3D.new()
+	root.name = "WallBrazier"
+	pivot.add_child(root)
+	var bowl := ArtStyle3D.make_box(Vector3(cell_w * 0.1, 0.04, cell_w * 0.1),
+		ArtStyle3D.PALETTE.rock_dark.darkened(0.3), Vector3(0.0, cap_y + 0.06, 0.0))
+	bowl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(bowl)
+	var ember := ArtStyle3D.make_box(Vector3(cell_w * 0.07, 0.025, cell_w * 0.07),
+		ArtStyle3D.PALETTE.lamp_warm, Vector3(0.0, cap_y + 0.09, 0.0))
+	ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ember.set_material_override(ArtStyle3D.get_material(ArtStyle3D.PALETTE.lamp_warm,
+		ArtStyle3D.PALETTE.lamp_warm, 1.1))
+	root.add_child(ember)
+	var light: OmniLight3D = FxKit3D.make_light(ArtStyle3D.PALETTE.lamp_warm, 0.55,
+		cell_w * (Constants.VISION_WALL + 0.6))
+	if light != null:
+		light.name = "WallLight"
+		light.omni_attenuation = 2.0
+		light.position = Vector3(0.0, cap_y + 0.22, 0.0)
+		root.add_child(light)
+	return root

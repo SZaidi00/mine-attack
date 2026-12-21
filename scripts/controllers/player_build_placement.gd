@@ -106,7 +106,8 @@ func _handle_input(event: InputEvent) -> void:
 
 
 ## Wall mode: press anchors a run, release places the dragged line (a click
-## without movement places the single cell). Returns true when consumed.
+## without movement places the single cell); the mode stays armed for more
+## walls until cancelled. Returns true when consumed.
 func _handle_wall_drag(event: InputEvent) -> bool:
 	var world: Vector2 = pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())
 	var cell: Vector2i = pc._grid.world_to_grid(world)
@@ -114,9 +115,10 @@ func _handle_wall_drag(event: InputEvent) -> bool:
 		wall_drag.begin(cell)
 		return true
 	if event.is_action_released(pc._Constants.INPUT_SELECT) and wall_drag.is_active():
-		var placed: int = wall_drag.finish(cell)
-		if placed > 0 and not keeps_build_mode(event):
-			_cancel_build_mode()
+		# Walls stay armed after placing so a defensive line can be laid
+		# click after click (or drag after drag); right-click/Esc — or the
+		# touch bar's Cancel — exits.
+		wall_drag.finish(cell)
 		return true
 	return false
 

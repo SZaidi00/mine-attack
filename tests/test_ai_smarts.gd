@@ -171,7 +171,7 @@ func test_counterattack_launches_after_enemy_losses() -> void:
 	_ai._update_aggression_level()
 	var player_building: Node2D = _building_for(PLAYER)
 	for f in fighters:
-		assert_eq(f.get("_target_building"), player_building, "a sharp enemy loss must trigger an immediate counter-attack")
+		assert_true(WaveHelpers.marching_on(f, player_building), "a sharp enemy loss must trigger an immediate counter-attack")
 
 
 func test_no_counterattack_without_losses() -> void:

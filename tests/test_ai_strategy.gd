@@ -264,7 +264,7 @@ func test_wave_launches_together_at_threshold() -> void:
 		fighters.append(_spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, Vector2(-440, 16)))
 	_ai._launch_wave_if_ready()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), player_building, "at critical mass the whole wave marches together")
+		assert_true(WaveHelpers.marching_on(f, player_building), "at critical mass the whole wave marches together")
 
 
 func test_wave_all_in_when_enemy_base_nearly_dead() -> void:
@@ -276,7 +276,7 @@ func test_wave_all_in_when_enemy_base_nearly_dead() -> void:
 		fighters.append(_spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, Vector2(-440, 16)))
 	_ai._launch_wave_if_ready()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), player_building, "a nearly-dead enemy base triggers an all-in")
+		assert_true(WaveHelpers.marching_on(f, player_building), "a nearly-dead enemy base triggers an all-in")
 	player_building.set("_hp", player_building.get("max_hp"))
 
 
@@ -296,7 +296,7 @@ func test_wave_threshold_scales_with_difficulty() -> void:
 		assert_null(f.get("_target_building"), "5 fighters must hold on Hard (threshold 6)")
 	var sixth: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, Vector2(-440, 16))
 	_ai._launch_wave_if_ready()
-	assert_eq(sixth.get("_target_building"), _building_for(PLAYER), "6 fighters must launch on Hard")
+	assert_true(WaveHelpers.marching_on(sixth, _building_for(PLAYER)), "6 fighters must launch on Hard")
 
 
 # ─── Anti-stall: combat-predictor veto escapes ───
@@ -330,7 +330,7 @@ func test_desperate_wave_launches_despite_losing_sim() -> void:
 		- Constants.ENEMY_WAVE_DESPERATION_DELAY * GameManager.get_ai_wave_multiplier() - 1.0
 	_ai._launch_wave_if_ready()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), player_building, "a desperate AI must march even into a losing fight")
+		assert_true(WaveHelpers.marching_on(f, player_building), "a desperate AI must march even into a losing fight")
 
 
 func test_pop_cap_wave_launches_despite_losing_sim() -> void:
@@ -346,7 +346,7 @@ func test_pop_cap_wave_launches_despite_losing_sim() -> void:
 	EconomyManager.add_population(ENEMY, Constants.MAX_UNITS - 2)
 	_ai._launch_wave_if_ready()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), player_building, "a pop-capped army cannot grow — it must march despite the sim")
+		assert_true(WaveHelpers.marching_on(f, player_building), "a pop-capped army cannot grow — it must march despite the sim")
 
 
 func test_dead_economy_skips_miner_upgrade_and_restaffs() -> void:

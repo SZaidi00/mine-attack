@@ -155,3 +155,33 @@ func test_defenders_chase_normally_when_base_safe() -> void:
 	_spawn_fighter(ENEMY, Vector2(-600, 16))  # same 200px, but the base is not under attack
 	fighter._handle_idle_fighter()
 	assert_eq(fighter._state, Unit.State.ATTACK, "200px chase is fine while the base is safe")
+
+
+func test_stationed_fighter_engages_then_returns_to_its_post() -> void:
+	# A player move order stations the fighter: it engages an enemy that
+	# comes near, gives up a chase past the leash, then walks back.
+	var fighter: Node2D = _spawn_fighter(PLAYER, Vector2(-900, 16))
+	var post := Vector2(-700, 16)
+	fighter.call("station_at", post)
+	assert_true(fighter.get("_hold_post"), "a move order holds the destination as a post")
+	fighter.global_position = post
+	fighter._set_state(Unit.State.IDLE, "test: arrived")
+	var enemy: Node2D = _spawn_fighter(ENEMY, Vector2(-500, 16))
+	fighter._handle_idle_fighter()
+	assert_eq(fighter._state, Unit.State.ATTACK, "an enemy coming near the post is engaged")
+	assert_eq(fighter.get("_target_unit"), enemy)
+	# The enemy runs; the chase carries the fighter past the leash.
+	enemy.global_position = Vector2(-100, 16)
+	fighter.global_position = Vector2(-250, 16)
+	fighter._process_attack(0.016)
+	assert_eq(fighter._state, Unit.State.IDLE, "the chase ends past the leash")
+	fighter._handle_idle_fighter()
+	assert_eq(fighter._state, Unit.State.MOVE, "then the fighter heads back")
+	assert_eq(fighter.get("_post_point"), post, "to the spot it was stationed at")
+
+
+func test_plain_move_to_is_not_stationed() -> void:
+	# AI and internal moves keep the unleashed move_to.
+	var fighter: Node2D = _spawn_fighter(PLAYER, Vector2(-900, 16))
+	fighter.call("move_to", Vector2(-700, 16))
+	assert_false(fighter.get("_hold_post"))
