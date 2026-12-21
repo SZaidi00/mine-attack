@@ -35,7 +35,12 @@ static func is_low_power() -> bool:
 static func touch_controls_enabled() -> bool:
 	if touch_override >= 0:
 		return touch_override == 1
-	match SettingsManager.get_touch_controls():
+	# Looked up at runtime (not by the autoload identifier) so this static
+	# helper also compiles in tool scripts and the capture harness.
+	var tree := Engine.get_main_loop() as SceneTree
+	var settings: Node = tree.root.get_node_or_null("SettingsManager") if tree != null else null
+	var mode: String = str(settings.call("get_touch_controls")) if settings != null else "auto"
+	match mode:
 		"on":
 			return true
 		"off":

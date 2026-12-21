@@ -34,8 +34,8 @@ func _ready() -> void:
 	_formation = _add("Line", "Cycle the group formation: line, column, spread", func(): _pc.cycle_formation())
 	_strike = _add("Strike", "Attack with the unit you control", func(): _pc.possession_strike())
 	_cancel = _add("Deselect", "Cancel the current mode, or clear the selection", func(): _pc.touch_cancel())
-	_dock()
-	get_viewport().size_changed.connect(_dock)
+	_dock.call_deferred()
+	get_viewport().size_changed.connect(_dock.call_deferred)
 	refresh()
 
 
@@ -76,18 +76,23 @@ func _add(label: String, tip: String, action: Callable) -> Button:
 	return b
 
 
-## Right edge, vertically centered, clear of notches/rounded corners. The
-## parent is the HUD root, whose rect is the UI-scaled logical canvas.
+## Right edge, stacked up from just above the HUD's bottom bar (clear of the
+## training-queue panel that grows down from the top), inside the safe area.
+## The parent is the HUD root, whose rect is the UI-scaled logical canvas.
 func _dock() -> void:
-	set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	var inset: Vector4 = PlatformInfo.safe_area_insets(get_viewport())
-	var parent_scale: float = 1.0
-	if get_parent() is Control:
-		parent_scale = maxf(0.01, (get_parent() as Control).scale.x)
+	var parent := get_parent() as Control
+	var parent_scale: float = maxf(0.01, parent.scale.x) if parent != null else 1.0
 	var right: float = EDGE_MARGIN + inset.z / parent_scale
+	var bottom: float = EDGE_MARGIN
+	var bar: Control = parent.get_node_or_null("BottomBar") if parent != null else null
+	if bar != null:
+		bottom += maxf(0.0, parent.size.y - bar.position.y)
 	var h: float = get_combined_minimum_size().y
 	offset_left = -BUTTON_SIZE.x - right
 	offset_right = -right
-	offset_top = -h * 0.5
-	offset_bottom = h * 0.5
+	offset_bottom = -bottom
+	offset_top = -bottom - h
 	grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	grow_vertical = Control.GROW_DIRECTION_BEGIN

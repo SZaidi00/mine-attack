@@ -249,7 +249,10 @@ func _build_card() -> void:
 		_add_option_row(grid, "Resolution", res_option)
 
 	var hint := Label.new()
-	hint.text = "1–8 train  ·  Tab surface / mine  ·  R research  ·  Space pause"
+	if PlatformInfo.touch_controls_enabled():
+		hint.text = "Tap select / order  ·  Drag pan  ·  Pinch zoom  ·  Hold + drag box select"
+	else:
+		hint.text = "1–8 train  ·  Tab surface / mine  ·  R research  ·  Space pause"
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_DIM)
 	column.add_child(hint)
