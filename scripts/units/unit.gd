@@ -451,6 +451,12 @@ func move_to(world_pos: Vector2) -> void:
 	_commands.move_to(world_pos)
 
 
+## Player move order: go there and hold it as a post (fighters engage nearby
+## enemies, then walk back). See UnitCommands.station_at.
+func station_at(world_pos: Vector2) -> void:
+	_commands.station_at(world_pos)
+
+
 func attack_unit(target) -> void:
 	_commands.attack_unit(target)
 

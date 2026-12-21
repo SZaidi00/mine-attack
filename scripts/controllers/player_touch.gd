@@ -151,7 +151,8 @@ func tap(screen_pos: Vector2) -> void:
 		return
 	var world_pos: Vector2 = pc._commands._screen_to_world(screen_pos)
 	var own: Unit = pc._selection._unit_at(world_pos)
-	if own != null and own.team == GameManager.Team.PLAYER and not selected.has(own):
+	# Tapping an own unit selects it (a double-tap picks its whole type).
+	if own != null and own.team == GameManager.Team.PLAYER:
 		pc._selection._single_select(screen_pos)
 		return
 	pc._commands._issue_command(screen_pos, false)

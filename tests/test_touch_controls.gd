@@ -205,3 +205,21 @@ func test_gui_hit_test_is_cheap() -> void:
 	var per_call_ms := (Time.get_ticks_usec() - t0) / 10000.0
 	gut.p("gui_control_at: %.2f ms per touch-down" % per_call_ms)
 	assert_lt(per_call_ms, 8.0, "one scan per finger-down stays well under a frame")
+
+
+func test_double_tap_selects_every_unit_of_that_type() -> void:
+	var cam_world: Vector2 = _pc.camera.get_screen_center_position()
+	var a := _spawn("archer", cam_world)
+	var b := _spawn("archer", cam_world + Vector2(-600, 0))
+	var sword := _spawn("swordsman", cam_world + Vector2(64, 0))
+	var deep := _spawn("archer", cam_world + Vector2(-300, 0))
+	deep.is_underground = true
+	await get_tree().process_frame
+	_pc._selection._last_click_unit = null
+	_tap(_screen(a.global_position))
+	assert_eq(_pc.get_selected_units(), [a], "first tap selects the one archer")
+	_tap(_screen(a.global_position))
+	var picked: Array = _pc.get_selected_units()
+	assert_true(picked.has(a) and picked.has(b), "double-tap selects every surface archer")
+	assert_false(picked.has(sword), "other unit types stay out")
+	assert_false(picked.has(deep), "units on the other layer stay out")

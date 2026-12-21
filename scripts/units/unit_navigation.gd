@@ -128,6 +128,47 @@ func _repath(target_world: Vector2) -> void:
 		var to_target: Vector2 = target_world - unit.global_position
 		if to_first.distance_to(Vector2.ZERO) < 4.0 or to_first.dot(to_target) < 0.0:
 			unit._path_index = 1
+	if unit.get_flight_altitude() > 0.0:
+		_smooth_flyer_path()
+
+
+## Flyers (dragons, pigeons) glide in straight lines instead of tracing A*'s
+## cell-center staircase: drop every waypoint the unit can reach directly
+## from the previous kept point over open surface. Walls still block (the
+## open-line check uses the same seal map as walking), so a flyer never
+## cuts through an enemy wall it could not path through.
+func _smooth_flyer_path() -> void:
+	if unit._path.size() - unit._path_index < 3:
+		return
+	var smoothed := PackedVector2Array()
+	var anchor: Vector2 = unit.global_position
+	var i: int = unit._path_index
+	while i < unit._path.size():
+		var far: int = i
+		for j in range(unit._path.size() - 1, i, -1):
+			if _line_open(anchor, unit._path[j]):
+				far = j
+				break
+		smoothed.append(unit._path[far])
+		anchor = unit._path[far]
+		i = far + 1
+	unit._path = smoothed
+	unit._path_index = 0
+
+
+## True when every half-cell sample along a->b is open surface ground.
+func _line_open(a: Vector2, b: Vector2) -> bool:
+	var steps: int = maxi(1, ceili(a.distance_to(b) / (GridWorld.CELL_SIZE * 0.5)))
+	for k in range(1, steps + 1):
+		var p: Vector2 = a.lerp(b, float(k) / float(steps))
+		if not _is_walkable_point(p):
+			return false
+		# Base footprints and other A*-solid cells (own walls excepted).
+		var cell: Vector2i = unit._grid.world_to_grid(p)
+		if unit._grid._astar.is_in_boundsv(cell) and unit._grid._astar.is_point_solid(cell) \
+				and unit._grid._wall_sealed_cells.get(cell, -1) != unit.team:
+			return false
+	return true
 
 
 func _nearest_adjacent_world(grid_pos: Vector2i) -> Vector2:
