@@ -340,6 +340,18 @@ func _start_volcano() -> void:
 	_spawn_meteor()
 
 
+## A random built surface tower/wall/lantern, or null.
+func _random_meteor_structure() -> Node2D:
+	var pool: Array = []
+	for group in ["towers", "walls", "lanterns"]:
+		for s in get_tree().get_nodes_in_group(group):
+			if s.get("is_underground_lantern") == true:
+				continue
+			if s.has_method("is_built") and s.is_built():
+				pool.append(s)
+	return null if pool.is_empty() else pool[randi() % pool.size()]
+
+
 func _end_volcano() -> void:
 	_volcano_active_left = 0.0
 	DebugLog.log_command("WeatherManager", "volcano_ended", "")
@@ -356,6 +368,13 @@ func _spawn_meteor() -> void:
 	var x_cell: int = randi_range(GridWorld.X_MIN, GridWorld.X_MAX)
 	var y_cell: int = randi_range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN)
 	var target_pos: Vector2 = grid.grid_to_world(Vector2i(x_cell, y_cell))
+	# A share of the rain homes in on built surface structures (either team).
+	if randf() < _Constants.VOLCANO_STRUCTURE_AIM_CHANCE:
+		var aimed: Node2D = _random_meteor_structure()
+		if aimed != null:
+			var cell: Vector2i = grid.world_to_grid(aimed.global_position) + Vector2i(randi_range(-1, 1), randi_range(-1, 1))
+			cell.y = clampi(cell.y, GridWorld.SURFACE_TOP, GridWorld.Y_MIN)
+			target_pos = grid.grid_to_world(cell)
 	var meteor: Node = _METEOR_SCENE.instantiate()
 	meteor.setup(target_pos, GameManager.get_volcano_damage_multiplier(), GameManager.get_volcano_duration_multiplier())
 	# During a snowstorm, meteors deal impact damage but do not leave fire.

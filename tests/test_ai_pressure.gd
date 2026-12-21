@@ -146,7 +146,7 @@ func test_wave_hunts_visible_field_army_en_route() -> void:
 	_ai._launch_wave_if_ready()
 	for f in wave:
 		assert_eq(f.get("_target_unit"), field_army, "the wave must fight the army it meets on the way")
-	assert_eq(far.get("_target_building"), _building_for(PLAYER),
+	assert_true(WaveHelpers.marching_on(far, _building_for(PLAYER)),
 		"fighters with no visible enemy in hunt range still march on the base")
 
 
@@ -158,7 +158,7 @@ func test_wave_beelines_when_no_field_army_visible() -> void:
 		wave.append(_spawn_fighter(ENEMY, Vector2(700 + i * 8, 16)))
 	_ai._launch_wave_if_ready()
 	for f in wave:
-		assert_eq(f.get("_target_building"), _building_for(PLAYER),
+		assert_true(WaveHelpers.marching_on(f, _building_for(PLAYER)),
 			"nothing visible to hunt: the wave marches on the base")
 
 
@@ -254,7 +254,7 @@ func test_counterattack_fires_when_threat_clears() -> void:
 	attacker.kill()  # defense won — the attackers are dead (fled reads the same)
 	_ai._check_defense_counterattack()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), _building_for(PLAYER),
+		assert_true(WaveHelpers.marching_on(f, _building_for(PLAYER)),
 			"a cleared threat must trigger an immediate counterattack")
 
 
@@ -283,7 +283,7 @@ func test_desperation_lowers_the_launch_threshold() -> void:
 		- Constants.ENEMY_WAVE_DESPERATION_DELAY * GameManager.get_ai_wave_multiplier() - 1.0
 	_ai._launch_wave_if_ready()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), _building_for(PLAYER),
+		assert_true(WaveHelpers.marching_on(f, _building_for(PLAYER)),
 			"a desperate AI below the defend threshold must still raid with what it has")
 
 
@@ -352,7 +352,7 @@ func test_snowstorm_start_triggers_a_timing_attack() -> void:
 		fighters.append(_spawn_fighter(ENEMY, Vector2(700 + i * 8, 16)))
 	WeatherManager.snowstorm_started.emit()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), _building_for(PLAYER),
+		assert_true(WaveHelpers.marching_on(f, _building_for(PLAYER)),
 			"a starting storm shrinks enemy vision: the AI strikes with what it has")
 
 
@@ -364,7 +364,7 @@ func test_volcano_end_triggers_a_timing_attack() -> void:
 		fighters.append(_spawn_fighter(ENEMY, Vector2(700 + i * 8, 16)))
 	WeatherManager.volcano_ended.emit()
 	for f in fighters:
-		assert_eq(f.get("_target_building"), _building_for(PLAYER),
+		assert_true(WaveHelpers.marching_on(f, _building_for(PLAYER)),
 			"right after an eruption the surface is burned and scattered: the AI pounces")
 
 

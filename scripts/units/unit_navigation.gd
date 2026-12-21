@@ -19,7 +19,7 @@ func _follow_path(delta: float) -> void:
 	# larger). Without the step-aware threshold, a large delta (lag spike, high
 	# time scale) plus the separation nudge can orbit the point forever without
 	# ever coming within 2px at the start of a frame.
-	var step: float = unit.data.speed * unit._slow_mult * _weather_speed_mult() * _research_speed_mult() * delta
+	var step: float = unit.data.speed * unit._slow_mult * unit.march_pace * _weather_speed_mult() * _research_speed_mult() * delta
 	if unit.is_underground and unit.data.is_fighter:
 		step *= 0.6
 	var arrive: float = maxf(2.0, step)

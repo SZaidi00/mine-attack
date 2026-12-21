@@ -88,6 +88,8 @@ var _crawlers: AICrawlers
 var _smoothing: AIDifficultySmoothing
 var _elite: AIEliteTactics
 var _defense: AIBaseDefense
+var _waves: AIWaveTactics
+var _pickets: AIPickets
 
 
 func _init() -> void:
@@ -100,6 +102,8 @@ func _init() -> void:
 	_smoothing = AIDifficultySmoothing.new(self)
 	_elite = AIEliteTactics.new(self)
 	_defense = AIBaseDefense.new(self)
+	_waves = AIWaveTactics.new(self)
+	_pickets = AIPickets.new(self)
 
 
 func _ready() -> void:
@@ -201,6 +205,8 @@ func _process(delta: float) -> void:
 			_smart._check_defense_counterattack()
 			_smart._manage_raid()
 			_elite.stream_reinforcements()
+			_waves.run()
+			_pickets.run()
 	if smarts >= 2:
 		_harass_tick += delta
 		if _harass_tick >= AIEliteTactics.harass_interval():

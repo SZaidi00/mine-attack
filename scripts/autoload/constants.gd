@@ -317,9 +317,20 @@ const VOLCANO_DURATION: float = 18.0
 const VOLCANO_METEOR_INTERVAL_BASE: float = 0.9
 const VOLCANO_METEOR_IMPACT_DAMAGE_BASE: int = 35
 const VOLCANO_METEOR_RADIUS_CELLS: float = 1.5
+# Each meteor rolls its blast size: the base radius times a random factor in
+# [MIN, MAX], so impacts (and their fire patches, scaled alike) vary.
+const VOLCANO_METEOR_RADIUS_MULT_MIN: float = 2.0
+const VOLCANO_METEOR_RADIUS_MULT_MAX: float = 3.0
 const VOLCANO_BURN_DPS_BASE: float = 6.0
 const VOLCANO_BURN_DURATION_BASE: float = 9.0
 const VOLCANO_BURN_RADIUS_CELLS: float = 1.0
+# Structures (towers, walls, lanterns) take extra volcano damage so an
+# eruption visibly batters a defensive line, and a share of each eruption's
+# meteors aims at a random built surface structure (either team) instead of
+# a random cell. HQs and mine entries stay protected.
+const VOLCANO_STRUCTURE_IMPACT_MULT: float = 3.0
+const VOLCANO_STRUCTURE_BURN_MULT: float = 2.0
+const VOLCANO_STRUCTURE_AIM_CHANCE: float = 0.4
 
 # ─── RESEARCH TREE (Revamp Phase 6+) ───
 # Timed research bought through ResearchManager (one active research per team,
@@ -961,6 +972,31 @@ const ENEMY_DEFENSE_RECALL_RADIUS: float = 1100.0
 const ENEMY_DEFENSE_LEASH: float = 900.0
 const ENEMY_DEFENSE_RATIO: float = 1.5
 const ENEMY_DEFENSE_MIN: int = 2
+
+# ─── AI wave tactics (spread lanes, cohesion, structure sweeps) ───
+# Smarts tier from which waves fan out over lanes on the way to the front.
+const ENEMY_WAVE_LANES_MIN_TIER: int = 2
+const ENEMY_WAVE_LANES_MIN_MARCHERS: int = 4
+# Muster line: columns short of the midfield line, on the AI's own side.
+const ENEMY_WAVE_STAGING_COLS: int = 4
+# Cohesion: a marcher this far (px, along the march axis) ahead of the
+# wave's rear body slows to ENEMY_WAVE_LEADER_PACE until the rest catch up.
+const ENEMY_WAVE_REGROUP_GAP: float = 220.0
+const ENEMY_WAVE_LEADER_PACE: float = 0.25
+# Structure sweep: wave members on the enemy half break off onto an enemy
+# tower within this radius (px), or a wall within ENEMY_WAVE_WALL_RADIUS.
+const ENEMY_WAVE_TOWER_RADIUS: float = 360.0
+const ENEMY_WAVE_WALL_RADIUS: float = 160.0
+# Peel share of a launching wave sent at remembered structures.
+const ENEMY_WAVE_PEEL_FRACTION: float = 0.6
+
+# ─── AI pickets (spread-out sentries for vision) ───
+# Pickets per smarts tier (index = tier 0..5).
+const ENEMY_PICKET_COUNT: Array[int] = [0, 1, 2, 3, 3, 4]
+# Fighters kept at home before any picket is posted.
+const ENEMY_PICKET_HOME_GUARD: int = 2
+# Post line as a fraction of the base->midfield distance.
+const ENEMY_PICKET_DEPTH: float = 0.55
 # Combat predictor: seconds of abstract focus-fire exchange simulated per call.
 const ENEMY_COMBAT_SIM_DURATION: float = 2.0
 # Wave veto (tier 2+): organic launches below this simulated outcome ratio hold

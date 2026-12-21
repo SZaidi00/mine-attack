@@ -128,7 +128,7 @@ func test_rush_opener_marches_with_a_smaller_army() -> void:
 		wave.append(_spawn_fighter(ENEMY, Vector2(700 + i * 8, 16)))
 	_ai._launch_wave_if_ready()
 	for f in wave:
-		assert_eq(f.get("_target_building"), _building_for(PLAYER),
+		assert_true(WaveHelpers.marching_on(f, _building_for(PLAYER)),
 			"rush marches at 5 where balanced waits for 7")
 
 

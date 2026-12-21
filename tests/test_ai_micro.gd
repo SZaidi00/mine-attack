@@ -130,7 +130,7 @@ func test_focus_fire_leaves_sieges_alone() -> void:
 	f2.call("attack_unit", b)
 	sieger.call("attack_building", _building_for(PLAYER))
 	_ai._run_focus_fire()
-	assert_eq(sieger.get("_target_building"), _building_for(PLAYER), "sieges belong to retaliation logic, not focus fire")
+	assert_true(WaveHelpers.marching_on(sieger, _building_for(PLAYER)), "sieges belong to retaliation logic, not focus fire")
 
 
 # ─── Splash-aware targeting ───
@@ -237,7 +237,7 @@ func test_timing_attack_fires_when_out_economied() -> void:
 	_ai._update_aggression_level()
 	var player_building: Node2D = _building_for(PLAYER)
 	for f in fighters:
-		assert_eq(f.get("_target_building"), player_building, "falling behind economically must trigger a timing attack")
+		assert_true(WaveHelpers.marching_on(f, player_building), "falling behind economically must trigger a timing attack")
 
 
 func test_no_timing_attack_at_parity() -> void:
