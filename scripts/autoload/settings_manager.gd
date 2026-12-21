@@ -43,9 +43,10 @@ func _ready() -> void:
 
 
 ## Window resolution switching only works on desktop; the web canvas is
-## full-bleed and follows the browser window.
+## full-bleed and follows the browser window, and phones/tablets always run
+## fullscreen at the device resolution.
 func is_supported() -> bool:
-	return not OS.has_feature("web")
+	return not OS.has_feature("web") and not PlatformInfo.is_mobile()
 
 
 ## Resolutions that fit the current screen's usable rect (so the dock /
@@ -179,12 +180,32 @@ func set_map_theme(value: String) -> void:
 	setting_changed.emit(&"map_theme")
 
 
+# ---------- Touch controls ----------
+
+const TOUCH_CONTROLS_VALUES: Array[String] = ["auto", "on", "off"]
+
+
+## Touch scheme (tap/drag/pinch, on-screen action bar): "auto" turns it on for
+## phones/tablets and touchscreen browsers; "on"/"off" force it. Read through
+## PlatformInfo.touch_controls_enabled().
+func get_touch_controls() -> String:
+	var value := str(_load_value("controls", "touch_controls", "auto"))
+	return value if value in TOUCH_CONTROLS_VALUES else "auto"
+
+
+func set_touch_controls(value: String) -> void:
+	if value not in TOUCH_CONTROLS_VALUES:
+		value = "auto"
+	_save_value("controls", "touch_controls", value)
+	setting_changed.emit(&"touch_controls")
+
+
 # ---------- Accessibility / gameplay preferences ----------
 
 ## HUD scale, 0.75 (smallest) to 1.5 (largest). 1.0 leaves the 1920x1080
-## logical layout untouched.
+## logical layout untouched; phones/tablets default larger for thumbs.
 func get_ui_scale() -> float:
-	return _load_value("access", "ui_scale", 1.0)
+	return _load_value("access", "ui_scale", PlatformInfo.default_ui_scale())
 
 
 func set_ui_scale(scale: float) -> void:

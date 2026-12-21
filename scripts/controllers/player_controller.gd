@@ -70,10 +70,13 @@ var _camera_helper: PlayerCamera
 var _build_placement: PlayerBuildPlacement
 ## "Play as a unit" (V): direct control of one selected unit.
 var possession: PlayerPossession
+## Phone/tablet gestures (tap / drag-pan / pinch / long-press box select).
+var touch: PlayerTouch
 
 
 func _init() -> void:
 	possession = PlayerPossession.new(self)
+	touch = PlayerTouch.new(self)
 	_selection = PlayerSelection.new(self)
 	_commands = PlayerCommands.new(self)
 	_camera_helper = PlayerCamera.new(self)
@@ -187,12 +190,22 @@ func _validate_setup() -> void:
 
 func _process(_delta: float) -> void:
 	_build_placement._update_ghost()
+	if is_touch_armed():
+		touch.reset()
+	touch.process(_delta)
 	possession.process(_delta)
 	_camera_helper._process_camera(_delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameManager.game_active:
+		return
+
+	# Touch scheme: while no mode is armed, raw finger events drive selection,
+	# orders and the camera, and the emulated mouse copy of the same touch is
+	# dropped so it can't start a box select or a second order. Armed modes
+	# and direct control keep the emulated left-click (a tap places/orders).
+	if PlatformInfo.touch_controls_enabled() and _handle_touch_input(event):
 		return
 
 	# Lantern placement mode: left-click confirms (stays active on an invalid
@@ -304,14 +317,110 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(_Constants.INPUT_KILL_UNITS):
 		kill_selected()
 	elif event.is_action_pressed(_Constants.INPUT_PAUSE):
-		var hud: HUD = get_node_or_null("/root/Main/UI/HUD")
-		if hud != null and hud.is_research_panel_open():
-			hud.toggle_research_panel()
-		else:
-			get_tree().paused = not get_tree().paused
+		toggle_pause()
 
 	if _is_dragging and event is InputEventMouseMotion:
 		_selection._update_selection_box(get_viewport().get_mouse_position())
+
+
+## Esc / Space / the Android Back gesture: close the research panel if it is
+## open, else toggle the pause menu.
+func toggle_pause() -> void:
+	var hud: HUD = get_node_or_null("/root/Main/UI/HUD")
+	if hud != null and hud.is_research_panel_open():
+		hud.toggle_research_panel()
+	else:
+		get_tree().paused = not get_tree().paused
+
+
+## Android Back (quit_on_go_back is off in project.godot): pause in a match.
+## The pause menu stays usable while paused because the HUD always processes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and GameManager.game_active:
+		toggle_pause()
+
+
+# ---------- Touch ----------
+
+## True while a mode that consumes the next (emulated) left-click is active.
+func is_touch_armed() -> bool:
+	return _build_mode != "" or _rally_armed or _spawn_point_armed \
+			or _attack_move_armed or possession.is_active()
+
+
+## Returns true when the event was consumed by the touch scheme.
+func _handle_touch_input(event: InputEvent) -> bool:
+	var emulated_mouse: bool = (event is InputEventMouseButton or event is InputEventMouseMotion) \
+			and event.device == InputEvent.DEVICE_ID_EMULATION
+	if is_touch_armed():
+		# The armed handler consumes the emulated click (a tap places/orders);
+		# gestures stay off until the mode ends or the touch bar cancels it.
+		return false
+	if emulated_mouse:
+		return true
+	return touch.handle_event(event)
+
+
+## Touch camera pan: the ground point under `from_screen` follows the finger
+## to `to_screen` (3D rig when the shell runs, else the 2D camera).
+func touch_pan(from_screen: Vector2, to_screen: Vector2) -> void:
+	var shell: Node3D = Presentation3D.shell(get_tree())
+	if shell != null:
+		shell.touch_pan(from_screen, to_screen)
+	elif camera != null:
+		camera.position += (from_screen - to_screen) / camera.zoom
+		_view_slide_target = Vector2.INF
+
+
+## Touch pinch zoom: factor > 1 means the fingers spread apart (zoom in).
+func touch_zoom(screen_pos: Vector2, factor: float) -> void:
+	if factor <= 0.0:
+		return
+	var shell: Node3D = Presentation3D.shell(get_tree())
+	if shell != null:
+		shell.touch_zoom(screen_pos, factor)
+	elif camera != null:
+		_zoom_factor = clampf(_zoom_factor * factor, _zoom_min, _zoom_max)
+		_camera_helper._apply_zoom()
+
+
+## Touch bar Cancel: back out of whatever is armed, else drop the selection.
+func touch_cancel() -> void:
+	touch.reset()
+	if _build_mode != "":
+		cancel_build_mode()
+	elif _rally_armed:
+		_rally_armed = false
+	elif _spawn_point_armed:
+		_spawn_point_armed = false
+	elif _attack_move_armed:
+		_attack_move_armed = false
+	elif possession.is_active():
+		possession.release()
+	else:
+		_selection._select_units([])
+		_inspected_enemy = null
+
+
+## Touch bar: arm attack-move for the selected fighters (desktop Q).
+func toggle_attack_move() -> void:
+	_toggle_attack_move_arm()
+
+
+## Touch bar: cycle line -> column -> spread (desktop F).
+func cycle_formation() -> void:
+	_cycle_formation()
+
+
+## Touch bar: select every living player fighter (desktop Ctrl+F).
+func select_all_fighters() -> void:
+	_selection._select_units(_selection._filter_fighters(get_tree().get_nodes_in_group("player")))
+
+
+## Touch bar: direct-control strike (desktop Space).
+func possession_strike() -> void:
+	if possession.is_active():
+		possession.strike()
 
 
 # ---------- Direct control ----------

@@ -440,6 +440,10 @@ func _clamp_focus() -> void:
 
 
 func _edge_pan_dir() -> Vector2:
+	# Touch: the emulated mouse rests wherever the last finger lifted, so a tap
+	# near the edge would otherwise pan forever. Fingers pan via touch_pan.
+	if PlatformInfo.touch_controls_enabled():
+		return Vector2.ZERO
 	# Hovering an interactive HUD control (buttons, menus) must not pan.
 	if get_viewport().gui_get_hovered_control() != null:
 		return Vector2.ZERO
@@ -582,6 +586,30 @@ func _zoom_toward(screen_pos: Variant, factor: float) -> void:
 		_focus.z += (anchor.z - _focus.z) * t
 		_clamp_focus()
 	_dolly = new_dolly
+
+
+## Touch drag (PlayerTouch via PlayerController.touch_pan): the ground point
+## under `from_screen` follows the finger to `to_screen`.
+func touch_pan(from_screen: Vector2, to_screen: Vector2) -> void:
+	if _cine_active:
+		return
+	var a: Variant = _terrain_point_at(from_screen)
+	var b: Variant = _terrain_point_at(to_screen)
+	if a == null or b == null:
+		return
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	_focus.x += a.x - b.x
+	_focus.z += a.z - b.z
+	_clamp_focus()
+
+
+## Pinch zoom anchored between the fingers; factor > 1 = spreading = zoom in.
+func touch_zoom(screen_pos: Vector2, factor: float) -> void:
+	if _cine_active or factor <= 0.0:
+		return
+	_zoom_target = -1.0
+	_zoom_toward(screen_pos, 1.0 / factor)
 
 
 ## World-space ground point under a screen position (null = viewport

@@ -102,6 +102,35 @@ static func _make_check(parent: Control, text: String, initial: bool, on_toggle:
 	return check
 
 
+## Touch scheme (tap/drag/pinch + on-screen action bar): Auto turns it on for
+## phones, tablets and touchscreen browsers. Applies live in a match.
+static func _build_touch_row(group: Control) -> OptionButton:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	group.add_child(row)
+	var label := Label.new()
+	label.text = "Touch Controls:"
+	label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	row.add_child(label)
+	var opt := OptionButton.new()
+	opt.name = "TouchControlsOption"
+	opt.custom_minimum_size = Vector2(250, 0)
+	opt.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	var values: Array[String] = SettingsManager.TOUCH_CONTROLS_VALUES
+	var names: Array[String] = ["Auto (recommended)", "On", "Off"]
+	var current := SettingsManager.get_touch_controls()
+	for i in range(values.size()):
+		opt.add_item(names[i])
+		if values[i] == current:
+			opt.select(i)
+	opt.item_selected.connect(func(index: int) -> void:
+		SettingsManager.set_touch_controls(values[index])
+		AudioManager.play("click"))
+	row.add_child(opt)
+	return opt
+
+
 # ─── Display group ───
 
 ## Returns the UI-scale slider so the visibility refresh can resync it.
@@ -295,6 +324,7 @@ static func _build_audio_group(content: VBoxContainer) -> void:
 
 static func _build_controls_group(content: VBoxContainer, root: Control, ui_scale_slider: HSlider) -> void:
 	var group := _make_group(content, "CONTROLS")
+	_build_touch_row(group)
 	var state := {"capturing": ""}
 	var bind_buttons: Dictionary = {}
 	var warning := Label.new()

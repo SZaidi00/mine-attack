@@ -191,7 +191,9 @@ func _build_card() -> void:
 	_add_menu_button(column, "Endless Mode", func(): _choose_mode(true), false)
 	_add_menu_button(column, "Tutorial", func(): _tutorial_panel.visible = true, false)
 	_add_menu_button(column, "Settings", func(): _settings_panel.visible = true, false)
-	_add_menu_button(column, "Quit", func(): get_tree().quit(), false)
+	# iOS apps must not quit themselves (App Store review); Android uses Back.
+	if not PlatformInfo.is_mobile():
+		_add_menu_button(column, "Quit", func(): get_tree().quit(), false)
 
 	var spacer2 := Control.new()
 	spacer2.custom_minimum_size = Vector2(0, 8)
@@ -577,6 +579,19 @@ func _choose_mode(endless: bool) -> void:
 		else:
 			_faction_hint.text = "The enemy's faction is hidden — scout their base to identify it"
 	_show_faction_select()
+
+
+## Android Back (quit_on_go_back is off): close the open overlay or step
+## back to the title card; only Back on the title card leaves the app.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST or not is_inside_tree():
+		return
+	if _settings_panel != null and _settings_panel.visible:
+		_settings_panel.visible = false
+	elif _faction_center != null and _faction_center.visible:
+		_show_main_card()
+	else:
+		get_tree().quit()
 
 
 func _show_faction_select() -> void:

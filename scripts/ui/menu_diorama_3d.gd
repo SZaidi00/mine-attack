@@ -29,7 +29,7 @@ func _ready() -> void:
 	_rng.seed = 4242
 	_viewport = SubViewport.new()
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_2X if not OS.has_feature("web") else Viewport.MSAA_DISABLED
+	_viewport.msaa_3d = Viewport.MSAA_2X if not PlatformInfo.is_low_power() else Viewport.MSAA_DISABLED
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 	_root = Node3D.new()
@@ -125,7 +125,7 @@ func _build_environment() -> void:
 	moon.light_color = Color("#B8C8E6")
 	moon.light_energy = 0.9
 	moon.rotation_degrees = Vector3(-34.0, -38.0, 0.0)
-	moon.shadow_enabled = not OS.has_feature("web")
+	moon.shadow_enabled = not PlatformInfo.is_low_power()
 	moon.directional_shadow_max_distance = 14.0
 	_root.add_child(moon)
 	# Warm rim from the volcano side.
@@ -548,7 +548,7 @@ func _add_flyer(kind: String, team: int, center: Vector3, radius: Vector2, speed
 
 func _build_snow() -> void:
 	var snow := GPUParticles3D.new()
-	snow.amount = 900 if not OS.has_feature("web") else 450
+	snow.amount = 900 if not PlatformInfo.is_low_power() else 450
 	snow.lifetime = 7.0
 	snow.preprocess = 7.0
 	var quad := QuadMesh.new()

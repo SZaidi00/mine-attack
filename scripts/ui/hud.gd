@@ -156,6 +156,9 @@ func _ready() -> void:
 	_build_spawn_point_button()
 	_build_possess_controls()
 	_build_endless_pill()
+	var touch_pc: PlayerController = _get_player_controller()
+	if touch_pc != null:
+		add_child(TouchBar.create(touch_pc))
 
 	_upgrade_button.pressed.connect(_upgrade_miner)
 	for unit_id: String in _fighter_upgrade_buttons:
@@ -240,16 +243,18 @@ func _apply_ui_scale() -> void:
 	var logical: Vector2 = get_viewport_rect().size
 	if logical.x <= 0.0 or logical.y <= 0.0:
 		return
+	# Phones: keep the bars clear of notches and the home indicator.
+	var inset: Vector4 = PlatformInfo.safe_area_insets(get_viewport())
 	var bottom: Control = $BottomBar
 	var bars_min: float = maxf($TopBar.get_combined_minimum_size().x, bottom.get_combined_minimum_size().x)
 	var margins: float = bottom.offset_left - bottom.offset_right
 	if bars_min + margins > 0.0:
-		s = minf(s, logical.x / (bars_min + margins))
+		s = minf(s, (logical.x - inset.x - inset.z) / (bars_min + margins))
 	pivot_offset = Vector2.ZERO
 	scale = Vector2(s, s)
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	position = Vector2.ZERO
-	size = logical / s
+	position = Vector2(inset.x, inset.y)
+	size = (logical - Vector2(inset.x + inset.z, inset.y + inset.w)) / s
 	_ui_scale = s
 
 

@@ -80,9 +80,9 @@ static var quality: Quality = Quality.FANCY
 static var _materials: Dictionary = {}
 
 
-## Web builds default to Standard; desktop to Fancy.
+## Web and mobile builds default to Standard; desktop to Fancy.
 static func auto_detect_quality() -> Quality:
-	if OS.has_feature("web"):
+	if PlatformInfo.is_low_power():
 		return Quality.STANDARD
 	return Quality.FANCY
 
@@ -143,12 +143,15 @@ static func detail_enabled() -> bool:
 ## 3D render scale per preset (applied to the root viewport's scaling_3d).
 ## Potato renders at 3/4 resolution — on weak GPUs this buys more than every
 ## other Potato cut combined. Standard stays native on desktop but drops to
-## 0.85 on web, where fill-rate is the usual bottleneck. Fancy is native.
+## 0.85 on web and 0.75 on phones/tablets (high-DPI panels, fill-rate bound
+## GPUs), where fill-rate is the usual bottleneck. Fancy is native.
 static func render_scale() -> float:
 	match quality:
 		Quality.POTATO:
 			return 0.75
 		Quality.STANDARD:
+			if PlatformInfo.is_mobile():
+				return 0.75
 			return 0.85 if OS.has_feature("web") else 1.0
 	return 1.0
 
@@ -156,7 +159,7 @@ static func render_scale() -> float:
 ## MSAA 2x only on desktop Fancy — on gl_compatibility/web the multisample
 ## cost outweighs the edge cleanup.
 static func msaa_enabled() -> bool:
-	return quality == Quality.FANCY and not OS.has_feature("web")
+	return quality == Quality.FANCY and not PlatformInfo.is_low_power()
 
 
 ## Resolve a settings-panel value ("auto" | "potato" | "standard" | "fancy")
