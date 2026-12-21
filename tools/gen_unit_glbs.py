@@ -418,17 +418,65 @@ def add_dragon(model: UnitModel) -> None:
 
 
 def add_pigeon(model: UnitModel) -> None:
+    """Courier pigeon: plump slate body, team-colored iridescent neck band and
+    flight feathers (the top-down read), fan tail with a dark bar, bright eye,
+    and a message tube in the faction accent strapped to one leg."""
     body = model.body
-    model.ellipsoid(body, "team", (0, 0.062, 0), (0.034, 0.037, 0.052), 12, 7)
-    model.ellipsoid(body, "body", (0, 0.093, -0.039), (0.025, 0.027, 0.027), 10, 6)
-    model.tube(body, "wood", [(0, 0.091, -0.058), (0, 0.089, -0.08)], [0.01, 0.001], 6)
-    for side, name in ((1, "WingL"), (-1, "WingR")):
-        wing = model.node(name, body, (side * 0.027, 0.074, 0))
-        model.triangles(wing, "cloth", [((0, 0, -0.025), (side * 0.09, 0.006, 0.015), (side * 0.025, -0.01, 0.038)), ((0, 0, -0.025), (side * 0.025, -0.01, 0.038), (0, -0.008, 0.025))])
-        model.tube(wing, "accent", [(0, 0, -0.02), (side * 0.085, 0.006, 0.014)], [0.004, 0.001], 5)
-    model.triangles(body, "accent", [((-0.025, 0.064, 0.035), (0.025, 0.064, 0.035), (0, 0.05, 0.088))])
+    # Plump torso, deeper at the breast.
+    model.ellipsoid(body, "cloth", (0, 0.06, 0.006), (0.036, 0.034, 0.06), 14, 8,
+                    lambda t, ph, v: (v[0], v[1] - 0.006 * max(0.0, math.cos(ph)) * (1 if v[2] > 0 else 0), v[2]))
+    model.ellipsoid(body, "team", (0, 0.062, -0.03), (0.031, 0.031, 0.034), 12, 7)
+    # Neck and head.
+    model.tube(body, "team", [(0, 0.072, -0.036), (0, 0.09, -0.047)], [0.022, 0.018], 10)
+    model.ellipsoid(body, "cloth", (0, 0.1, -0.053), (0.021, 0.022, 0.025), 12, 7)
     for side in (-1, 1):
-        model.tube(body, "wood", [(side * 0.013, 0.04, 0), (side * 0.013, 0.006, -0.005)], [0.003, 0.002], 5)
+        model.ellipsoid(body, "glow_eyes", (side * 0.016, 0.105, -0.062), (0.0045, 0.0045, 0.0045), 6, 4)
+    model.tube(body, "wood", [(0, 0.1, -0.075), (0, 0.096, -0.094)], [0.0065, 0.001], 6)
+    # Wings: covert layer (slate) over team-colored flight feathers, with
+    # separated primary tips so the silhouette reads as feathers.
+    for side, name in ((1, "WingL"), (-1, "WingR")):
+        wing = model.node(name, body, (side * 0.028, 0.08, -0.004))
+        s = side
+        root_f = (0.0, 0.0, -0.032)
+        root_b = (0.0, -0.002, 0.034)
+        wrist = (s * 0.075, 0.012, -0.022)
+        covert_b = (s * 0.06, 0.004, 0.03)
+        model.triangles(wing, "cloth", [(root_f, wrist, covert_b), (root_f, covert_b, root_b)])
+        # Primaries fan from the wrist.
+        tips = [(s * 0.165, 0.004, 0.0), (s * 0.158, 0.0, 0.022), (s * 0.145, -0.003, 0.042), (s * 0.125, -0.005, 0.058)]
+        prev = (s * 0.14, 0.008, -0.02)
+        for i, tip in enumerate(tips):
+            base_back = (s * (0.08 + 0.004 * i), 0.006 - 0.002 * i, -0.012 + 0.014 * i)
+            model.triangles(wing, "team", [(wrist, prev, tip), (wrist, tip, base_back)])
+            prev = tip
+        # Secondaries along the trailing edge.
+        secondaries = [(s * 0.1, -0.006, 0.066), (s * 0.075, -0.007, 0.07), (s * 0.045, -0.006, 0.064), (s * 0.015, -0.004, 0.052)]
+        prev = (s * 0.125, -0.005, 0.058)
+        for tip in secondaries:
+            model.triangles(wing, "team", [(covert_b, prev, tip)])
+            prev = tip
+        model.triangles(wing, "team", [(covert_b, prev, root_b)])
+        # Leading-edge bone.
+        model.tube(wing, "cloth", [root_f, wrist, (s * 0.14, 0.008, -0.02)], [0.006, 0.004, 0.001], 5)
+    # Fan tail with a dark terminal bar.
+    fan = [(-0.034, 0.05, 0.108), (-0.018, 0.049, 0.118), (0.0, 0.049, 0.122), (0.018, 0.049, 0.118), (0.034, 0.05, 0.108)]
+    root = (0.0, 0.058, 0.048)
+    prev = (-0.02, 0.058, 0.05)
+    for tip in fan:
+        model.triangles(body, "team", [(root, prev, tip)])
+        prev = tip
+    model.triangles(body, "team", [(root, prev, (0.02, 0.058, 0.05))])
+    bar = [(x * 1.1, y - 0.0005, 0.1 + (z - 0.1) * 1.25) for x, y, z in fan]
+    for i in range(len(fan) - 1):
+        model.triangles(body, "body", [(fan[i], bar[i], bar[i + 1]), (fan[i], bar[i + 1], fan[i + 1])])
+    # Legs and feet.
+    for side in (-1, 1):
+        model.tube(body, "wood", [(side * 0.013, 0.04, 0.002), (side * 0.013, 0.006, -0.004)], [0.0035, 0.0025], 5)
+        for toe in (-0.4, 0.0, 0.4):
+            model.tube(body, "wood", [(side * 0.013, 0.004, -0.004), (side * 0.013 + math.sin(toe) * 0.012, 0.001, -0.004 - math.cos(toe) * 0.012)], [0.002, 0.0012], 4)
+    # Message tube (faction accent) with a red wax cap.
+    model.tube(body, "accent", [(0.019, 0.026, -0.006), (0.019, 0.026, 0.02)], [0.0065, 0.0065], 8)
+    model.ellipsoid(body, "steel", (0.019, 0.026, -0.008), (0.006, 0.006, 0.003), 6, 4)
 
 
 def add_crawler(model: UnitModel) -> None:
@@ -658,7 +706,7 @@ def validate(path: Path) -> dict[str, float | int]:
     if abs(minimum[1]) > 0.0001:
         raise ValueError(f"{path.name}: base min-y is {minimum[1]:.5f}, expected 0")
     height = maximum[1] - minimum[1]
-    bands = {"dragon": (0.66, 0.74), "pigeon": (0.10, 0.14), "crawler": (0.14, 0.18)}
+    bands = {"dragon": (0.66, 0.74), "pigeon": (0.15, 0.19), "crawler": (0.14, 0.18)}
     low, high = bands.get(path.stem, (0.34, 0.405))
     if not low <= height <= high:
         raise ValueError(f"{path.name}: height {height:.4f} outside {low}..{high}")
@@ -676,7 +724,7 @@ def generate() -> list[tuple[str, dict[str, float | int]]]:
         model = UnitModel(kind)
         BUILDERS[kind](model)
         add_factions(model, *FACTION_ARGS[kind])
-        target_height = {"miner": 0.38, "swordsman": 0.39, "archer": 0.37, "wizard": 0.40, "dragon": 0.70, "pigeon": 0.12, "engineer": 0.36, "crawler": 0.16}[kind]
+        target_height = {"miner": 0.38, "swordsman": 0.39, "archer": 0.37, "wizard": 0.40, "dragon": 0.70, "pigeon": 0.17, "engineer": 0.36, "crawler": 0.16}[kind]
         model.normalize_height(target_height)
         path = OUT_DIR / f"{kind}.glb"
         path.write_bytes(GLBWriter().write(model))

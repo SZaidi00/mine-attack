@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cq14wgc0hkita"
-path="res://.godot/imported/prop_boulder_prop_boulder_atlas.png-142cf884c3b0a8e3002bac228a9a5a7d.ctex"
+path.s3tc="res://.godot/imported/prop_boulder_prop_boulder_atlas.png-142cf884c3b0a8e3002bac228a9a5a7d.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_boulder_prop_boulder_atlas.png-142cf884c3b0a8e3002bac228a9a5a7d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "829af28aa0ad81ee0c98bb5b622cdc3a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/props/prop_boulder_prop_boulder_atlas.png"
-dest_files=["res://.godot/imported/prop_boulder_prop_boulder_atlas.png-142cf884c3b0a8e3002bac228a9a5a7d.ctex"]
+dest_files=["res://.godot/imported/prop_boulder_prop_boulder_atlas.png-142cf884c3b0a8e3002bac228a9a5a7d.s3tc.ctex", "res://.godot/imported/prop_boulder_prop_boulder_atlas.png-142cf884c3b0a8e3002bac228a9a5a7d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

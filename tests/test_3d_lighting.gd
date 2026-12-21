@@ -83,7 +83,7 @@ func test_audio_listener_3d_exists_and_is_current() -> void:
 
 # ─── §2.4 weather-reactive moods ───
 
-func test_volcano_eruption_cools_light_and_back() -> void:
+func test_volcano_eruption_warms_light_and_back() -> void:
 	await _settle_overcast()
 	var base_energy: float = _sun.light_energy
 	var base_ambient: float = _env.ambient_light_energy
@@ -96,11 +96,11 @@ func test_volcano_eruption_cools_light_and_back() -> void:
 				and _sun.light_energy < base_energy - 0.05 \
 				and _env.ambient_light_energy < base_ambient - 0.1 \
 				and _env.fog_density > base_fog + 0.01 \
-				and _sun.light_color.b > _sun.light_color.r \
-				and _env.ambient_light_color.b > _env.ambient_light_color.r:
+				and _sun.light_color.r > _sun.light_color.b \
+				and _env.ambient_light_color.r > _env.ambient_light_color.b:
 			shifted = true
 			break
-	assert_true(shifted, "eruption cools the key and adds a full-view ash haze")
+	assert_true(shifted, "eruption drops to an ember-dusk key with a full-view ash haze")
 	WeatherManager.force_volcano_end()
 	var restored := false
 	for i in range(120):

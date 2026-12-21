@@ -147,6 +147,19 @@ func test_tower_invulnerable_while_building_then_fires() -> void:
 	assert_lt(enemy.get("hp"), enemy.data.max_hp, "tower shot the intruder")
 
 
+func test_projectile_still_hits_when_a_frame_is_slow() -> void:
+	var enemy: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, _grid.grid_to_world(Vector2i(-12, 0)))
+	enemy.set_process(false)
+	var proj: Node2D = load("res://scenes/projectile.tscn").instantiate()
+	proj.set("team", PLAYER)
+	proj.set("homing_target", enemy)
+	proj.position = enemy.get_combat_position() + Vector2(11, 0)
+	_main.get_node("Projectiles").add_child(proj)
+	# 25 fps: the last 12 px step is longer than the 8 px hit radius.
+	proj._process(0.04)
+	assert_lt(enemy.get("hp"), enemy.data.max_hp, "a slow frame must not turn a hit into a miss")
+
+
 func test_tower_prioritizes_fighters_over_miners() -> void:
 	_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0)))
 	var tower: Node2D = get_tree().get_nodes_in_group("towers")[0]

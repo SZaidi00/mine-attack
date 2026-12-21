@@ -115,6 +115,18 @@ func test_player_base_area_visible_at_match_start() -> void:
 	assert_eq(_grid.fog_state_at(PLAYER, base_cell), 2, "own building must light its surroundings")
 
 
+func test_own_mine_entry_lights_its_surroundings() -> void:
+	await wait_seconds(0.1)
+	var entry: Node2D = _main.get_node("World/PlayerMineEntry")
+	var cell: Vector2i = _grid.world_to_grid(entry.global_position)
+	assert_eq(_grid.fog_state_at(PLAYER, cell), 2, "the mine mouth is never in the dark")
+	assert_eq(_grid.fog_state_at(PLAYER, cell + Vector2i(Constants.VISION_MINE_ENTRY, 0)), 2,
+		"the entry reveals a small radius around it")
+	var enemy_entry: Node2D = _main.get_node("World/EnemyMineEntry")
+	assert_eq(_grid.fog_state_at(PLAYER, _grid.world_to_grid(enemy_entry.global_position)), 0,
+		"the enemy's mine entry gives the player no sight")
+
+
 func test_enemy_base_area_fogged_at_match_start() -> void:
 	await wait_seconds(0.1)
 	var base_cell: Vector2i = _main.get("map_definition").enemy_building_cell
@@ -315,14 +327,14 @@ func test_underground_lantern_lights_only_underground() -> void:
 
 
 func test_surface_lantern_lights_only_surface() -> void:
-	# Far-backfield column: the underground probe must be deterministically
-	# unseen (probing under the shaft column relied on miners not having
-	# descended yet, which the centered base invalidated).
-	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-45, 1)), 0, "precondition: the backfield tunnel is unseen")
-	_place_built_lantern("lantern", Vector2i(-45, 0))
+	# Quiet own-half midfield column: the underground probe must be
+	# deterministically unseen (clear of the base's underground vision source
+	# and the shaft crew).
+	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, 1)), 0, "precondition: the backfield tunnel is unseen")
+	_place_built_lantern("lantern", Vector2i(-18, 0))
 	await wait_seconds(0.1)
-	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-44, 0)), 2, "surface lantern lights the surface row")
-	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-45, 1)), 0, "surface lantern must NOT light the tunnels below")
+	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-17, 0)), 2, "surface lantern lights the surface row")
+	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, 1)), 0, "surface lantern must NOT light the tunnels below")
 
 
 func test_miner_lights_only_current_layer() -> void:
@@ -362,13 +374,13 @@ func test_built_tower_is_a_surface_vision_source() -> void:
 
 
 func test_built_tower_lights_only_surface() -> void:
-	# Same backfield-column hermetic setup as the lantern layer-lock test.
-	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-45, 1)), 0, "precondition: the backfield tunnel is unseen")
-	_place_tower(Vector2i(-45, 0))
+	# Same quiet-column hermetic setup as the lantern layer-lock test.
+	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, 1)), 0, "precondition: the backfield tunnel is unseen")
+	_place_tower(Vector2i(-18, 0))
 	await wait_seconds(0.1)
-	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-45, -4)), 2,
+	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, -4)), 2,
 		"tower lights a surface cell at its TOWER_VISION edge")
-	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-45, GridWorld.Y_MIN + 1)), 0,
+	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, GridWorld.Y_MIN + 1)), 0,
 		"tower must NOT light the underground cell directly below")
 
 

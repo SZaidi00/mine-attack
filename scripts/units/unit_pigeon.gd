@@ -52,6 +52,21 @@ func _process(delta: float) -> void:
 				_enemy_target = Vector2.ZERO
 
 
+## Direct control: fly along `dir` (zero = hover in place). The patrol
+## resumes from a fresh outbound leg when control is released.
+func steer(dir: Vector2, delta: float) -> void:
+	_state = State.FLY_TO_ENEMY
+	_enemy_target = Vector2.ZERO
+	if dir == Vector2.ZERO:
+		return
+	_move_toward(unit.global_position + dir * 200.0, delta)
+	# Stay over the surface band.
+	var cell := GridWorld.CELL_SIZE
+	unit.global_position = Vector2(
+		clampf(unit.global_position.x, GridWorld.X_MIN * cell, (GridWorld.X_MAX + 1) * cell),
+		clampf(unit.global_position.y, GridWorld.SURFACE_TOP * cell, (GridWorld.Y_MIN + 1) * cell))
+
+
 func _move_toward(target: Vector2, delta: float) -> void:
 	var dir: Vector2 = target - unit.global_position
 	var step: float = unit.data.speed * delta

@@ -25,6 +25,9 @@ signal spawn_point_changed(has_point: bool)
 @export var width_cells: int = 6
 @export var height_cells: int = 5
 
+# Endless mode: the enemy base cannot fall (the match ends only when the
+# player's base does). Set by EndlessDirector.
+var invulnerable: bool = false
 var _hp: int = max_hp
 var _base_max_hp: int = max_hp  # Earth Shield research adds on top of this.
 var _queue: Array = []  # { id: String, data: UnitData, remaining: float }
@@ -357,20 +360,32 @@ func _spawn_front(_unit_id: String, data: UnitData, paid_cost: int = -1) -> void
 
 func _spawn_position() -> Vector2:
 	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
-	var base: Vector2 = global_position + Vector2(dir * (width_cells * GridWorld.CELL_SIZE / 2.0 + 24), 0)
+	# Multi-row bands spawn on the base's middle lane; the legacy 1-row board
+	# keeps its original origin-height spawn.
+	var spawn_y: float = _front_row_world_y() if GridWorld.SURFACE_ROWS > 1 else global_position.y
+	var base: Vector2 = Vector2(global_position.x + dir * (width_cells * GridWorld.CELL_SIZE / 2.0 + 24), spawn_y)
 	# Phase 3.4: slight spawn offset so multiple trained units don't stack into one sprite.
 	return base + Vector2(randf_range(-8, 8), randf_range(-6, 6))
+
+
+## World y of the walkable lane units use beside the base: the body's middle
+## row, clamped into the surface band. On the wide board the base stands
+## mid-band so this is its center row; the legacy 1-row band clamps to row 0.
+func _front_row_world_y() -> float:
+	var origin_row: int = floori(global_position.y / GridWorld.CELL_SIZE)
+	var mid_row: int = origin_row - int(ceil(height_cells / 2.0))
+	var row: int = clampi(mid_row, GridWorld.SURFACE_TOP, GridWorld.Y_MIN)
+	return (row + 0.5) * GridWorld.CELL_SIZE
 
 
 func _add_deposit_point() -> void:
 	_deposit_point = Marker2D.new()
 	_deposit_point.name = "DepositPoint"
 	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
-	# On the walkable front surface row (row 0), just outside the front edge
-	# facing the mine — whatever row the building body itself sits on (the
-	# wide profile centers the base in the band; legacy sits it on row 0, and
-	# the formula below then yields the same 32px offset as before).
-	var front_row_local_y: float = (GridWorld.Y_MIN + 0.5) * GridWorld.CELL_SIZE - global_position.y
+	# On the base's middle lane, just outside the front edge facing the mine
+	# (the wide profile centers the base in the band; legacy clamps to row 0,
+	# yielding the same 32px offset as before).
+	var front_row_local_y: float = _front_row_world_y() - global_position.y
 	_deposit_point.position = Vector2(
 		dir * (width_cells * GridWorld.CELL_SIZE / 2.0 + GridWorld.CELL_SIZE * 0.5),
 		front_row_local_y
@@ -410,7 +425,7 @@ func _spawn_coin_popup(amount: int) -> void:
 
 
 func take_damage(amount: int) -> void:
-	if _destroyed:
+	if _destroyed or invulnerable:
 		return
 	_hp -= amount
 	_last_damage_time = GameManager.match_time

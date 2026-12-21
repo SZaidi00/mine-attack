@@ -142,6 +142,20 @@ func test_smarts_flips_only_at_a_full_half_step() -> void:
 		"behavior tier takes the rounded effective tier's row at the half step")
 
 
+func test_smoothing_between_easy_and_normal_passes_through_tier_one() -> void:
+	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
+	GameManager.nudge_difficulty(-0.5)
+	assert_eq(GameManager.get_difficulty_modifiers().smarts, 1,
+		"an eased Normal AI drops its advanced tactics first, keeping focus fire and retreat")
+	GameManager.nudge_difficulty(-0.5)
+	assert_eq(GameManager.get_difficulty_modifiers().smarts, 0, "a full step lands on Easy's tier")
+	GameManager.reset()  # clears the offset; the difficulty pick survives
+	GameManager.set_difficulty(GameManager.Difficulty.EASY)
+	GameManager.nudge_difficulty(0.5)
+	assert_eq(GameManager.get_difficulty_modifiers().smarts, 1,
+		"a toughened Easy AI gains the basic tactics before the full Normal suite")
+
+
 func test_reset_zeroes_the_offset() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 	GameManager.nudge_difficulty(0.75)

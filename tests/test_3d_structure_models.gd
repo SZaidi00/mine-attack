@@ -285,12 +285,18 @@ func test_lantern_light_scales_with_tier() -> void:
 	var world_scale: float = StructureProxy3D.WORLD_SCALE
 	assert_almost_eq(light.omni_range, Constants.LANTERN_T1_VISION * GridWorld.CELL_SIZE * world_scale,
 		0.001, "T1 light radius matches T1 vision")
-	assert_almost_eq(light.light_energy, 0.8, 0.001, "T1 energy")
+	assert_almost_eq(light.light_energy, 0.6, 0.001, "T1 energy")
 
 	lantern.upgraded.emit(3)
 	assert_almost_eq(light.omni_range, Constants.LANTERN_T3_VISION * GridWorld.CELL_SIZE * world_scale,
 		0.001, "upgraded light radius matches T3 vision")
-	assert_almost_eq(light.light_energy, 1.6, 0.001, "T3 energy")
+	assert_almost_eq(light.light_energy, 1.0, 0.001, "T3 energy")
+	var flicker := light.get_child(light.get_child_count() - 1) as LanternFlicker3D
+	assert_not_null(flicker, "the lamp flickers")
+	assert_almost_eq(flicker.base_energy, 1.0, 0.001, "flicker wanders around the tier energy")
+	for i in range(40):
+		var e: float = flicker.energy_at(i * 0.37)
+		assert_true(e > 0.7 and e < 1.1, "flicker stays subtle (%.3f)" % e)
 	assert_almost_eq(light.light_color.r, ArtStyle3D.PALETTE.lamp_warm.r, 0.001,
 		"light burns warm")
 
@@ -324,7 +330,7 @@ func test_underground_lantern_burns_smaller_and_shadowless() -> void:
 		return
 	assert_almost_eq(light.omni_range, Constants.UNDERGROUND_LANTERN_VISION * GridWorld.CELL_SIZE * StructureProxy3D.WORLD_SCALE,
 		0.001, "underground radius matches underground lantern vision")
-	assert_almost_eq(light.light_energy, 2.4, 0.001, "underground light reads against the near-dark mood")
+	assert_almost_eq(light.light_energy, 0.9, 0.001, "underground light reads against the near-dark mood")
 	assert_false(light.shadow_enabled, "underground lanterns never cast shadows")
 	var pool := proxy.get_node_or_null("LanternPool") as MeshInstance3D
 	assert_not_null(pool, "a cheap ground glow makes the pool readable over empty tunnels")
@@ -412,11 +418,27 @@ func test_surface_lantern_uses_imported_lamp() -> void:
 		"procedural head contract preserved underground")
 
 
-func test_mine_entry_imported_headframe_centers_on_the_shaft() -> void:
+func test_mine_entry_is_a_timber_portal_on_the_shaft() -> void:
 	var proxy := StructureProxy3D.create(_main.get_node("World/PlayerMineEntry"), _grid)
 	autofree(proxy)
-	assert_not_null(proxy._model_wrapper, "Fancy builds the imported headframe")
-	assert_almost_eq(proxy._model_wrapper.position.x, 0.0, 0.001,
-		"cell-centered model shares the shaft column's x position")
-	assert_almost_eq(proxy._model_wrapper.position.z, 0.0, 0.001,
-		"cell-centered model shares the shaft column's surface position")
+	assert_null(proxy._model_wrapper, "the winding-wheel headframe is gone")
+	var frame := proxy.get_node_or_null("PortalFrame") as Node3D
+	assert_not_null(frame, "the entrance is a framed portal")
+	if frame == null:
+		return
+	assert_almost_eq(frame.position.x, 0.0, 0.001, "portal sits on the shaft column")
+	assert_lt(frame.rotation.x, 0.0, "portal leans back toward the RTS camera")
+	assert_not_null(proxy.get_node_or_null("PortalLight"), "Fancy lights the portal")
+
+
+func test_mine_entry_and_ladder_belong_to_one_layer_each() -> void:
+	var entry := StructureProxy3D.create(_main.get_node("World/PlayerMineEntry"), _grid)
+	autofree(entry)
+	assert_false(entry._underground_structure, "the portal is surface-only")
+	var ladders := _main.get_node("World/Ladders").get_children()
+	assert_gt(ladders.size(), 0, "the match starts with ladders")
+	if ladders.is_empty():
+		return
+	var ladder := StructureProxy3D.create(ladders[0], _grid)
+	autofree(ladder)
+	assert_true(ladder._underground_structure, "the ladder never lies across the snow")

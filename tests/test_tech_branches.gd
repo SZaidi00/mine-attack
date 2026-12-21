@@ -121,7 +121,7 @@ func test_surface_war_speeds_up_surface_fighters() -> void:
 # ─── Reinforced Pack: cave-in push immunity ───
 
 func test_reinforced_pack_miner_braces_against_cave_in_push() -> void:
-	var center: Vector2i = Vector2i(-20, 10)
+	var center: Vector2i = _beside_shaft(10)
 	var packed: Node2D = _spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, _grid.grid_to_world(center))
 	packed.is_underground = true
 	packed.set("hp", 500)  # survive the collapse damage for the assertion
@@ -511,7 +511,7 @@ func test_total_war_raises_fighter_damage_and_structure_counts() -> void:
 
 func test_deep_fortress_extends_underground_lantern_vision() -> void:
 	EconomyManager.add_coin(PLAYER, 1000)
-	var source_cell: Vector2i = _main.get("map_definition").player_mine_cell + Vector2i(0, 8)
+	var source_cell: Vector2i = _main.get("map_definition").player_mine_cell * Vector2i(1, 0) + Vector2i(0, 3)
 	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(source_cell)), "underground lantern places")
 	var lantern: Node2D = get_tree().get_nodes_in_group("lanterns")[0]
 	lantern._build_progress = 999.0
@@ -534,3 +534,9 @@ func test_storm_dragon_makes_dragons_weather_immune() -> void:
 	assert_eq(WeatherManager.get_speed_multiplier(dragon), 1.0, "storm dragon ignores storm speed penalty")
 	assert_eq(WeatherManager.get_unit_vision_multiplier(dragon), 1.0, "storm dragon ignores storm vision penalty")
 	WeatherManager.force_snowstorm_end()
+
+
+## A rock cell five columns west of the player's mine shaft: the shaft gives
+## cave-in pushes a walkable escape within reach, whatever the map layout.
+func _beside_shaft(depth: int) -> Vector2i:
+	return Vector2i(_main.get("map_definition").player_mine_cell.x - 5, depth)

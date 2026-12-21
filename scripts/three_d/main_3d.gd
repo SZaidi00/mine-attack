@@ -22,7 +22,8 @@ const EFFECTS_3D_SCRIPT: GDScript = preload("res://scripts/three_d/effects_3d.gd
 ## 3D units per 2D pixel. The map is ~3232x1000 px, i.e. ~32x10 units.
 const WORLD_SCALE: float = 0.01
 const SURFACE_PITCH_DEGREES: float = 55.0
-const UNDERGROUND_PITCH_DEGREES: float = 82.5
+## Steep enough to read the mine as a plan, shallow enough to show tunnel walls.
+const UNDERGROUND_PITCH_DEGREES: float = 68.0
 ## 3D rework Phase 2: narrow vertical FOV (Godot's default is 75). The SC2/
 ## TAB trick — apparent size at the same dolly jumps ~1.6x and the board
 ## stops reading like a tilted diorama. Same for every quality preset;
@@ -36,9 +37,20 @@ const DOLLY_MAX: float = 16.0
 const UNDERGROUND_DOLLY_MAX: float = 10.0
 const DOLLY_WHEEL_STEP: float = 1.1
 const DOLLY_START: float = 12.0
+## Each layer keeps its own zoom; the mine opens closer than the battlefield.
+const UNDERGROUND_DOLLY_START: float = 7.0
 const VIEW_TWEEN_DURATION: float = 0.25
 const PAN_SPEED: float = 10.0
+## Edge pan: the hot zone is at least EDGE_PAN_MARGIN px and grows with the
+## viewport width (ultrawide), and pan speed ramps from EDGE_PAN_MIN_STRENGTH
+## at the zone's inner edge to full speed at the screen border.
 const EDGE_PAN_MARGIN: float = 24.0
+const EDGE_PAN_MARGIN_FRACTION: float = 0.012
+const EDGE_PAN_MIN_STRENGTH: float = 0.35
+## Wheel/keyboard zoom eases toward its target at this exponential rate (1/s).
+const ZOOM_SMOOTH_RATE: float = 14.0
+## Home / End jump glides.
+const GLIDE_DURATION: float = 0.35
 ## Endgame cinematic: on game_over the rig swoops to the collapsing base and
 ## pushes in while GameManager's win slow-mo owns the time scale. The swoop
 ## runs on wall-clock time (the slow-mo must not stretch it) and is skipped
@@ -64,9 +76,20 @@ var _focus: Vector3 = Vector3.ZERO
 var _surface_focus: Vector3
 var _underground_focus: Vector3
 var _dolly: float = DOLLY_START
+## Zoom remembered for the layer that is not on screen.
+var _other_view_dolly: float = UNDERGROUND_DOLLY_START
 var _pitch_degrees: float = SURFACE_PITCH_DEGREES
 var _underground_view: bool = false
 var _view_tween: Tween
+## Smooth-zoom state: target dolly (-1 = idle) and the cursor the zoom anchors on.
+var _zoom_target: float = -1.0
+var _zoom_screen: Variant = null
+var _glide_tween: Tween
+var _mine_lights: MineLights3D
+var _depth_ruler: DepthRuler
+var _vignette: ZoomVignette
+var _storm_overlay: StormOverlay
+var _storm_readout: StormReadout
 var _shake: float = 0.0
 var _breach_played: bool = false
 ## Endgame cinematic state: the ground point of the first base collapse
@@ -80,6 +103,14 @@ var _cine_to_focus := Vector3.ZERO
 var _cine_from_dolly := 0.0
 
 
+## Cosmetic map theme: resolved before any World3D child builds meshes.
+## "random" follows a pinned map seed (Play Again replays the same look) and
+## rolls fresh otherwise.
+func _enter_tree() -> void:
+	var roll: int = GameManager.map_seed if GameManager.map_seed_locked else randi()
+	MapTheme3D.apply(MapTheme3D.resolve(GameManager.map_theme_request, roll))
+
+
 func _ready() -> void:
 	# §2.7: the quality preset gates shadows/post/particles globally. The
 	# Settings panel can override the platform auto-detect (persisted as
@@ -87,6 +118,15 @@ func _ready() -> void:
 	ArtStyle3D.apply_quality(ArtStyle3D.quality_from_string(SettingsManager.get_graphics_quality()))
 	_camera = $CameraRig/Camera3D
 	_camera.fov = CAMERA_FOV
+	_vignette = ZoomVignette.new()
+	_vignette.name = "ZoomVignette"
+	add_child(_vignette)
+	_storm_overlay = StormOverlay.new()
+	_storm_overlay.name = "StormOverlay"
+	add_child(_storm_overlay)
+	_storm_readout = StormReadout.new()
+	_storm_readout.name = "StormReadout"
+	add_child(_storm_readout)
 	_terrain = $World3D/Terrain3D
 	_proxies = $World3D/EntityProxies
 
@@ -153,6 +193,10 @@ func _ready() -> void:
 	_selection_rings = $World3D/SelectionRings3D
 	_projectile_proxies = $World3D/ProjectileProxies3D
 	_projectile_proxies.setup(grid)
+	# Dragon breath sets the board's trees alight (presentation only).
+	var detail: TerrainDetail3D = _terrain.get("detail")
+	if detail != null and detail.fire != null:
+		_projectile_proxies.flame_landed.connect(detail.fire.ignite_at)
 	# 3D rework Phase 5: meteors/burning-ground decals/event-zone warnings.
 	_event_proxies = $World3D/EventProxies3D
 	_event_proxies.setup(grid)
@@ -163,6 +207,14 @@ func _ready() -> void:
 	# underground view (snapshots on the Tab switch, hidden on the surface).
 	_ghost = $World3D/GhostLayer3D
 	_ghost.setup(grid)
+	_mine_lights = MineLights3D.new()
+	_mine_lights.name = "MineLights3D"
+	$World3D.add_child(_mine_lights)
+	_mine_lights.setup(entry)
+	_depth_ruler = DepthRuler.new()
+	_depth_ruler.name = "DepthRuler"
+	add_child(_depth_ruler)
+	_depth_ruler.setup(_camera)
 
 	# Endgame cinematic wiring: the losing building leaves the "buildings"
 	# group before GameManager.game_over fires, so the collapse site comes
@@ -230,21 +282,31 @@ func _to_ground(pos2d: Vector2) -> Vector3:
 
 func _process(delta: float) -> void:
 	if _cine_active:
+		_zoom_target = -1.0
 		_step_cinematic()
 	else:
-		_pan(delta)
+		var possessed: Unit = _pc.get_possessed_unit() if _pc != null and is_instance_valid(_pc) else null
+		if possessed != null:
+			_follow_unit(possessed, delta)
+		else:
+			_pan(delta)
+		_step_zoom(delta)
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - 4.0 * delta)
 	_sync_camera()
 
 
 func _sync_camera() -> void:
-	# Dolly is the horizontal distance; pitch controls the derived height and
-	# tweens from the surface dolly to the near-top-down underground plane.
-	var height: float = _dolly * tan(deg_to_rad(_pitch_degrees))
+	# Dolly is the horizontal distance at the surface pitch. The slant distance
+	# it implies is kept at every pitch, so a steeper view looks down more
+	# without also backing away from the board.
+	var distance: float = _dolly / cos(deg_to_rad(SURFACE_PITCH_DEGREES))
+	var pitch: float = deg_to_rad(_pitch_degrees)
 	$CameraRig.position = _focus + _shake_offset()
-	_camera.position = Vector3(0.0, height, _dolly)
+	_camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * distance
 	_camera.rotation_degrees = Vector3(-_pitch_degrees, 0.0, 0.0)
+	if _vignette != null:
+		_vignette.set_dolly(_dolly)
 
 
 ## §2.5 juice: register a world-event rumble. Max-wins like the 2D
@@ -345,10 +407,22 @@ func _pan(delta: float) -> void:
 		dir = _edge_pan_dir()
 	if dir == Vector2.ZERO:
 		return
+	# Manual panning takes over from any Home/End glide in flight.
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
 	# Pan speed scales with dolly so zoomed-out traversal isn't tedious.
 	var speed: float = PAN_SPEED * (_dolly / DOLLY_START)
 	_focus.x += dir.x * speed * delta
 	_focus.z += dir.y * speed * delta
+	_clamp_focus()
+
+
+## Direct control: the rig glides after the possessed unit.
+func _follow_unit(unit: Unit, delta: float) -> void:
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	var target := Vector3(unit.global_position.x * WORLD_SCALE, _focus.y, unit.global_position.y * WORLD_SCALE)
+	_focus = _focus.lerp(target, minf(1.0, delta * 5.0))
 	_clamp_focus()
 
 
@@ -369,22 +443,38 @@ func _edge_pan_dir() -> Vector2:
 	# Hovering an interactive HUD control (buttons, menus) must not pan.
 	if get_viewport().gui_get_hovered_control() != null:
 		return Vector2.ZERO
-	var window_size: Vector2i = get_window().size
-	if window_size.x <= 0:
+	# Viewport coordinates (mouse and visible rect share a space, unlike the
+	# physical window size under canvas_items stretch).
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	if view.x <= 0.0:
 		return Vector2.ZERO
 	var mouse: Vector2 = get_viewport().get_mouse_position()
-	if mouse.x < 0.0 or mouse.y < 0.0 or mouse.x > window_size.x or mouse.y > window_size.y:
+	return edge_pan_vector(mouse, view)
+
+
+## Pure edge-pan math (testable): per-axis ramped pan input in [-1, 1] for a
+## mouse position inside a viewport, or zero outside it / in the interior.
+static func edge_pan_vector(mouse: Vector2, view: Vector2) -> Vector2:
+	if mouse.x < 0.0 or mouse.y < 0.0 or mouse.x > view.x or mouse.y > view.y:
 		return Vector2.ZERO
-	var dir := Vector2.ZERO
-	if mouse.x < EDGE_PAN_MARGIN:
-		dir.x -= 1.0
-	elif mouse.x > window_size.x - EDGE_PAN_MARGIN:
-		dir.x += 1.0
-	if mouse.y < EDGE_PAN_MARGIN:
-		dir.y -= 1.0
-	elif mouse.y > window_size.y - EDGE_PAN_MARGIN:
-		dir.y += 1.0
-	return dir
+	var margin: float = maxf(EDGE_PAN_MARGIN, view.x * EDGE_PAN_MARGIN_FRACTION)
+	return Vector2(
+		_edge_axis(mouse.x, view.x, margin),
+		_edge_axis(mouse.y, view.y, margin))
+
+
+static func _edge_axis(pos: float, size: float, margin: float) -> float:
+	var depth: float
+	var sign_: float
+	if pos < margin:
+		depth = (margin - pos) / margin
+		sign_ = -1.0
+	elif pos > size - margin:
+		depth = (pos - (size - margin)) / margin
+		sign_ = 1.0
+	else:
+		return 0.0
+	return sign_ * lerpf(EDGE_PAN_MIN_STRENGTH, 1.0, clampf(depth, 0.0, 1.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -393,13 +483,82 @@ func _unhandled_input(event: InputEvent) -> void:
 		# map; handling the raw button covers both bindings in one branch and
 		# hands us the cursor position for zoom-to-cursor.
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_toward(event.position, 1.0 / DOLLY_WHEEL_STEP)
+			_request_zoom(event.position, 1.0 / DOLLY_WHEEL_STEP)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_toward(event.position, DOLLY_WHEEL_STEP)
+			_request_zoom(event.position, DOLLY_WHEEL_STEP)
 	elif event.is_action_pressed(Constants.INPUT_CAMERA_ZOOM_IN):
-		_zoom_toward(null, 1.0 / DOLLY_WHEEL_STEP)
+		_request_zoom(null, 1.0 / DOLLY_WHEEL_STEP)
 	elif event.is_action_pressed(Constants.INPUT_CAMERA_ZOOM_OUT):
-		_zoom_toward(null, DOLLY_WHEEL_STEP)
+		_request_zoom(null, DOLLY_WHEEL_STEP)
+	elif event is InputEventKey and event.pressed and not event.echo and not _cine_active:
+		# Fixed camera keys (not remappable): Home = back to base, End = last alert.
+		if event.keycode == KEY_HOME:
+			jump_to_base()
+		elif event.keycode == KEY_END:
+			jump_to_last_alert()
+
+
+## Queue a smooth zoom: the target dolly accumulates across wheel ticks and
+## _step_zoom eases toward it, anchored on the cursor. Reduced motion applies
+## the step instantly (the old behavior).
+func _request_zoom(screen_pos: Variant, factor: float) -> void:
+	if SettingsManager.get_reduced_motion():
+		_zoom_toward(screen_pos, factor)
+		return
+	var base: float = _zoom_target if _zoom_target > 0.0 else _dolly
+	_zoom_target = clampf(base * factor, DOLLY_MIN, _dolly_max_for_view())
+	_zoom_screen = screen_pos
+
+
+func _step_zoom(delta: float) -> void:
+	if _zoom_target < 0.0:
+		return
+	_zoom_target = clampf(_zoom_target, DOLLY_MIN, _dolly_max_for_view())
+	var next: float = lerpf(_dolly, _zoom_target, 1.0 - exp(-ZOOM_SMOOTH_RATE * delta))
+	if absf(next - _zoom_target) < 0.01:
+		next = _zoom_target
+	if next > 0.0 and not is_equal_approx(next, _dolly):
+		_zoom_toward(_zoom_screen, next / _dolly)
+	if absf(_dolly - _zoom_target) < 0.005:
+		_zoom_target = -1.0
+
+
+## Glide the focus to a ground point (a Vector2 in sim/world pixels).
+func _glide_to(world_pos: Vector2) -> void:
+	_zoom_target = -1.0
+	var target := _to_ground(world_pos)
+	target.y = 0.0
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	if SettingsManager.get_reduced_motion():
+		_focus = target
+		_clamp_focus()
+		return
+	_glide_tween = create_tween()
+	_glide_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_glide_tween.tween_property(self, "_focus", target, GLIDE_DURATION)
+
+
+## Home: glide back to the player's base (surface) or mine entry (underground).
+func jump_to_base() -> void:
+	if _sim == null:
+		return
+	if _underground_view:
+		_glide_to(_sim.get_node("World/PlayerMineEntry").call("get_underground_position"))
+		return
+	var base: Node2D = _sim.get_node_or_null("World/PlayerBuilding") as Node2D
+	if base != null:
+		_glide_to(base.global_position)
+
+
+## End: glide to where the player was last hit (miners or base), if anywhere.
+func jump_to_last_alert() -> void:
+	var hud: Node = _sim.get_node_or_null("UI/HUD") if _sim != null else null
+	if hud == null:
+		return
+	var pos: Variant = hud.get("last_threat_pos")
+	if pos is Vector2:
+		_glide_to(pos)
 
 
 func _dolly_max_for_view() -> float:
@@ -441,6 +600,13 @@ func _terrain_point_at(screen_pos: Variant) -> Variant:
 	var dir := _camera.project_ray_normal(pos)
 	if dir.y > -0.001:
 		return null
+	if _underground_view:
+		# Two-level ground: the rock top if the ray lands on undug rock there,
+		# else the tunnel floor behind it.
+		var top := origin + dir * ((Presentation3D.ROCK_HEIGHT - origin.y) / dir.y)
+		if float(_terrain.call("world_height_at", top.x, top.z)) > 0.0:
+			return top
+		return origin + dir * (-origin.y / dir.y)
 	var ground_y := 0.0
 	var hit := Vector3.ZERO
 	for i in range(3):
@@ -465,6 +631,9 @@ func pose_camera(focus: Vector3, dolly: float, pitch: float = SURFACE_PITCH_DEGR
 	if is_instance_valid(_view_tween):
 		_view_tween.kill()
 	_cine_active = false
+	_zoom_target = -1.0
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
 	_focus = focus
 	_dolly = clampf(dolly, DOLLY_MIN, _dolly_max_for_view())
 	_pitch_degrees = pitch
@@ -475,15 +644,21 @@ func pose_camera(focus: Vector3, dolly: float, pitch: float = SURFACE_PITCH_DEGR
 func _apply_view(underground: bool, initial: bool) -> void:
 	_underground_view = underground
 	var target_focus := _underground_focus if underground else _surface_focus
+	var target_dolly := _dolly
 	if not initial:
 		if underground:
 			_surface_focus = _focus
 		else:
 			_underground_focus = _focus
+		target_dolly = _other_view_dolly
+		_other_view_dolly = _dolly
 	var target_pitch := UNDERGROUND_PITCH_DEGREES if underground else SURFACE_PITCH_DEGREES
-	var target_dolly := clampf(_dolly, DOLLY_MIN, _dolly_max_for_view())
+	target_dolly = clampf(target_dolly, DOLLY_MIN, _dolly_max_for_view())
 	if is_instance_valid(_view_tween):
 		_view_tween.kill()
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	_zoom_target = -1.0
 	if initial:
 		_focus = target_focus
 		_dolly = target_dolly
@@ -495,6 +670,10 @@ func _apply_view(underground: bool, initial: bool) -> void:
 		_view_tween.tween_property(self, "_dolly", target_dolly, VIEW_TWEEN_DURATION)
 		_view_tween.tween_property(self, "_pitch_degrees", target_pitch, VIEW_TWEEN_DURATION)
 	_terrain.set_underground_view(underground)
+	if _storm_overlay != null:
+		_storm_overlay.set_underground_view(underground)
+	if _storm_readout != null:
+		_storm_readout.set_underground_view(underground)
 	if _backdrop != null:
 		_backdrop.set_underground_view(underground)
 	_proxies.set_underground_view(underground)
@@ -503,6 +682,10 @@ func _apply_view(underground: bool, initial: bool) -> void:
 	_event_proxies.set_underground_view(underground)
 	if _fog != null:
 		_fog.set_underground_view(underground)
+	if _mine_lights != null:
+		_mine_lights.set_underground_view(underground)
+	if _depth_ruler != null:
+		_depth_ruler.set_underground_view(underground)
 	if _ghost != null:
 		_ghost.set_underground_view(underground)
 	if _lighting != null:

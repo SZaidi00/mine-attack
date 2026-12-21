@@ -43,10 +43,12 @@ const _LANTERN_POOL_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;
 uniform vec4 pool_color : source_color;
+uniform float strength = 0.55;
+uniform float curve = 1.0;
 void fragment() {
 	float falloff = clamp(1.0 - length((UV - vec2(0.5)) * 2.0), 0.0, 1.0);
 	ALBEDO = pool_color.rgb;
-	ALPHA = falloff * 0.55;
+	ALPHA = pow(falloff, curve) * strength;
 }
 """
 
@@ -56,7 +58,6 @@ var source_id: int = 0
 
 var _kind: int = _Kind.GENERIC
 var _underground_structure := false
-var _shows_in_both_layers := false
 var _grid: GridWorld
 var _cell: Vector2i
 var _enemy := false
@@ -95,6 +96,7 @@ var _wall_conns: Dictionary = {}
 var _wall_body_base: int = 0
 
 var _lantern_light: OmniLight3D
+var _lantern_flicker: LanternFlicker3D = null
 var _lantern_pool: MeshInstance3D
 # Node3D (not MeshInstance3D): the procedural head box or, on the imported
 # surface lamp, the whole "Model" wrapper that the tier scaling grows.
@@ -162,11 +164,12 @@ static func create(s: Node2D, grid: GridWorld) -> StructureProxy3D:
 		p._build_trap()
 	elif s.is_in_group("mine_entries"):
 		p._kind = _Kind.MINE_ENTRY
-		p._shows_in_both_layers = true
-		p._build_mine_entry()
+		MinePortalModel3D.build(p, p._team)
 	elif s.is_in_group("ladders"):
+		# The portal tells the surface half of the story; the ladder only
+		# exists in the shaft below the crust.
 		p._kind = _Kind.LADDER
-		p._shows_in_both_layers = true
+		p._underground_structure = true
 		p._build_ladder(s)
 	else:
 		p._kind = _Kind.GENERIC
@@ -193,7 +196,7 @@ static func create(s: Node2D, grid: GridWorld) -> StructureProxy3D:
 	if s.has_signal("destroyed"):
 		s.connect("destroyed", p._on_destroyed)
 	s.tree_exiting.connect(p._on_destroyed)
-	p._ground_snap = not p._underground_structure and not p._shows_in_both_layers
+	p._ground_snap = not p._underground_structure
 	return p
 
 
@@ -423,7 +426,6 @@ func _build_tower_range_disc() -> void:
 
 
 func _build_wall() -> void:
-	var stone: Color = ArtStyle3D.PALETTE.rock.lightened(0.06)
 	var team := ArtStyle3D.team_color(_team)
 	var sink := -0.14 if _underground_structure else 0.0
 
@@ -432,19 +434,9 @@ func _build_wall() -> void:
 	_damage_pivot.name = "WallPivot"
 	add_child(_damage_pivot)
 
-	# Chained-wall look (plan 16): a narrow post at the cell center and short
-	# rails to each connected neighbor, replacing the old full-cell slab.
-	_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.34, 0.5, CELL * 0.42), stone,
-		Vector3(0.0, 0.25 + sink, 0.0)), stone, _damage_pivot)
-	# Team-colored capstone.
-	_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.40, 0.08, CELL * 0.46), team,
-		Vector3(0.0, 0.54 + sink, 0.0)), team, _damage_pivot)
-	if ArtStyle3D.detail_enabled():
-		for i in range(3):
-			var h := ArtStyle3D.cell_hash(_cell, 60 + i)
-			_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.16, 0.2, CELL * 0.44),
-				stone.darkened(0.08 + h * 0.08),
-				Vector3((float(i) - 1.0) * CELL * 0.085, 0.32 + sink, 0.0)), stone, _damage_pivot)
+	# Chained-wall look (plan 16): a masonry post at the cell center and
+	# crenellated rails to each connected neighbor (WallModel3D).
+	WallModel3D.build_post(self, _damage_pivot, _cell, team, sink)
 
 	# Link meshes live in their own container so a connection change can
 	# rebuild them without touching the post. Registered via _add_body like
@@ -485,21 +477,17 @@ func _rebuild_wall_links(conns: Dictionary) -> void:
 	_body_meshes.resize(_wall_body_base)
 	_body_mats.resize(_wall_body_base)
 	_body_colors.resize(_wall_body_base)
-	var stone: Color = ArtStyle3D.PALETTE.rock.lightened(0.02)
 	var half: float = CELL * 0.5
 	var post_edge: float = CELL * 0.17
 	for side: String in ["left", "right"]:
 		var dir: float = -1.0 if side == "left" else 1.0
 		var length: float = (half - post_edge) if conns.get(side, false) else CELL * 0.2
-		_add_body(ArtStyle3D.make_box(Vector3(length, 0.24, CELL * 0.14), stone,
-			Vector3(dir * (post_edge + length * 0.5), 0.27, 0.0)), stone, _wall_links)
+		WallModel3D.build_rail(self, _wall_links, true, dir, length, post_edge, _cell)
 	for side: String in ["up", "down"]:
 		if not conns.get(side, false):
 			continue
 		var dir: float = -1.0 if side == "up" else 1.0
-		var length: float = half - post_edge
-		_add_body(ArtStyle3D.make_box(Vector3(CELL * 0.14, 0.24, length), stone,
-			Vector3(0.0, 0.27, dir * (post_edge + length * 0.5))), stone, _wall_links)
+		WallModel3D.build_rail(self, _wall_links, false, dir, half - post_edge, post_edge, _cell)
 
 
 # ─── Lantern: the dynamic-light hero ───
@@ -508,7 +496,6 @@ func _rebuild_wall_links(conns: Dictionary) -> void:
 func _build_lantern(s: Node2D) -> void:
 	_lantern_underground = bool(s.get("is_underground_lantern"))
 	_underground_structure = _lantern_underground
-	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
 
 	# Surface lanterns use the imported lamp post on Standard/Fancy; the
 	# underground bracket keeps the procedural recipe (no GLB exists for it).
@@ -521,45 +508,51 @@ func _build_lantern(s: Node2D) -> void:
 		_lantern_head = _model_wrapper
 	else:
 		_procedural_lantern_head = true
-		# Thin wood post + small arm holding the head.
-		_add_body(ArtStyle3D.make_cylinder(0.03, 0.6, wood_dark, 5, Vector3(0.0, 0.3, 0.0)), wood_dark)
-		_add_body(ArtStyle3D.make_box(Vector3(0.16, 0.03, 0.03), wood_dark, Vector3(0.07, 0.6, 0.0)), wood_dark)
-
-		_lantern_head = ArtStyle3D.make_box(Vector3(0.15, 0.15, 0.15), Color.WHITE, Vector3(0.13, 0.52, 0.0))
-		_lantern_head.name = "Head"
-		add_child(_lantern_head)
+		# Caged lamp on a post (underground: a short stake under the rock
+		# tops); the glass core is the "Head" material-swap target.
+		_lantern_head = LanternModel3D.build(self, _lantern_underground)
 
 	_lantern_light = OmniLight3D.new()
 	_lantern_light.name = "LanternLight"
 	_lantern_light.light_color = ArtStyle3D.PALETTE.lamp_warm
 	# Imported lamp: hang the light in the cage at the top of the post.
-	var light_y := 0.52
-	if not _procedural_lantern_head:
-		light_y = float(ModelManifest.entry_for("lantern_surface").get("height", 0.8)) * 0.7
-	_lantern_light.position = Vector3(0.13 if _procedural_lantern_head else 0.0, light_y, 0.0)
+	if _procedural_lantern_head:
+		_lantern_light.position = LanternModel3D.head_position(_lantern_underground)
+		# The glow lives on a halo under the light (hidden with it) rather
+		# than in raw emission, which bloomed the old head to a white tile.
+		_lantern_light.add_child(LanternModel3D.make_halo(ArtStyle3D.PALETTE.lamp_warm))
+	else:
+		_lantern_light.position = Vector3(0.0,
+			float(ModelManifest.entry_for("lantern_surface").get("height", 0.8)) * 0.7, 0.0)
 	add_child(_lantern_light)
+	_lantern_flicker = LanternFlicker3D.new()
+	_lantern_light.add_child(_lantern_flicker)
 
-	if _lantern_underground:
-		_lantern_pool = MeshInstance3D.new()
-		_lantern_pool.name = "LanternPool"
-		_lantern_pool.mesh = QuadMesh.new()
-		_lantern_pool.rotation_degrees.x = -90.0
-		_lantern_pool.position.y = 0.018
-		_lantern_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var shader := Shader.new()
-		shader.code = _LANTERN_POOL_SHADER
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		material.set_shader_parameter("pool_color", ArtStyle3D.PALETTE.lamp_warm)
-		_lantern_pool.set_material_override(material)
-		add_child(_lantern_pool)
+	# Warm ground pool: underground it makes the vision radius readable over
+	# empty tunnels; on the surface a smaller, fainter one marks the lamp as a
+	# warm island in the gloom.
+	_lantern_pool = MeshInstance3D.new()
+	_lantern_pool.name = "LanternPool"
+	_lantern_pool.mesh = QuadMesh.new()
+	_lantern_pool.rotation_degrees.x = -90.0
+	_lantern_pool.position.y = 0.018
+	_lantern_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shader := Shader.new()
+	shader.code = _LANTERN_POOL_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("pool_color", ArtStyle3D.PALETTE.lamp_warm)
+	material.set_shader_parameter("strength", 0.55 if _lantern_underground else 0.5)
+	material.set_shader_parameter("curve", 1.0 if _lantern_underground else 2.0)
+	_lantern_pool.set_material_override(material)
+	add_child(_lantern_pool)
 
 	_apply_lantern_tier(clampi(int(s.get("tier")), 1, 3))
 
 
 static func _lantern_head_material(built: bool) -> StandardMaterial3D:
 	if built:
-		return ArtStyle3D.get_material(ArtStyle3D.PALETTE.lamp_warm, ArtStyle3D.PALETTE.lamp_warm, 1.4)
+		return ArtStyle3D.get_material(ArtStyle3D.PALETTE.lamp_warm, ArtStyle3D.PALETTE.lamp_warm, 0.75)
 	return ArtStyle3D.get_material(Color(0.3, 0.26, 0.2), ArtStyle3D.PALETTE.lamp_warm, 0.05)
 
 
@@ -572,24 +565,30 @@ func _apply_lantern_tier(tier: int) -> void:
 	var energy: float
 	if _lantern_underground:
 		cells = Constants.UNDERGROUND_LANTERN_VISION
-		energy = 2.4
+		energy = 0.9
 	else:
+		# Surface lamps light bright snow: modest energies with a steep falloff
+		# (attenuation below) keep a warm pool instead of a blown-out white disc.
 		match tier:
 			1:
 				cells = Constants.LANTERN_T1_VISION
-				energy = 0.8
+				energy = 0.6
 			2:
 				cells = Constants.LANTERN_T2_VISION
-				energy = 1.2
+				energy = 0.8
 			_:
 				cells = Constants.LANTERN_T3_VISION
-				energy = 1.6
+				energy = 1.0
 	_lantern_light.omni_range = cells * GridWorld.CELL_SIZE * WORLD_SCALE
-	_lantern_light.omni_attenuation = 1.0 if _lantern_underground else 1.4
+	_lantern_light.omni_attenuation = 1.0 if _lantern_underground else 2.2
 	_lantern_light.light_energy = energy
+	if _lantern_flicker != null:
+		_lantern_flicker.base_energy = energy
 	_lantern_light.shadow_enabled = ArtStyle3D.shadows_enabled() and not _lantern_underground
 	if _lantern_pool != null:
 		var diameter: float = cells * GridWorld.CELL_SIZE * WORLD_SCALE * 2.0 / PROXY_SCALE
+		if not _lantern_underground:
+			diameter *= 0.5
 		(_lantern_pool.mesh as QuadMesh).size = Vector2.ONE * diameter
 	if _lantern_head != null and not _lantern_underground:
 		_lantern_head.scale = Vector3.ONE * (1.0 + 0.18 * float(tier - 1))
@@ -599,43 +598,14 @@ func _on_lantern_upgraded(tier: int) -> void:
 	_apply_lantern_tier(clampi(tier, 1, 3))
 
 
-# ─── Mine entry: wooden A-frame headframe over a dark shaft ───
-
-
-func _build_mine_entry() -> void:
-	var wood: Color = ArtStyle3D.PALETTE.wood
-	var wood_dark: Color = ArtStyle3D.PALETTE.wood_dark
-	var team := ArtStyle3D.team_color(_team)
-	# The entry node is centered on its surface cell and shaft column.
-	var cx := 0.0
-	var cz := 0.0
-
-	# Dark recessed shaft hole, sunk into the ground. Kept procedural in both
-	# recipes — it reads as the pit the headframe stands over.
-	_add_body(ArtStyle3D.make_cylinder(CELL * 0.62, 0.08, ArtStyle3D.PALETTE.coal, 8,
-		Vector3(cx, -0.015, cz)), ArtStyle3D.PALETTE.coal)
-
-	if _try_build_glb("mine_entry"):
-		return
-	# A-frame legs leaning together over the hole.
-	for side in [-1.0, 1.0]:
-		var leg := ArtStyle3D.make_box(Vector3(0.07, 0.95, 0.07), wood,
-			Vector3(cx + side * 0.24, 0.42, cz))
-		leg.rotation.z = -side * 0.28
-		_add_body(leg, wood)
-	# Crossbar + team trim band.
-	_add_body(ArtStyle3D.make_box(Vector3(0.62, 0.07, 0.07), wood_dark, Vector3(cx, 0.72, cz)), wood_dark)
-	_add_body(ArtStyle3D.make_box(Vector3(0.2, 0.075, 0.075), team, Vector3(cx, 0.72, cz)), team)
-	# Pulley wheel under the apex.
-	_add_body(ArtStyle3D.make_cylinder(0.07, 0.04, wood_dark, 8, Vector3(cx, 0.62, cz)), wood_dark)
-
-
 # ─── Ladder: two rails + detail-gated rungs ───
 
 
 func _build_ladder(s: Node2D) -> void:
 	var top: Vector2 = s.get("top_position")
 	var bottom: Vector2 = s.get("bottom_position")
+	if bottom.y > GridWorld.CELL_SIZE:
+		top.y = maxf(top.y, GridWorld.CELL_SIZE)
 	var top3 := Vector3(top.x * WORLD_SCALE, 0.0, top.y * WORLD_SCALE)
 	var bottom3 := Vector3(bottom.x * WORLD_SCALE, 0.0, bottom.y * WORLD_SCALE)
 	var dir := bottom3 - top3
@@ -749,6 +719,8 @@ func _tint_bodies(remembered: bool, built: bool) -> void:
 		# computed state already matches.
 		if mat.albedo_color != c:
 			mat.albedo_color = c
+			if mat.next_pass != null:
+				ThemeSnowOverlay3D.set_tint(mat, c)
 		var want_transparency := BaseMaterial3D.TRANSPARENCY_DISABLED if built else BaseMaterial3D.TRANSPARENCY_ALPHA
 		if mat.transparency != want_transparency:
 			mat.transparency = want_transparency
@@ -768,9 +740,7 @@ func refresh(underground_view: bool) -> void:
 		if _ground_terrain != null:
 			var gp: Vector2 = entity.global_position
 			position.y = float(_ground_terrain.call("world_height_at", gp.x * WORLD_SCALE, gp.y * WORLD_SCALE))
-	var layer_ok := true
-	if not _shows_in_both_layers:
-		layer_ok = (_underground_structure == underground_view)
+	var layer_ok := _underground_structure == underground_view
 	# The 2D sim only flips .visible per fog on enemy buildings/traps; every
 	# other enemy structure stays visible and is merely covered by the fog
 	# overlay. Mirror the fog honestly here: unexplored hides, remembered
@@ -811,9 +781,12 @@ func refresh(underground_view: bool) -> void:
 		# lamp has no separate head mesh — construction alpha from
 		# _tint_bodies already fades the whole model, so only the procedural
 		# head swaps its override material.
-		_lantern_light.visible = built
+		# A remembered enemy lamp goes dark: the player knows where it stood,
+		# not whether it still burns.
+		var lit: bool = built and not remembered
+		_lantern_light.visible = lit
 		if _lantern_pool != null:
-			_lantern_pool.visible = built
+			_lantern_pool.visible = lit
 		if _procedural_lantern_head and _lantern_head != null:
 			(_lantern_head as MeshInstance3D).set_material_override(_lantern_head_material(built))
 

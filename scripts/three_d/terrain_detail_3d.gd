@@ -32,13 +32,30 @@ const CHUNK_ROWS: int = 8
 const PROP_KEYS: Array[String] = [
 	"prop_boulder", "prop_pine", "prop_stump", "prop_crate",
 	"pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3",
-	"pack_dead_tree_3", "pack_dead_tree_5", "pack_grass_wispy", "pack_bush_common",
+	"pack_dead_tree_3", "pack_dead_tree_5", "pack_grass_wispy", "foliage_shrub",
+	"foliage_pine_tall", "foliage_pine_broad", "foliage_log",
+	"foliage_pine_slim",
 ]
 const ROCK_KINDS: Array[int] = [0, 4, 5, 6]
-const TREE_KINDS: Array[int] = [1, 7, 8]
-const LOW_KINDS: Array[int] = [2, 3, 9, 10]
-const BASE_PROP_DENSITY: float = 0.12
-const CLUSTER_PROP_DENSITY: float = 0.42
+## Repeats are weights: snow pines dominate, bare trees break them up.
+const TREE_KINDS: Array[int] = [11, 12, 14, 11, 12, 14, 11, 7, 8]
+## The generated crate (index 3) is no longer scattered: its merged surfaces
+## shade black under the board's lighting and a crate reads as litter in a
+## wild snowfield anyway. Stumps take its weight.
+const LOW_KINDS: Array[int] = [2, 2, 9, 9, 10, 10, 10, 13]
+const PINE_KINDS: Array[int] = [11, 12, 14]
+## Kinds dragon breath can set alight (TreeFire3D) and, of those, the
+## vertex-colored procedural ones that take per-instance tint/char colors.
+const BURNABLE_KINDS: Array[int] = [7, 8, 10, 11, 12, 14]
+const TINTED_KINDS: Array[int] = [10, 11, 12, 14]
+const TUFT_KINDS: Array[int] = [9, 10]
+## Kept low so the combat lanes read as open snow with clustered dressing,
+## not a boulder field that hides units.
+const BASE_PROP_DENSITY: float = 0.09
+const CLUSTER_PROP_DENSITY: float = 0.46
+## Extra smaller props sharing a scattered cell (0..max, seeded).
+const COMPANIONS_MAX: int = 2
+const COMPANION_SCALE: float = 0.55
 ## Scatter hash salts — distinct from the drift/crystal/ember salts (7..99)
 ## and mixed with the map seed so a pinned seed replays the same board.
 const SALT_KIND := 500
@@ -47,6 +64,8 @@ const SALT_OFFSET_Z := 502
 const SALT_BAND := 503
 const SALT_ROT := 504
 const SALT_SCALE := 505
+## Companions also reuse the offset/rot/scale salts + 10 per index.
+const SALT_COMPANION := 540
 ## Scale band keeps the plan-06 height bands visually sub-cell.
 const PROP_SCALE_MIN := 0.7
 const PROP_SCALE_MAX := 1.1
@@ -66,7 +85,7 @@ const SALT_SUPPORT_HEIGHT := 1201
 const SALT_PEBBLE := 1210
 const SALT_PEBBLE_KIND := 1211
 const SALT_PEBBLE_SIDE := 1212
-const SUPPORT_CHANCE: float = 0.16
+const SUPPORT_CHANCE: float = 0.26
 const ROCK_PEBBLE_CHANCE: float = 0.3
 const DEPLETED_ORE_PEBBLE_CHANCE: float = 0.24
 ## Timber frame dims (world units): small doorframe silhouettes that stay
@@ -97,6 +116,11 @@ var scatter_log: Dictionary = {}
 ## region tests interpret as surface props; MultiMesh data itself has no
 ## reliable headless read-back, so the arrays are stored alongside.
 var underground_log: Dictionary = {}
+## Burnable tree instances of the current rebuild: cell -> Array of
+## [chunk key, prop kind index, instance index]; chunk -> its cells.
+var tree_slots: Dictionary = {}
+var _chunk_cells: Dictionary = {}
+var fire: TreeFire3D
 var _seed: int = 0
 var _cluster_noise := FastNoiseLite.new()
 
@@ -112,6 +136,11 @@ func setup(grid: GridWorld, definition: MapDefinition = null) -> void:
 	_cluster_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_cluster_noise.frequency = 0.16
 	_cluster_noise.fractal_octaves = 2
+	if fire == null:
+		fire = TreeFire3D.new()
+		fire.name = "TreeFire3D"
+		fire.detail = self
+		add_child(fire)
 
 
 ## Rebuild the decorations for one terrain chunk right after the chunk's own
@@ -123,6 +152,11 @@ func setup(grid: GridWorld, definition: MapDefinition = null) -> void:
 func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: bool, snow_level: float, ground: HeightField3D = null) -> void:
 	scatter_log.erase(key)
 	underground_log.erase(key)
+	for cell: Vector2i in _chunk_cells.get(key, []):
+		tree_slots.erase(cell)
+	_chunk_cells.erase(key)
+	if fire != null:
+		fire.set_underground_view(underground_view)
 	var holder: Node3D
 	if _containers.has(key):
 		holder = _containers[key]
@@ -134,6 +168,10 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 		add_child(holder)
 		_containers[key] = holder
 	if not ArtStyle3D.detail_enabled():
+		return
+	# Decorations only exist on visible cells, so dark chunks end here.
+	var fog := _grid.fog_states_rect(GameManager.Team.PLAYER, Vector2i(x_start, y_start), Vector2i(CHUNK_COLS, CHUNK_ROWS))
+	if not fog.has(2):
 		return
 	var crystals_xf: Array[Transform3D] = []
 	var crystals_col: Array[Color] = []
@@ -150,7 +188,9 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 			var pos := Vector2i(x_start + dx, y_start + dy)
 			if pos.y < GridWorld.SURFACE_TOP or pos.y > GridWorld.Y_MAX + 1:
 				continue
-			if not _grid.has_cell(pos):
+			# No decoration on fog-hidden cells; remembered intel is left
+			# plain rather than half-decorated.
+			if fog[dy * CHUNK_COLS + dx] != 2 or not _grid.has_cell(pos):
 				continue
 			if underground_view and _grid.is_surface_row(pos.y):
 				continue
@@ -158,10 +198,6 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 				continue
 			var cell: GridWorld.Cell = _grid.get_cell(pos)
 			if cell.type == GridWorld.CellType.EMPTY:
-				continue
-			# No decoration on fog-hidden cells; remembered intel is left
-			# plain rather than half-decorated.
-			if _grid.fog_state_at(GameManager.Team.PLAYER, pos) != 2:
 				continue
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var cx := center.x * WORLD_SCALE
@@ -176,11 +212,15 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 				_add_drift(pos, cx, cz, snow_level, drifts_xf, drifts_col, ground)
 				if scatter_enabled:
 					var scatter_start := Time.get_ticks_usec() if Probe3D.enabled else 0
+					var before: Array[int] = []
+					for k in BURNABLE_KINDS:
+						before.append((prop_xfs[k] as Array).size())
 					_add_prop(pos, cx, cz, ground, prop_xfs)
+					_record_tree_slots(key, pos, prop_xfs, before)
 					if Probe3D.enabled:
 						scatter_us += Time.get_ticks_usec() - scatter_start
 	if not crystals_xf.is_empty():
-		holder.add_child(_make_multimesh(_cone(), crystals_xf, crystals_col, _detail_material()))
+		holder.add_child(_make_multimesh(_crystal(), crystals_xf, crystals_col, _crystal_material()))
 	if not drifts_xf.is_empty():
 		holder.add_child(_make_multimesh(_cone(), drifts_xf, drifts_col, _detail_material()))
 	if not embers_xf.is_empty():
@@ -194,7 +234,7 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 		# Plan 13: timber supports and edge rubble run as their own timed
 		# section (underground_detail), never inside the surface scatter probe.
 		var ug_start := Time.get_ticks_usec() if Probe3D.enabled else 0
-		_populate_underground(key, x_start, y_start, holder)
+		_populate_underground(key, x_start, y_start, holder, fog)
 		if Probe3D.enabled:
 			Probe3D.add("underground_detail", (Time.get_ticks_usec() - ug_start) / 1000.0)
 	var log: Dictionary = {}
@@ -203,19 +243,74 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 			log[PROP_KEYS[i]] = prop_xfs[i]
 	if not log.is_empty():
 		scatter_log[key] = log
+	if fire != null and _chunk_cells.has(key):
+		fire.reapply_chunk(key)
+
+
+func _record_tree_slots(key: Vector2i, pos: Vector2i, prop_xfs: Array, before: Array[int]) -> void:
+	for i in range(BURNABLE_KINDS.size()):
+		var kind: int = BURNABLE_KINDS[i]
+		var count := (prop_xfs[kind] as Array).size()
+		for index in range(before[i], count):
+			if not tree_slots.has(pos):
+				tree_slots[pos] = []
+				if not _chunk_cells.has(key):
+					_chunk_cells[key] = []
+				(_chunk_cells[key] as Array).append(pos)
+			(tree_slots[pos] as Array).append([key, kind, index])
+
+
+func chunk_cells(key: Vector2i) -> Array:
+	return _chunk_cells.get(key, [])
+
+
+## The unmodified instance transform a tree slot was scattered with.
+func slot_base(slot: Array) -> Transform3D:
+	var log: Dictionary = scatter_log.get(slot[0], {})
+	var xfs: Array = log.get(PROP_KEYS[int(slot[1])], [])
+	var index: int = slot[2]
+	return xfs[index] if index < xfs.size() else Transform3D.IDENTITY
+
+
+func slot_multimesh(slot: Array) -> MultiMesh:
+	var holder: Node3D = _containers.get(slot[0])
+	if holder == null:
+		return null
+	var node := holder.get_node_or_null("Prop_" + PROP_KEYS[int(slot[1])]) as MultiMeshInstance3D
+	return node.multimesh if node != null else null
+
+
+## Seeded per-tree color variation (multiplies the vertex colors): some
+## pines run darker or bluer, a few carry more frost, so a grove isn't a
+## field of clones.
+static func tree_tint(origin: Vector3) -> Color:
+	var h := absf(sin(origin.x * 127.1 + origin.z * 311.7) * 43758.5453)
+	h -= floorf(h)
+	var h2 := absf(sin(origin.x * 269.5 + origin.z * 183.3) * 24634.6345)
+	h2 -= floorf(h2)
+	var value := lerpf(0.82, 1.06, h)
+	return Color(value * lerpf(0.94, 1.0, h2), value, value * lerpf(1.0, 1.08, h2))
 
 
 func _add_crystals(pos: Vector2i, cx: float, cz: float, cell: GridWorld.Cell, xforms: Array[Transform3D], colors: Array[Color]) -> void:
-	var count := 1 + int(ArtStyle3D.cell_hash(pos, 3) * 2.999)
+	var count := 2 + int(ArtStyle3D.cell_hash(pos, 3) * 2.999)
 	count = maxi(1, int(round(count * ArtStyle3D.particle_mult())))
-	var richness := clampf(float(cell.coin_value) / 40.0, 0.0, 1.0)
+	var richness := clampf(float(cell.coin_value) / 120.0, 0.0, 1.0)
+	# Exhausted veins keep one dull stub, so a spent tile is obvious.
+	var left := 1.0
+	if cell.coin_value > 0:
+		left = clampf(float(cell.coin_remaining) / float(cell.coin_value), 0.0, 1.0)
+	if GridMining.is_depleted(cell):
+		count = 1
 	for i in range(count):
-		var h := lerpf(0.09, 0.2, ArtStyle3D.cell_hash(pos, 20 + i))
-		var r := lerpf(0.035, 0.06, ArtStyle3D.cell_hash(pos, 30 + i))
-		var ox := (ArtStyle3D.cell_hash(pos, 40 + i) - 0.5) * 0.2
-		var oz := (ArtStyle3D.cell_hash(pos, 50 + i) - 0.5) * 0.2
-		var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, h * 0.35, cz + oz))
-		xf.basis = Basis.from_euler(Vector3(0.0, ArtStyle3D.cell_hash(pos, 60 + i) * TAU, 0.0)).scaled(Vector3(r, h, r))
+		var h := lerpf(0.13, 0.24, ArtStyle3D.cell_hash(pos, 20 + i)) * lerpf(0.45, 1.0, left)
+		var r := lerpf(0.04, 0.065, ArtStyle3D.cell_hash(pos, 30 + i)) * lerpf(0.85, 1.2, richness)
+		var ox := (ArtStyle3D.cell_hash(pos, 40 + i) - 0.5) * 0.16
+		var oz := (ArtStyle3D.cell_hash(pos, 50 + i) - 0.5) * 0.16
+		# Clusters splay outward from the tile center.
+		var lean := Vector3(oz, 0.0, -ox) * 4.5
+		var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, Presentation3D.ROCK_HEIGHT + h * 0.35, cz + oz))
+		xf.basis = Basis.from_euler(Vector3(lean.x, ArtStyle3D.cell_hash(pos, 60 + i) * TAU, lean.z)) * Basis.from_scale(Vector3(r, h, r))
 		xforms.append(xf)
 		var tint := ArtStyle3D.PALETTE.rust.lerp(ArtStyle3D.PALETTE.ore_bright, richness)
 		tint = tint.lerp(Color.WHITE, ArtStyle3D.cell_hash(pos, 70 + i) * 0.25)
@@ -239,7 +334,7 @@ func _add_drift(pos: Vector2i, cx: float, cz: float, snow_level: float, xforms: 
 	var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, gy + h * 0.3, cz + oz))
 	xf.basis = Basis.from_euler(Vector3(0.0, ArtStyle3D.cell_hash(pos, 84) * TAU, 0.0)).scaled(Vector3(r, h, r))
 	xforms.append(xf)
-	colors.append(ArtStyle3D.PALETTE.snow)
+	colors.append(MapTheme3D.color("snow"))
 
 
 func _add_embers(pos: Vector2i, cx: float, cz: float, xforms: Array[Transform3D], colors: Array[Color]) -> void:
@@ -262,7 +357,7 @@ func _add_embers(pos: Vector2i, cx: float, cz: float, xforms: Array[Transform3D]
 ## on Standard/Fancy (the caller gates on detail_enabled), only on fog-visible
 ## cells, and everything is seed-deterministic via _scatter_salt. Decorative
 ## only — no collision, no support mechanic, no sim writes.
-func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: Node3D) -> void:
+func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: Node3D, fog: PackedByteArray) -> void:
 	var posts_xf: Array[Transform3D] = []
 	var posts_col: Array[Color] = []
 	var lintels_xf: Array[Transform3D] = []
@@ -278,7 +373,7 @@ func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: No
 			var cell: GridWorld.Cell = _grid._cells.get(pos)
 			if cell == null or cell.type == GridWorld.CellType.EMPTY:
 				continue
-			if _grid.fog_state_at(GameManager.Team.PLAYER, pos) != 2:
+			if fog[dy * CHUNK_COLS + dx] != 2:
 				continue
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var cx := center.x * WORLD_SCALE
@@ -340,7 +435,7 @@ func _maybe_add_support(pos: Vector2i, cx: float, cz: float,
 		if n != null and (n.type == GridWorld.CellType.ORE
 				or n.type == GridWorld.CellType.FRESH_ORE):
 			return
-	var height := lerpf(0.26, 0.32, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SUPPORT_HEIGHT)))
+	var height := lerpf(0.30, 0.36, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SUPPORT_HEIGHT)))
 	var half_cell: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
 	var post_span := SUPPORT_LINTEL_L * 0.5 - SUPPORT_POST_W * 0.5
 	# Frame plane sits inside the solid cell, this far off the shared edge.
@@ -354,13 +449,13 @@ func _maybe_add_support(pos: Vector2i, cx: float, cz: float,
 		fz = cz + half_cell - SUPPORT_EDGE_INSET
 	else:
 		fz = cz - half_cell + SUPPORT_EDGE_INSET
-	# Posts stand along the frame axis (x for LEFT/RIGHT faces, z otherwise).
+	# Posts span the shared edge: along z for LEFT/RIGHT faces, x otherwise.
 	var post_a := Vector3(fx, height * 0.5, cz - post_span)
 	var post_b := Vector3(fx, height * 0.5, cz + post_span)
 	var lintel_origin := Vector3(fx, height - SUPPORT_LINTEL_H * 0.5, cz)
 	var post_scale := Vector3(SUPPORT_POST_W, height, SUPPORT_POST_W)
 	var lintel_scale := Vector3(SUPPORT_LINTEL_D, SUPPORT_LINTEL_H, SUPPORT_LINTEL_L)
-	if face == Vector2i.LEFT or face == Vector2i.RIGHT:
+	if face == Vector2i.UP or face == Vector2i.DOWN:
 		post_a = Vector3(cx - post_span, height * 0.5, fz)
 		post_b = Vector3(cx + post_span, height * 0.5, fz)
 		lintel_origin = Vector3(cx, height - SUPPORT_LINTEL_H * 0.5, fz)
@@ -418,7 +513,7 @@ func _maybe_add_pebble(pos: Vector2i, cx: float, cz: float, chance: float, pebbl
 	else:
 		pz = cz - half_cell + ext_z * squash * 0.5 + PEBBLE_MARGIN
 		px = cx + span * (h2 * 2.0 - 1.0)
-	var place := Transform3D(Basis.from_scale(Vector3(squash, 1.0, squash)), Vector3(px, 0.0, pz))
+	var place := Transform3D(Basis.from_scale(Vector3(squash, 1.0, squash)), Vector3(px, Presentation3D.ROCK_HEIGHT, pz))
 	(pebble_xfs[kind] as Array[Transform3D]).append(place * norm)
 
 
@@ -430,22 +525,43 @@ func _add_prop(pos: Vector2i, cx: float, cz: float, ground: HeightField3D, xfs: 
 	var density: float = _prop_density(pos, cluster) * float(region.get("density", 1.0))
 	if ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_KIND)) >= density:
 		return
-	var ox := (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_X)) - 0.5) * 0.18
-	var oz := (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_Z)) - 0.5) * 0.18
-	var wx := cx + ox
-	var wz := cz + oz
-	if ground != null and ground.clearance_at_cell(wx / HeightField3D.CELL_WORLD, wz / HeightField3D.CELL_WORLD) > 0.0:
-		return
 	var band := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_BAND))
 	var kind := _pick_kind(pos, band, cluster, str(region.get("recipe", "")))
+	_place_prop(pos, cx, cz, ground, kind, 0, 1.0, 0.18, xfs)
+	# Companions from the same family turn single props into little groves,
+	# rock piles and tufts.
+	var family := _family_of(kind)
+	var extra := int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_COMPANION)) * (COMPANIONS_MAX + 1))
+	for index in range(1, extra + 1):
+		var pick := int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_COMPANION + index)) * family.size())
+		_place_prop(pos, cx, cz, ground, family[mini(pick, family.size() - 1)], index,
+			COMPANION_SCALE, 0.28, xfs)
+
+
+## Drop one prop into its cell: seeded offset (spread = full width in world
+## units), yaw and size, on the dune surface and outside structure clearances.
+func _place_prop(pos: Vector2i, cx: float, cz: float, ground: HeightField3D, kind: int, index: int, size: float, spread: float, xfs: Array) -> void:
+	var salt := index * 10
+	var wx := cx + (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_X + salt)) - 0.5) * spread
+	var wz := cz + (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_OFFSET_Z + salt)) - 0.5) * spread
+	if ground != null and ground.clearance_at_cell(wx / HeightField3D.CELL_WORLD, wz / HeightField3D.CELL_WORLD) > 0.0:
+		return
 	var source := _prop_source(PROP_KEYS[kind])
 	if source.is_empty():
 		return
-	var rot := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_ROT)) * TAU
-	var s := lerpf(PROP_SCALE_MIN, PROP_SCALE_MAX, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SCALE)))
+	var rot := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_ROT + salt)) * TAU
+	var s := size * lerpf(PROP_SCALE_MIN, PROP_SCALE_MAX, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_SCALE + salt)))
 	var gy := 0.0 if ground == null else ground.height_at(wx, wz)
 	var place := Transform3D(Basis.from_euler(Vector3(0.0, rot, 0.0)).scaled(Vector3(s, s, s)), Vector3(wx, gy, wz))
 	(xfs[kind] as Array[Transform3D]).append(place * (source["norm"] as Transform3D))
+
+
+func _family_of(kind: int) -> Array[int]:
+	if TREE_KINDS.has(kind):
+		return PINE_KINDS
+	if ROCK_KINDS.has(kind):
+		return ROCK_KINDS
+	return TUFT_KINDS
 
 
 func _prop_density(pos: Vector2i, cluster: float) -> float:
@@ -467,9 +583,9 @@ func _pick_kind(pos: Vector2i, band: float, cluster: float, recipe: String = "")
 		"low":
 			choices = LOW_KINDS
 		_:
-			if abs(pos.x) > 10 and cluster > 0.05 and pos.y < 0 and band < 0.34:
+			if abs(pos.x) > 10 and cluster > -0.1 and pos.y < -1 and band < 0.5:
 				choices = TREE_KINDS
-			elif band >= 0.68:
+			elif band >= 0.45:
 				choices = LOW_KINDS
 	var index := mini(int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_KIND + 17)) * choices.size()), choices.size() - 1)
 	return choices[index]
@@ -487,8 +603,22 @@ func _scatter_salt(base: int) -> int:
 static var _prop_sources: Dictionary = {}
 
 
+## Forgets the foliage-backed sources (vertex colors follow the map theme);
+## imported GLB sources are theme-independent and stay cached.
+static func forget_foliage_sources() -> void:
+	for key: String in _prop_sources.keys():
+		if Foliage3D.has_mesh(key):
+			_prop_sources.erase(key)
+
+
 static func _prop_source(key: String) -> Dictionary:
 	if _prop_sources.has(key):
+		return _prop_sources[key]
+	if Foliage3D.has_mesh(key):
+		_prop_sources[key] = {
+			"mesh": Foliage3D.mesh(key),
+			"norm": Transform3D(Basis.from_scale(Vector3.ONE * float(Foliage3D.HEIGHTS[key])), Vector3.ZERO),
+		}
 		return _prop_sources[key]
 	var source := {}
 	var entry := ModelManifest.entry_for(key)
@@ -578,12 +708,20 @@ static func _make_prop_multimesh(key: String, xforms: Array[Transform3D]) -> Mul
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _prop_source(key)["mesh"]
+	var tinted := TINTED_KINDS.has(PROP_KEYS.find(key))
+	mm.use_colors = tinted
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
 		mm.set_instance_transform(i, xforms[i])
+		if tinted:
+			mm.set_instance_color(i, tree_tint(xforms[i].origin))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Prop_" + key
 	mmi.multimesh = mm
+	if Foliage3D.has_mesh(key):
+		# Procedural foliage carries vertex colors only; pin the shared
+		# vertex-color material so no instance falls back to a bare surface.
+		mmi.material_override = Foliage3D.material()
 	return mmi
 
 ## Shared unit 4-sided cone (apex up, centered at the origin); per-instance
@@ -599,6 +737,32 @@ static func _cone() -> CylinderMesh:
 		_unit_cone.height = 1.0
 		_unit_cone.radial_segments = 4
 	return _unit_cone
+
+
+## Unit crystal shard: a five-sided prism flaring slightly to a shoulder, then
+## an off-center point. Centered on the origin like _cone().
+static var _unit_crystal: ArrayMesh
+
+
+static func _crystal() -> ArrayMesh:
+	if _unit_crystal == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var tip := Vector3(0.22, 0.5, -0.12)
+		for side in range(5):
+			var a := Vector3(cos(TAU * side / 5.0), 0.0, sin(TAU * side / 5.0))
+			var b := Vector3(cos(TAU * (side + 1) / 5.0), 0.0, sin(TAU * (side + 1) / 5.0))
+			var foot_a := a * 0.72 + Vector3.DOWN * 0.5
+			var foot_b := b * 0.72 + Vector3.DOWN * 0.5
+			var top_a := a + Vector3.UP * (0.12 + 0.07 * (side % 2))
+			var top_b := b + Vector3.UP * (0.12 + 0.07 * ((side + 1) % 5 % 2))
+			for v: Vector3 in [foot_a, foot_b, top_b, foot_a, top_b, top_a, top_a, top_b, tip]:
+				st.set_color(Color.WHITE)
+				st.add_vertex(v)
+		st.generate_normals()
+		_unit_crystal = st.commit()
+	return _unit_crystal
 
 
 ## Shared unit cube for the plan-13 timber frames; per-instance transforms
@@ -640,6 +804,22 @@ static func _detail_material() -> StandardMaterial3D:
 		_detail_mat.vertex_color_use_as_albedo = true
 		_detail_mat.roughness = ArtStyle3D.MATERIAL_ROUGHNESS
 	return _detail_mat
+
+
+## Ore catches the light: glossy facets plus a faint self-glow, kept under the
+## bloom threshold so veins stay findable in the dark without reading as lava.
+static var _crystal_mat: StandardMaterial3D
+
+
+static func _crystal_material() -> StandardMaterial3D:
+	if _crystal_mat == null:
+		_crystal_mat = StandardMaterial3D.new()
+		_crystal_mat.vertex_color_use_as_albedo = true
+		_crystal_mat.vertex_color_is_srgb = true
+		_crystal_mat.roughness = 0.35
+		_crystal_mat.metallic_specular = 0.7
+		ArtStyle3D.apply_emission(_crystal_mat, ArtStyle3D.PALETTE.ore_bright, 0.22)
+	return _crystal_mat
 
 
 func _ember_material() -> StandardMaterial3D:

@@ -22,9 +22,9 @@ const WORLD_SCALE: float = 0.01
 const GHOST_LIFT: float = 0.04
 const MARK_LIFT: float = 0.055
 
-const ALPHA_VISIBLE: float = 0.30
-const ALPHA_REMEMBERED: float = 0.16
-const ALPHA_MARK: float = 0.5
+const ALPHA_VISIBLE: float = 0.10
+const ALPHA_REMEMBERED: float = 0.06
+const ALPHA_MARK: float = 0.35
 
 const HOLO_TINT := ArtStyle3D.PALETTE.ice
 const HOLO_DEEP := ArtStyle3D.PALETTE.deep_ice
@@ -52,6 +52,7 @@ func setup(grid: GridWorld) -> void:
 	_mat = StandardMaterial3D.new()
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat.vertex_color_use_as_albedo = true
+	_mat.vertex_color_is_srgb = true
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED

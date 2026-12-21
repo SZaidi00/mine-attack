@@ -361,20 +361,29 @@ func _build_dragon(body: Color, accent: Color) -> void:
 
 
 func _build_pigeon(body: Color, accent: Color) -> void:
-	# Tiny body; the flapping wings carry the read.
-	_box(_body, Vector3(0.055, 0.05, 0.09), body, Vector3(0.0, 0.07, 0.0))
-	_box(_body, Vector3(0.035, 0.035, 0.035), body, Vector3(0.0, 0.11, -0.045))
-	_cone(_body, 0.01, 0.025, ArtStyle3D.PALETTE["ore_bright"], 4, Vector3(0.0, 0.105, -0.075)).rotation.x = -PI * 0.5
-	_box(_body, Vector3(0.04, 0.012, 0.05), accent, Vector3(0.0, 0.075, 0.055))
+	# Potato/fallback courier pigeon: slate body, team breast + flight
+	# feathers (the top-down read), fan tail, accent message tube.
+	var slate: Color = ArtStyle3D.PALETTE["cloth"]
+	_box(_body, Vector3(0.06, 0.055, 0.11), slate, Vector3(0.0, 0.065, 0.0))
+	_box(_body, Vector3(0.056, 0.05, 0.05), body, Vector3(0.0, 0.07, -0.035))
+	_box(_body, Vector3(0.04, 0.04, 0.042), slate, Vector3(0.0, 0.112, -0.055))
+	_cone(_body, 0.009, 0.024, ArtStyle3D.PALETTE["ore_bright"], 4, Vector3(0.0, 0.108, -0.086)).rotation.x = -PI * 0.5
+	# Fan tail.
+	_box(_body, Vector3(0.07, 0.008, 0.06), body, Vector3(0.0, 0.06, 0.08))
+	_box(_body, Vector3(0.074, 0.009, 0.014), ArtStyle3D.PALETTE["coal"], Vector3(0.0, 0.06, 0.112))
+	# Message tube.
+	_box(_body, Vector3(0.012, 0.012, 0.03), accent, Vector3(0.022, 0.03, 0.005))
 	_wing_l = Node3D.new()
-	_wing_l.position = Vector3(0.03, 0.085, 0.0)
+	_wing_l.position = Vector3(0.03, 0.09, 0.0)
 	_body.add_child(_wing_l)
-	_box(_wing_l, Vector3(0.08, 0.008, 0.05), ArtStyle3D.PALETTE["cloth"], Vector3(0.045, 0.0, 0.0))
+	_box(_wing_l, Vector3(0.07, 0.008, 0.07), slate, Vector3(0.035, 0.0, 0.005))
+	_box(_wing_l, Vector3(0.08, 0.007, 0.06), body, Vector3(0.105, -0.002, 0.02))
 	_wing_r = Node3D.new()
-	_wing_r.position = Vector3(-0.03, 0.085, 0.0)
+	_wing_r.position = Vector3(-0.03, 0.09, 0.0)
 	_body.add_child(_wing_r)
-	_box(_wing_r, Vector3(0.08, 0.008, 0.05), ArtStyle3D.PALETTE["cloth"], Vector3(-0.045, 0.0, 0.0))
-	model_height = 0.12
+	_box(_wing_r, Vector3(0.07, 0.008, 0.07), slate, Vector3(-0.035, 0.0, 0.005))
+	_box(_wing_r, Vector3(0.08, 0.007, 0.06), body, Vector3(-0.105, -0.002, 0.02))
+	model_height = 0.17
 
 
 func _build_crawler(body: Color, accent: Color) -> void:

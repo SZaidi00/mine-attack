@@ -26,6 +26,10 @@ const HP_BAR_BORDER: float = 0.015
 const HP_BAR_LIFT: float = 0.16
 
 static var _shadow_texture: ImageTexture
+static var _halo_texture: ImageTexture
+## Polish pass: soft team-colored ground halo under every unit so friend and
+## foe read at RTS distance (dimmer than the selection ring by design).
+const TEAM_HALO_ALPHA: float = 0.3
 static var _bg_material: StandardMaterial3D
 
 var unit: Node2D
@@ -39,6 +43,7 @@ var _hp_fg: MeshInstance3D
 var _hp_mat: StandardMaterial3D
 var _model_height: float = 0.4
 var _underground_unit: bool = false
+var _entry: Node = null
 ## Change-detection cache: the sync below runs every frame from the proxy
 ## manager, but only re-derives/writes what actually changed. Surface units
 ## re-sample the dune field when they move past _GROUND_RESAMPLE_DIST or when
@@ -74,6 +79,18 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitProxy3D:
 	p._shadow.modulate = Color(0.0, 0.0, 0.0, 0.35)
 	p.add_child(p._shadow)
 
+	var halo := Sprite3D.new()
+	halo.name = "TeamHalo"
+	halo.texture = _get_halo_texture()
+	halo.pixel_size = WORLD_SCALE * 0.5
+	halo.rotation_degrees.x = -90.0
+	halo.position.y = 0.025
+	var tc: Color = ArtStyle3D.team_color(int(u.get("team")))
+	halo.modulate = Color(tc.r, tc.g, tc.b, TEAM_HALO_ALPHA)
+	halo.shaded = false
+	halo.no_depth_test = false
+	p.add_child(halo)
+
 	p._build_hp_bar()
 
 	u.died.connect(p._on_unit_died)
@@ -93,6 +110,22 @@ static func _get_shadow_texture() -> ImageTexture:
 				img.set_pixel(px, py, Color(0.0, 0.0, 0.0, a))
 		_shadow_texture = ImageTexture.create_from_image(img)
 	return _shadow_texture
+
+
+static func _get_halo_texture() -> ImageTexture:
+	if _halo_texture == null:
+		var size := 64
+		var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+		var center := Vector2(size, size) * 0.5
+		for py in range(size):
+			for px in range(size):
+				var d := Vector2(px, py).distance_to(center) / (size * 0.5)
+				# Soft filled pool (no hard rim, so it never reads as the
+				# selection ring).
+				var a := clampf(1.0 - smoothstep(0.35, 1.0, d), 0.0, 1.0)
+				img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+		_halo_texture = ImageTexture.create_from_image(img)
+	return _halo_texture
 
 
 static func _get_bg_material() -> StandardMaterial3D:
@@ -144,7 +177,7 @@ func _build_hp_bar() -> void:
 func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 0.016) -> void:
 	if dead or unit == null or not is_instance_valid(unit):
 		return
-	var now_visible: bool = (unit.is_underground == underground_view) and unit.visible
+	var now_visible: bool = _on_layer(underground_view) and unit.visible
 	if not now_visible and not visible:
 		# Off the active layer or fog-hidden: nothing renders, so no pose,
 		# ground-snap, or HP-bar work is needed. A visibility flip, a move,
@@ -191,6 +224,34 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 	else:
 		if _hp_bar.visible:
 			_hp_bar.visible = false
+
+
+## The sim keeps a climber on its old layer until the far end of the ladder.
+## Show what the art shows instead: on the surface a climber is gone once it is
+## inside the mine portal, and underground it appears as it drops out of the
+## crust into the shaft.
+func _on_layer(underground_view: bool) -> bool:
+	var state: Variant = unit.get("_state")
+	if state == Unit.State.CLIMB_DOWN or state == Unit.State.CLIMB_UP:
+		var entry := _climb_entry()
+		if entry != null:
+			var top: Vector2 = entry.call("get_ladder_top")
+			var pos: Vector2 = unit.global_position
+			if absf(pos.x - top.x) <= 8.0 and pos.y > top.y + 6.0:
+				return underground_view and pos.y >= GridWorld.CELL_SIZE
+	return unit.is_underground == underground_view
+
+
+func _climb_entry() -> Node:
+	if _entry != null and is_instance_valid(_entry):
+		return _entry
+	if not is_inside_tree():
+		return null
+	for e in get_tree().get_nodes_in_group("mine_entries"):
+		if e.get("team") == unit.get("team") and e.has_method("get_ladder_top"):
+			_entry = e
+			return e
+	return null
 
 
 func _resample_ground(pos: Vector2) -> void:

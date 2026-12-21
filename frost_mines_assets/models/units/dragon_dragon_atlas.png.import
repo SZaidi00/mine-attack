@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://n40w6fm15xn1"
-path="res://.godot/imported/dragon_dragon_atlas.png-9d5a8ec135d29e04c5dad4aa046e2319.ctex"
+path.s3tc="res://.godot/imported/dragon_dragon_atlas.png-9d5a8ec135d29e04c5dad4aa046e2319.s3tc.ctex"
+path.etc2="res://.godot/imported/dragon_dragon_atlas.png-9d5a8ec135d29e04c5dad4aa046e2319.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e9c7ae9d2fd2f7b91e741c6d27868f70"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/units/dragon_dragon_atlas.png"
-dest_files=["res://.godot/imported/dragon_dragon_atlas.png-9d5a8ec135d29e04c5dad4aa046e2319.ctex"]
+dest_files=["res://.godot/imported/dragon_dragon_atlas.png-9d5a8ec135d29e04c5dad4aa046e2319.s3tc.ctex", "res://.godot/imported/dragon_dragon_atlas.png-9d5a8ec135d29e04c5dad4aa046e2319.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

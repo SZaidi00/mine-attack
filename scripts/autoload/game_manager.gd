@@ -6,19 +6,25 @@ enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 # AI difficulty modifiers, keyed by Difficulty. Fair-play rule (EASY through
 # NIGHTMARE): multipliers modify rates, never rules — the AI uses identical
 # unit stats and population cap. GODLY deliberately abandons fair play: it
-# gets every smart behavior plus openly stacked rates (double income, 40%
+# gets every smart behavior plus openly stacked rates (2.5x income, 55%
 # faster training, near-constant aggression) to win by any means.
 #   coin:          multiplier on AI deposit income.
 #   train_time:    multiplier on AI training durations (lower = faster).
 #   upgrade_speed: multiplier on the AI economy decision rate.
 #   push_ratio / defend_ratio: fighter-count ratios for the aggression level.
 #   retaliation:   chance a damaged AI sieger peels off to fight back.
-#   smarts:        behavior tier (0-3) gating the AI's smart behaviors —
+#   smarts:        behavior tier (0-5) gating the AI's smart behaviors —
 #                  1: focus-fire defense + wounded retreat,
+#                  (EASY: none of them; also the 1-crawler guard + 1 engineer)
 #                  2: + counter-attack windows, miner raids, wave hunting and
-#                     retreat, counter-composition army mix (NORMAL and up),
-#                  3: currently the full suite — harder difficulties
-#                     differentiate on rates, not extra behaviors.
+#                     retreat, counter-composition army mix, scouting, weather
+#                     strikes, crawler raids (NORMAL; no row uses tier 1 — only
+#                     adaptive smoothing passes through it),
+#                  3: HARD — + a second engineer, bigger/more frequent raids,
+#                     snowstorm strikes timed for the storm's end,
+#                  4: NIGHTMARE — + threat-priority focus fire, pincer waves,
+#                  5: GODLY — + reinforcements stream into live waves, intel
+#                     refreshed twice as often (AIEliteTactics owns 3-5).
 #   wave:          attack-tempo multiplier (lower = earlier, more frequent
 #                  waves); scales the wave size thresholds and the wave tick.
 #   snowstorm_speed:   surface movement multiplier during snowstorms (lower on
@@ -31,8 +37,8 @@ const DIFFICULTY_MODIFIERS: Dictionary = {
 	Difficulty.EASY: { "coin": 0.9, "train_time": 1.0, "upgrade_speed": 0.8, "push_ratio": 1.8, "defend_ratio": 0.8, "retaliation": 0.35, "smarts": 0, "wave": 1.15, "snowstorm_speed": 0.9, "snowstorm_interval": 1.2, "snowstorm_damage": 0.8, "volcano_interval": 1.25, "volcano_damage": 0.75, "volcano_duration": 0.9, "volcano_meteor_rate": 0.75 },
 	Difficulty.NORMAL: { "coin": 1.3, "train_time": 0.95, "upgrade_speed": 1.15, "push_ratio": 1.4, "defend_ratio": 0.5, "retaliation": 0.6, "smarts": 2, "wave": 1.0, "snowstorm_speed": 0.8, "snowstorm_interval": 1.0, "snowstorm_damage": 1.0, "volcano_interval": 1.0, "volcano_damage": 1.0, "volcano_duration": 1.0, "volcano_meteor_rate": 1.0 },
 	Difficulty.HARD: { "coin": 1.55, "train_time": 0.8, "upgrade_speed": 1.45, "push_ratio": 1.2, "defend_ratio": 0.35, "retaliation": 0.8, "smarts": 3, "wave": 0.85, "snowstorm_speed": 0.6, "snowstorm_interval": 0.8, "snowstorm_damage": 1.3, "volcano_interval": 0.8, "volcano_damage": 1.3, "volcano_duration": 1.15, "volcano_meteor_rate": 1.25 },
-	Difficulty.NIGHTMARE: { "coin": 1.9, "train_time": 0.65, "upgrade_speed": 1.8, "push_ratio": 1.1, "defend_ratio": 0.2, "retaliation": 1.0, "smarts": 3, "wave": 0.7, "snowstorm_speed": 0.5, "snowstorm_interval": 0.65, "snowstorm_damage": 1.6, "volcano_interval": 0.65, "volcano_damage": 1.65, "volcano_duration": 1.25, "volcano_meteor_rate": 1.45 },
-	Difficulty.GODLY: { "coin": 2.5, "train_time": 0.45, "upgrade_speed": 2.5, "push_ratio": 1.0, "defend_ratio": 0.15, "retaliation": 1.0, "smarts": 3, "wave": 0.55, "snowstorm_speed": 0.5, "snowstorm_interval": 0.5, "snowstorm_damage": 2.0, "volcano_interval": 0.55, "volcano_damage": 2.0, "volcano_duration": 1.35, "volcano_meteor_rate": 1.6 },
+	Difficulty.NIGHTMARE: { "coin": 1.9, "train_time": 0.65, "upgrade_speed": 1.8, "push_ratio": 1.1, "defend_ratio": 0.2, "retaliation": 1.0, "smarts": 4, "wave": 0.7, "snowstorm_speed": 0.5, "snowstorm_interval": 0.65, "snowstorm_damage": 1.6, "volcano_interval": 0.65, "volcano_damage": 1.65, "volcano_duration": 1.25, "volcano_meteor_rate": 1.45 },
+	Difficulty.GODLY: { "coin": 2.5, "train_time": 0.45, "upgrade_speed": 2.5, "push_ratio": 1.0, "defend_ratio": 0.15, "retaliation": 1.0, "smarts": 5, "wave": 0.55, "snowstorm_speed": 0.5, "snowstorm_interval": 0.5, "snowstorm_damage": 2.0, "volcano_interval": 0.55, "volcano_damage": 2.0, "volcano_duration": 1.35, "volcano_meteor_rate": 1.6 },
 }
 
 # AI openers: one is rolled per real match (main_menu Play, restart, Play
@@ -106,6 +112,18 @@ var map_seed_locked: bool = false
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
 var world_profile_request: String = "wide"
+# Cosmetic 3D map theme for the next 3D shell launch ("random" or a
+# MapTheme3D id), same launch-intent rules as world_profile_request. The
+# default keeps tests and captures on the stock Frostpine look.
+var map_theme_request: String = "frostpine"
+# Endless mode (main-menu pick): a grace period with no enemy aggression, then
+# endless escalating waves until the player's base falls. Survives reset() like
+# the difficulty pick so Play Again replays the same mode.
+var endless_mode: bool = false
+# Per-match endless state, driven by EndlessDirector and cleared by reset().
+var endless_grace_active: bool = false
+var endless_wave: int = 0
+var endless_survived: float = 0.0
 # Soft pause (separate from the tree-pausing pause menu): a temporary 0x speed
 # the player can toggle from the HUD without bringing up the exit menu. It is
 # cleared on match reset so Play Again does not start paused.
@@ -216,6 +234,9 @@ func reset() -> void:
 	Engine.time_scale = game_speed
 	_difficulty_offset = 0.0
 	_cached_modifiers_key = ""
+	endless_grace_active = false
+	endless_wave = 0
+	endless_survived = 0.0
 	# Note: difficulty, adaptive_difficulty and game_speed are intentionally
 	# kept so Play Again preserves all three choices. soft_paused is cleared so
 	# Play Again never starts in a paused state. world_profile_request is launch
@@ -274,6 +295,17 @@ func clear_map_seed() -> void:
 ## Sets the world-profile launch intent for the next scene load (main menu
 ## Play, capture driver). Only "wide"/"legacy" are meaningful; anything else
 ## falls back to "wide" so a bad request can never select a nonexistent map.
+## Picks Endless mode (true) or a standard match (false) for the next Play.
+func set_endless_mode(on: bool) -> void:
+	endless_mode = on
+	DebugLog.log_command("GameManager", "set_endless_mode", str(on))
+
+
+func set_map_theme_request(request: String) -> void:
+	map_theme_request = request
+	DebugLog.log_command("GameManager", "set_map_theme_request", request)
+
+
 func set_world_profile_request(request: String) -> void:
 	world_profile_request = "legacy" if request == "legacy" else "wide"
 	DebugLog.log_command("GameManager", "set_world_profile_request", world_profile_request)
@@ -313,9 +345,12 @@ func get_difficulty_modifiers() -> Dictionary:
 ## Interpolates a modifier table between the rows adjacent to
 ## base + offset: every numeric key lerps across the fraction, so e.g. an
 ## offset of 0.5 on Normal halves the gap to Hard on coin, train time, wave
-## tempo, and the aggression ratios. The "smarts" behavior tier is NOT
-## interpolated — it comes from the rounded effective tier, so smart behaviors
-## flip only on a full step, never mid-fraction.
+## tempo, and the aggression ratios. The "smarts" behavior tier is an
+## integer: it lerps between the two rows' tiers and rounds, so behaviors flip
+## at discrete points, never "partially". Rounding the interpolated tier (not
+## the row) means the Easy(0) -> Normal(2) gap passes through tier 1 — a
+## rubber-banded Normal AI sheds its advanced tactics before its basic ones
+## instead of losing every behavior at once.
 func _interpolate_modifiers(base: Difficulty, offset: float) -> Dictionary:
 	var eff: float = clampf(float(base) + offset, 0.0, float(Difficulty.size() - 1))
 	var lo: int = int(floor(eff))
@@ -328,7 +363,7 @@ func _interpolate_modifiers(base: Difficulty, offset: float) -> Dictionary:
 		if key == "smarts":
 			continue
 		result[key] = lerpf(float(lower[key]), float(upper[key]), t)
-	result["smarts"] = DIFFICULTY_MODIFIERS[int(round(eff))]["smarts"]
+	result["smarts"] = int(round(lerpf(float(lower["smarts"]), float(upper["smarts"]), t)))
 	return result
 
 
@@ -358,7 +393,7 @@ func get_ai_retaliation_chance() -> float:
 	return get_difficulty_modifiers().retaliation
 
 
-## AI behavior tier (0-3) gating the smart behaviors in AIController.
+## AI behavior tier (0-5) gating the smart behaviors in AIController.
 func get_ai_smarts() -> int:
 	return int(get_difficulty_modifiers().smarts)
 

@@ -96,14 +96,19 @@ func _process_camera(delta: float) -> void:
 	if pc.camera == null:
 		return
 	var move: Vector2 = Vector2.ZERO
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_RIGHT):
-		move.x += 1
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_LEFT):
-		move.x -= 1
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_DOWN):
-		move.y += 1
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_UP):
-		move.y -= 1
+	var possessed: Unit = pc.get_possessed_unit()
+	if possessed != null:
+		# Direct control: the movement keys steer the unit; the camera follows.
+		pc.camera.position = pc.camera.position.lerp(possessed.global_position, minf(1.0, delta * 6.0))
+	else:
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_RIGHT):
+			move.x += 1
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_LEFT):
+			move.x -= 1
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_DOWN):
+			move.y += 1
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_UP):
+			move.y -= 1
 	pc.camera.position += move.normalized() * pc._camera_speed * delta / pc.camera.zoom
 	# Camera slide after a view toggle; any manual pan cancels it.
 	if pc._view_slide_target != Vector2.INF:

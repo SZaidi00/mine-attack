@@ -33,7 +33,7 @@ team = 1
 team = 1
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=581413662]
-position = Vector2(0, -128)
+position = Vector2(0, -288)
 
 [node name="Units" type="Node2D" parent="." unique_id=983016150]
 

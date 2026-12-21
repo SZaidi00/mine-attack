@@ -4,12 +4,9 @@ extends Control
 const UIThemeTokens = preload("res://scripts/ui/ui_theme_tokens.gd")
 const _LAYER_LABELS: Array[String] = ["L1", "L2", "L3", "L4", "L5", "L6", "L7"]
 
-var _level: int = 1
-
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(220, 44)
-	_update_level()
 	EconomyManager.miner_level_changed.connect(_on_miner_level_changed)
 	ResearchManager.research_changed.connect(_on_research_changed)
 	queue_redraw()
@@ -18,7 +15,6 @@ func _ready() -> void:
 func _on_miner_level_changed(team: GameManager.Team) -> void:
 	if team != GameManager.Team.PLAYER:
 		return
-	_update_level()
 	queue_redraw()
 
 
@@ -28,10 +24,6 @@ func _on_research_changed(team: GameManager.Team) -> void:
 	if team != GameManager.Team.PLAYER:
 		return
 	queue_redraw()
-
-
-func _update_level() -> void:
-	_level = EconomyManager.get_miner_level(GameManager.Team.PLAYER)
 
 
 func _draw() -> void:
@@ -56,12 +48,16 @@ func _draw() -> void:
 
 
 func _is_accessible(layer: int) -> bool:
+	return layer <= max_layer()
+
+
+## Deepest layer the player's miners can dig right now (the same rule as
+## GridMining.count_accessible_unmined_tiles). Shared with the depth ruler.
+static func max_layer() -> int:
 	if ResearchManager.has_branch(GameManager.Team.PLAYER, "deep_delve"):
-		return true
+		return Constants.LAYERS
+	var level: int = EconomyManager.get_miner_level(GameManager.Team.PLAYER)
+	var reach: int = Constants.MINER_STATS[level].max_layer
 	if ResearchManager.has_branch(GameManager.Team.PLAYER, "surface_war"):
-		return layer <= 4
-	if _level >= 3:
-		return true
-	if _level >= 2:
-		return layer <= 4
-	return layer <= 2
+		reach = mini(reach, 4)
+	return reach

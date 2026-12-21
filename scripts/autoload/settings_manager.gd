@@ -166,6 +166,19 @@ func set_play_mode(value: String) -> void:
 	setting_changed.emit(&"play_mode")
 
 
+## Cosmetic 3D map theme pick ("random" or a MapTheme3D id). Purely visual.
+func get_map_theme() -> String:
+	var value := str(_load_value("video", "map_theme", MapTheme3D.RANDOM_ID))
+	return value if value == MapTheme3D.RANDOM_ID or MapTheme3D.THEMES.has(value) else MapTheme3D.RANDOM_ID
+
+
+func set_map_theme(value: String) -> void:
+	if value != MapTheme3D.RANDOM_ID and not MapTheme3D.THEMES.has(value):
+		value = MapTheme3D.RANDOM_ID
+	_save_value("video", "map_theme", value)
+	setting_changed.emit(&"map_theme")
+
+
 # ---------- Accessibility / gameplay preferences ----------
 
 ## HUD scale, 0.75 (smallest) to 1.5 (largest). 1.0 leaves the 1920x1080
@@ -301,6 +314,23 @@ func _apply_key_binding(action: String, binding: Dictionary) -> void:
 	key.alt_pressed = bool(binding.get("alt", false))
 	key.shift_pressed = bool(binding.get("shift", false))
 	InputMap.action_add_event(action, key)
+
+
+# ─── Endless mode records ───
+
+## Best endless survival time (seconds past the grace period) for a
+## difficulty key (str(GameManager.Difficulty)); 0 when never played.
+func get_endless_best(difficulty_key: String) -> float:
+	return float(_load_value("endless", "best_" + difficulty_key, 0.0))
+
+
+func get_endless_best_wave(difficulty_key: String) -> int:
+	return int(_load_value("endless", "wave_" + difficulty_key, 0))
+
+
+func set_endless_best(difficulty_key: String, seconds: float, wave: int) -> void:
+	_save_value("endless", "best_" + difficulty_key, seconds)
+	_save_value("endless", "wave_" + difficulty_key, wave)
 
 
 func _load_value(section: String, key: String, default: Variant) -> Variant:

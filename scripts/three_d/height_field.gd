@@ -17,8 +17,9 @@ extends RefCounted
 
 ## World-units size of one grid cell (matches Presentation3D.WORLD_SCALE).
 const CELL_WORLD: float = GridWorld.CELL_SIZE * 0.01
-## §2 budget: dune peaks never exceed 0.4 cells.
-const DUNE_HEIGHT: float = 0.4 * CELL_WORLD
+## Dune peak budget: 0.5 cells (raised from the §2 0.4 so wind-sculpted
+## crests read at the 55-degree gameplay pitch).
+const DUNE_HEIGHT: float = 0.5 * CELL_WORLD
 ## Full flat within 1 cell of a stamped structure, feathering out to 2.
 const CLEAR_RADIUS: float = 2.0
 ## Storm-attenuation cap: a settled storm keeps 20% of the relief.
@@ -154,17 +155,35 @@ func _strength_at(x: int, y: int) -> float:
 	return float(_clear.get(Vector2i(x, y), 0.0))
 
 
-## Rolling base: three octaves of value noise (periods ~13/6/3 cells).
-## Ridged bands: value noise stretched along map X so crests run with the
-## wind across the narrow surface band, sharpened by a pow curve. Both in
-## [0,1], blended 60/40.
+## Wind-sculpted dune field in [0,1]. The prevailing wind blows along +X
+## (west to east across the battlefield), so the dominant relief is a train
+## of transverse crests: a long gentle windward ramp and a short, steep lee
+## slip face — the asymmetric profile that reads as real drifted snow rather
+## than symmetric noise hills. The crest line wanders (domain warp along the
+## band's depth) and its height is modulated by a slow noise so crests break
+## into crescents and drift tails instead of running as straight ribbons.
+## A softer rolling base fills between crests.
 func _dune_noise(cx: float, cy: float) -> float:
-	var base := _value_noise(cx * 0.075, cy * 0.075, 101) * 0.5 \
+	var base := _value_noise(cx * 0.075, cy * 0.075, 101) * 0.55 \
 		+ _value_noise(cx * 0.16, cy * 0.16, 102) * 0.3 \
-		+ _value_noise(cx * 0.33, cy * 0.33, 103) * 0.2
-	var band := _value_noise(cx * 0.045 + 17.3, cy * 0.38 + 5.9, 104)
-	band = pow(1.0 - absf(2.0 * band - 1.0), 1.6)
-	return base * 0.6 + band * 0.4
+		+ _value_noise(cx * 0.33, cy * 0.33, 103) * 0.15
+	# Crest phase along the wind; the warp bends crests into barchan arcs.
+	var warp := (_value_noise(cx * 0.05 + 3.1, cy * 0.12 + 8.7, 106) - 0.5) * 2.6 \
+		+ (_value_noise(cx * 0.11, cy * 0.27, 107) - 0.5) * 0.7
+	var phase := cx * 0.085 + warp
+	var p := phase - floorf(phase)
+	var crest: float
+	if p < 0.78:
+		# Windward ramp: slow ease-in rise.
+		var u := p / 0.78
+		crest = u * u * (3.0 - 2.0 * u) * 0.92 + u * 0.08
+	else:
+		# Lee slip face: drops off steeply past the crest.
+		var v := (p - 0.78) / 0.22
+		crest = pow(1.0 - v, 1.8)
+	# Crest strength: a slow mask breaks the ridges into crescents/tails.
+	var strength := smoothstep(0.25, 0.75, _value_noise(cx * 0.06 + 11.0, cy * 0.2 + 2.0, 104))
+	return base * 0.5 + crest * strength * 0.5 + (1.0 - strength) * base * 0.15
 
 
 ## Seeded 2D value noise on the integer lattice, smootherstep-interpolated —

@@ -58,7 +58,7 @@ func test_world_to_map_matches_grid_origin() -> void:
 func test_map_to_world_jumps_camera_inside_grid() -> void:
 	var camera: Camera2D = _main.get_node("Camera2D")
 	# Click the top-left corner of the minimap.
-	camera.global_position = _minimap.map_to_world(Vector2(1.0, 1.0))
+	camera.global_position = _minimap.map_to_world(Vector2(0.1, 0.1))
 	var cam_cell: Vector2i = _main.get_node("World/GridWorld").world_to_grid(camera.global_position)
 	assert_eq(cam_cell, Vector2i(Constants.GRID_X_MIN, Constants.GRID_Y_MIN - Constants.SURFACE_ROWS + 1))
 	# Clicking far outside the control still clamps into the grid.
@@ -68,3 +68,35 @@ func test_map_to_world_jumps_camera_inside_grid() -> void:
 	assert_true(clamped.y <= (Constants.GRID_Y_MAX + 1) * Constants.TILE_SIZE)
 	assert_true(clamped.x >= Constants.GRID_X_MIN * Constants.TILE_SIZE)
 	assert_true(clamped.y >= (Constants.GRID_Y_MIN - Constants.SURFACE_ROWS + 1) * Constants.TILE_SIZE)
+
+
+func _fake_entity(team: int, world_pos: Vector2) -> Node2D:
+	var script := GDScript.new()
+	script.source_code = "extends Node2D\nvar team: int = 0\n"
+	script.reload()
+	var node := Node2D.new()
+	node.set_script(script)
+	node.set("team", team)
+	node.global_position = world_pos
+	return node
+
+
+func test_minimap_hides_enemy_activity_in_fog() -> void:
+	var grid: Node2D = _main.get_node("World/GridWorld")
+	var player_base: Node2D = _main.get_node("World/PlayerBuilding")
+	var enemy_base: Node2D = _main.get_node("World/EnemyBuilding")
+	assert_true(_minimap.is_entity_shown(player_base, false), "own base always shows")
+	# The far enemy base starts unscouted: no dot until the player has seen it.
+	var enemy_cell: Vector2i = grid.world_to_grid(enemy_base.global_position)
+	assert_eq(grid.fog_state_at(GameManager.Team.PLAYER, enemy_cell), 0)
+	assert_false(_minimap.is_entity_shown(enemy_base, false), "unscouted enemy base hidden")
+	# An enemy unit deep in the enemy half is hidden; one standing in the
+	# player's lit base area is visible.
+	var hidden := _fake_entity(GameManager.Team.ENEMY, enemy_base.global_position)
+	var seen := _fake_entity(GameManager.Team.ENEMY, player_base.global_position + Vector2(96, 0))
+	add_child_autofree(hidden)
+	add_child_autofree(seen)
+	assert_false(_minimap.is_entity_shown(hidden, true), "enemy unit in fog must not show")
+	var seen_cell: Vector2i = grid.world_to_grid(seen.global_position)
+	assert_eq(grid.fog_state_at(GameManager.Team.PLAYER, seen_cell), 2)
+	assert_true(_minimap.is_entity_shown(seen, true), "visible enemy unit shows")

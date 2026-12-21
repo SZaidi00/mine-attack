@@ -119,7 +119,7 @@ func test_corner_averaging_feathers_rgba() -> void:
 	var y0 := GridWorld.SURFACE_TOP - 1
 	fog._states[9 - x0][9 - y0] = 2
 	fog._states[9 - x0][10 - y0] = 1
-	var expected := (Color(1.0, 1.0, 1.0, 0.0)
+	var expected := (Fog3D.CLEAR_COLOR
 		+ Color(Fog3D.VOID_COLOR, 1.0)
 		+ Color(Fog3D.SHADOW_COLOR, Fog3D.ALPHA_REMEMBERED)
 		+ Color(Fog3D.VOID_COLOR, 1.0)) * 0.25
@@ -224,7 +224,7 @@ func test_overflow_recovers_with_one_full_fog_refresh() -> void:
 			var expected: Color
 			match grid.fog_state_at(GameManager.Team.PLAYER, cell):
 				2:
-					expected = Color(1.0, 1.0, 1.0, Fog3D.ALPHA_VISIBLE)
+					expected = Fog3D.CLEAR_COLOR
 				1:
 					expected = Color(Fog3D.SHADOW_COLOR, Fog3D.ALPHA_REMEMBERED)
 				_:
@@ -244,12 +244,11 @@ func test_overflow_recovers_with_one_full_fog_refresh() -> void:
 func test_built_tower_clears_surface_fog_but_not_the_cell_below() -> void:
 	var fog := _fog()
 	var grid := _grid()
-	# Far-backfield column: quiet at test time (plan 17 centered the base at
-	# x=-25, so the old -30 probes sit inside the mining neighborhood and the
-	# tower itself would land in the footprint's no-build zone).
-	var tower_cell := Vector2i(-45, 0)
-	var surface_probe := Vector2i(-45, -4)  # 4 rows up, at TOWER_VISION's edge (plan 18)
-	var underground_probe := Vector2i(-45, GridWorld.Y_MIN + 1)
+	# Quiet own-half midfield column: well clear of the base (x=-42) and the
+	# mine shaft (x=-32) neighborhoods, so nothing has revealed it at test time.
+	var tower_cell := Vector2i(-18, 0)
+	var surface_probe := Vector2i(-18, -4)  # 4 rows up, at TOWER_VISION's edge (plan 18)
+	var underground_probe := Vector2i(-18, GridWorld.Y_MIN + 1)
 	# Precondition: an otherwise-hidden surface area on the own half. The
 	# fog-diff-cap tests above force-visible the whole underground half, which
 	# the next _update_vision demotes to fresh memory — wipe the maps so the
@@ -289,3 +288,22 @@ func test_built_tower_clears_surface_fog_but_not_the_cell_below() -> void:
 		"Fog3D keeps the underground cell opaque")
 	tower.demolish()
 	await _frames(2)
+
+
+func test_snowstorm_whitens_the_bank_without_thinning_it() -> void:
+	await _frames(10)
+	var fog := _fog()
+	var far_cell := Vector2i(35, 0)
+	fog._rebuild()
+	var calm_alpha := fog.alpha_at_cell(far_cell)
+	WeatherManager.force_snowstorm_start()
+	for i in range(8):
+		fog._update_storm_blend(0.5)
+	assert_almost_eq(fog.storm_blend, 1.0, 0.001, "the whiteout fades fully in")
+	assert_almost_eq(float(fog._mat.get_shader_parameter("storm")), 1.0, 0.001)
+	fog._rebuild()
+	assert_eq(fog.alpha_at_cell(far_cell), calm_alpha, "the storm never changes what the fog hides")
+	WeatherManager.force_snowstorm_end()
+	for i in range(8):
+		fog._update_storm_blend(0.5)
+	assert_almost_eq(fog.storm_blend, 0.0, 0.001, "and fades back out after the storm")

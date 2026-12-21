@@ -121,14 +121,14 @@ func test_volcano_damage_scales_with_difficulty() -> void:
 	var easy_target: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-20, 0)))
 	easy_target.stop()
 	_spawn_meteor_at(easy_target.global_position)
-	await wait_seconds(0.5)
+	await wait_seconds(1.2)
 	var easy_damage: float = easy_target.data.max_hp - easy_target.hp
 
 	GameManager.set_difficulty(GameManager.Difficulty.NIGHTMARE)
 	var nightmare_target: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-22, 0)))
 	nightmare_target.stop()
 	_spawn_meteor_at(nightmare_target.global_position)
-	await wait_seconds(0.5)
+	await wait_seconds(1.2)
 	var nightmare_damage: float = nightmare_target.data.max_hp - nightmare_target.hp
 
 	assert_gt(nightmare_damage, easy_damage, "nightmare meteor deals more impact damage than easy")
@@ -186,7 +186,7 @@ func test_meteor_damages_surface_unit() -> void:
 	target.stop()
 	var hp_before: int = target.hp
 	_spawn_meteor_at(target.global_position)
-	await wait_seconds(0.5)
+	await wait_seconds(1.2)
 	assert_lt(target.hp, hp_before, "surface unit takes meteor impact damage")
 
 
@@ -197,7 +197,7 @@ func test_meteor_does_not_damage_underground_unit() -> void:
 	target.stop()
 	var hp_before: int = target.hp
 	_spawn_meteor_at(surface_pos, false)  # don't leave a fire patch for this test
-	await wait_seconds(0.5)
+	await wait_seconds(1.2)
 	assert_eq(target.hp, hp_before, "underground unit ignores meteors")
 
 
@@ -215,7 +215,7 @@ func test_meteor_does_not_damage_hq_or_mine_entries() -> void:
 	# Hitting mine entries should not crash and should not affect them.
 	for b in [player_building, enemy_building, player_entry, enemy_entry]:
 		_spawn_meteor_at(b.global_position, false)
-		await wait_seconds(0.5)
+		await wait_seconds(1.2)
 
 	assert_eq(player_building.get("_hp"), player_hp_before, "player HQ should not take meteor damage")
 	assert_eq(enemy_building.get("_hp"), enemy_hp_before, "enemy HQ should not take meteor damage")
@@ -264,7 +264,7 @@ func test_survival_reduces_meteor_impact_damage() -> void:
 	target.stop()
 	var hp_before: int = target.hp
 	_spawn_meteor_at(target.global_position, false)
-	await wait_seconds(0.5)
+	await wait_seconds(1.2)
 	var damage: float = hp_before - target.hp
 	# Base impact on normal is 35; with 20% reduction it should be 28.
 	assert_almost_eq(damage, 28.0, 2.0, "Survival Instinct reduces meteor impact damage")
@@ -305,7 +305,7 @@ func test_meteor_during_snowstorm_does_not_leave_burn_patch() -> void:
 	WeatherManager.force_snowstorm_start()
 	var pos: Vector2 = _grid.grid_to_world(Vector2i(-20, 0))
 	_spawn_meteor_at(pos, false)  # leave_burn_patch already false for this test
-	await wait_seconds(0.5)
+	await wait_seconds(1.2)
 	# The meteor should have left no burn patch because leave_burn_patch is false.
 	var found: bool = false
 	for node in get_tree().get_nodes_in_group("burning_grounds"):

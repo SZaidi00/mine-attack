@@ -48,7 +48,7 @@ mine-attack/
 │   ├── units/         # unit.gd + helper modules, projectile.gd, unit_pigeon.gd
 │   ├── three_d/       # Phase 1 2.5D port + Phase 2 art pass presentation layer
 │   │                  # (sim -> render only): main_3d.gd (shell + 45deg-FOV camera
-│   │                  # rig, 55deg surface / 82.5deg underground pitches, 0.25s
+│   │                  # rig, 55deg surface / 68deg underground pitches, 0.25s
 │   │                  # Tab tween, dolly 12 within 3-16 (3-10 underground),
 │   │                  # zoom-to-cursor, pose_camera(), minimal shake,
 │   │                  # wall-clock endgame cinematic (swoop + push-in to the
@@ -63,7 +63,9 @@ mine-attack/
 │   │                  # smoothed surface normals and a Standard+ world-triplanar
 │   │                  # detail texture that preserves cell/fog colors; Plan 13
 │   │                  # gives mined-out underground cells presentation-only
-│   │                  # floors — cold depth-strata colors, deterministic seams,
+│   │                  # floors — cold depth-strata colors, deterministic seams, rock-top rim
+│   │                  # colors blended across the four cells at each corner (fog-known
+│   │                  # rock only) so adjacent strata never read as a checkerboard,
 │   │                  # same fog tint semantics; the grid is read-only and the
 │   │                  # underground stays a flat X-Y plane, never vertical 3D),
 │   │                  # terrain_detail_3d.gd (MultiMesh ore crystals / lava embers /
@@ -78,7 +80,12 @@ mine-attack/
 │   │                  # only, decorative only, logged to underground_log for tests),
 │   │                  # backdrop_3d.gd (plan-09 seeded noninteractive ground skirt,
 │   │                  # three distant ridge layers and Standard+ pine silhouettes,
-│   │                  # all outside playable cells and hidden underground),
+│   │                  # all outside playable cells and hidden underground;
+│   │                  # a midfield stratovolcano is part of its height field),
+│   │                  # volcano_3d.gd (the backdrop volcano's crater glow, steam/ash
+│   │                  # plume and lava fountain; eruption lava fronts run down
+│   │                  # carved channels into lava fields on the foothills, then cool
+│   │                  # to crust — event meteors launch from its crater),
 │   │                  # entity_proxies_3d.gd
 │   │                  # (group reconcile), unit_proxy_3d.gd (1.4x proxy-root
 │   │                  # scale-up, counter-scaled HP bars, R3 dune ground-snap)
@@ -90,7 +97,10 @@ mine-attack/
 │   │                  # real mining and engineer repair clips, in-place movement,
 │   │                  # cooldown-scaled actions, bone-mounted tools and badges.
 │   │                  # unit_skeletal_3d.gd validates clips/rigs and attachments;
-│   │                  # unit_palette_3d.gdshader recolors garment regions only.
+│   │                  # unit_palette_3d.gdshader recolors garment regions only,
+│   │                  # plus a ground-contact AO gradient (UnitModelLoader binds the
+│   │                  # mesh->instance transform and feet/height), accent-trim sheen
+│   │                  # and a subtle team fresnel; proxies add a soft team ground pool.
 │   │                  # plan-08 unit_animation_clips.gd and procedural recipes
 │   │                  # remain the generated/Potato/incomplete-rig fallbacks;
 │   │                  # non-humanoids keep procedural motion. Visible proxy syncs
@@ -121,7 +131,8 @@ mine-attack/
 │   │                  # bloom on Standard+, per-mood color grading — saturation/
 │   │                  # contrast/brightness Environment adjustments on Standard+,
 │   │                  # SSAO/shadows on Fancy), effects_3d.gd
-│   │                  # (camera-local full-depth storm snow and eruption cinders/ash,
+│   │                  # (camera-local full-depth storm snow — soft round flakes driven sideways
+│   │                  # plus faint StormGusts whiteout sheets — and eruption cinders/ash,
 │   │                  # underground dust motes, world-space cave-in bursts + R6
 │   │                  # first-breach dust pool and fading ground-crack decal;
 │   │                  # Plan 13 adds a throttled mining-dust burst on GridWorld's
@@ -146,7 +157,63 @@ mine-attack/
 │   │                  # run on unconditional 0.5s timers — with a 5s terrain
 │   │                  # backstop for signal-less mutations), throttled selection
 │   │                  # hover scans, and probe_3d.gd (opt-in script-time probes the
-│   │                  # F3 debug overlay and capture BENCH mode read),
+│   │                  # F3 debug overlay and capture BENCH mode read); the 2026-12
+│   │                  # underground pass adds GridWorld.fog_states_rect() (bulk fog read —
+│   │                  # never loop fog_state_at over the board), a fog layer drawn as one
+│   │                  # quad + one texel per cell, terrain chunk rebuilds spread over
+│   │                  # frames under Terrain3D.REBUILD_BUDGET_USEC, and a minimap terrain
+│   │                  # texture,
+│   │                  # foliage_3d.gd (shared procedural snow pines / shrubs / logs /
+│   │                  # drifts: TerrainDetail3D scatters them on visible surface cells with
+│   │                  # small companions, Backdrop3D uses them for the mountain-foot forest
+│   │                  # and the snowfield in front of the board, where tall trees keep
+│   │                  # FOREST_GAP from the front lane; tall/broad/slim pine variants,
+│   │                  # seeded per-tree MultiMesh tint variation),
+│   │                  # tree_fire_3d.gd (presentation-only: ProjectileProxies3D's
+│   │                  # flame_landed sets scattered trees in the blast alight — flames,
+│   │                  # smoke, flicker light, ember crowns, limited spread to adjacent
+│   │                  # groves — then the husk chars and, after 60s, greens back to life
+│   │                  # by 80s; state keyed by cell via TerrainDetail3D.tree_slots and
+│   │                  # re-applied on chunk rebuilds),
+│   │                  # code-health splits: terrain_palette_3d.gd (TerrainPalette3D — the
+│   │                  # per-cell color recipes Terrain3D delegates to), mine_portal_model_3d.gd
+│   │                  # (MinePortalModel3D — the procedural mine-entry portal),
+│   │                  # event_telegraphs_3d.gd (EventTelegraphs3D — lava-rise shimmer +
+│   │                  # cave-in zone, ticked by EventProxies3D, whose old field names stay
+│   │                  # as read-through properties),
+│   │                  # rock_mesher_3d.gd (RockMesher3D: Terrain3D's carved-rock
+│   │                  # builder — domed block tops, two-band bulging walls with a
+│   │                  # splayed foot, smoothed normals, corner_occlusion() for the
+│   │                  # excavated-floor AO fans), wall_model_3d.gd (masonry wall
+│   │                  # posts — plinth, staggered courses, crenellated cap, team
+│   │                  # banner, snow — and crenellated chain rails; one rail mesh per
+│   │                  # side stays the WallLinks child the chain tests measure),
+│   │                  # lantern_model_3d.gd (procedural caged lamp: iron cage around
+│   │                  # a small warm glass "Head" + an additive halo parented to the
+│   │                  # light, so the glow hides with it; underground lamps sit on a
+│   │                  # short stake below the rock tops; also the portal lamp),
+│   │                  # map_theme_3d.gd (MapTheme3D: five purely cosmetic map
+│   │                  # themes — Frostpine Pass default, Glacier Shelf, Ashfall
+│   │                  # Barrens, Thawed Tundra, Aurora Night — overriding the themed
+│   │                  # palette keys snow/snow_shadow/compacted_snow/night/pine, dune
+│   │                  # troughs and the overcast mood; readers call
+│   │                  # MapTheme3D.color(key); the shell resolves
+│   │                  # GameManager.map_theme_request in _enter_tree, "random"
+│   │                  # following a pinned map seed; the menu pick persists as
+│   │                  # SettingsManager [video] map_theme; MapTheme3D.cover() themes the
+│   │                  # snow on the mine portal and wall rails, swatch_texture() feeds the
+│   │                  # menu dropdown icons, theme_snow_overlay_3d.gd (ThemeSnowOverlay3D) adds a next_pass on imported textured structure bodies that repaints their baked-in white snow texels — the keep roof — in the theme cover tone, and theme_ambience_3d.gd (ThemeAmbience3D)
+│   │                  # supplies calm-weather ambient air per theme — flurries, ice glints,
+│   │                  # ash, seed fluff, aurora motes — plus themed storm tints, rain on the
+│   │                  # tundra; the minimap's surface strip follows the theme and draws
+│   │                  # unexplored cells as a flat unknown tone),
+│   │                  # batch-2 dunes/fog: height_field.gd shapes wind-sculpted transverse
+│   │                  # dunes (windward ramp + slip face, warped crests), terrain_3d.gd adds
+│   │                  # a ridged wind-ripple normal map and crest/trough tints, fog_3d.gd
+│   │                  # draws lit billows and turns remembered surface into thin mist,
+│   │                  # lighting_3d.gd adds aerial perspective/sun scatter/height fog, and
+│   │                  # backdrop_3d.gd drifts ValleyMist strips (the generated crate prop is
+│   │                  # no longer scattered — its merged surfaces shade black),
 │   │                  # plus the 3D-rework Phase 1 feedback layer:
 │   │                  # presentation_3d.gd (3D-shell detection + 2D->3D conversion
 │   │                  # for sim-side spawn points), flat_geo_3d.gd (shared unshaded
@@ -180,9 +247,30 @@ mine-attack/
 │   │                  # WeatherManager warning/start signals), and the emission
 │   │                  # hierarchy retune (telegraphs 3.2 > tracers 2.2-2.6 >
 │   │                  # ambient lava/lanterns 0.7-1.8 > decorative embers 0.9),
+│   │                  # plus the underground overhaul (2026-12): terrain_3d.gd extrudes
+│   │                  # undug cells to Presentation3D.ROCK_HEIGHT with sloped walls toward
+│   │                  # open cells (cells the player's fog has never seen always count as
+│   │                  # solid, so relief cannot reveal a tunnel; floors stay at 0 where
+│   │                  # units stand; world_height_at() answers both levels while the
+│   │                  # underground view is up), per-layer rock colors in
+│   │                  # ArtStyle3D.STRATA, mine_lights_3d.gd (shaft lamp + pooled crew
+│   │                  # headlamps, 0/5/12 by preset), depth_ruler.gd (L1-L7 ruler with
+│   │                  # lock reasons and the mining-limit line). The mine entry is a
+│   │                  # procedural timber portal (surface-only; mine_headframe.glb is no
+│   │                  # longer used) and ladders are underground-only; climbers change
+│   │                  # layer at the crust,
 │   │                  # plus fog_3d.gd (R6 opaque #10141C unexplored void,
+│   │                  # eerie surface pass: a dark drifting fog bank with noise-only
+│   │                  # "lurking" shadows (never sim-driven), a blurred-opacity gloom
+│   │                  # that creeps a cell or two into vision (max() — never thins
+│   │                  # hidden cells), dimmer overcast mood + gloom grade;
+│   │                  # lantern_flicker_3d.gd wobbles lamp energy (off under reduced
+│   │                  # flash), surface lamps get a warm ground pool, and remembered
+│   │                  # enemy lamps go dark;
 │   │                  # deep-rock remembered shadow, corner-averaged RGBA quads;
-│   │                  # edge-only shader drift never reduces hidden opacity;
+│   │                  # edge-only shader drift never reduces hidden opacity; during a snowstorm
+│   │                  # the surface bank eases (storm_blend) into a grey-white wind-streaked
+│   │                  # whiteout tinted by the theme hue — colors only, opacity unchanged;
 │   │                  # underground lanterns add warm OmniLights + static radial
 │   │                  # ground pools at the sim vision radius, hidden by fog and
 │   │                  # construction state; first central-wall breach triggers
@@ -194,7 +282,7 @@ mine-attack/
 │   │                  # unexplored information)
 │   └── world/         # grid_world.gd + helper modules, building.gd, mine_entry.gd,
 │                      # ladder.gd, lantern.gd, tower.gd, wall_segment.gd, trap.gd
-├── tests/             # GUT test suite (86 test scripts)
+├── tests/             # GUT test suite (92 test scripts)
 ├── tools/             # export_all.sh, serve_web.py, gen_engineer_sprites.gd,
 │                      # gen_crawler_sprites.gd, gen_unit_glbs.py (R7 deterministic
 │                      # sculpted/textured unit GLBs), gen_prop_glbs.py
@@ -230,8 +318,8 @@ mine-attack/
 > launch intent — `GameManager.world_profile_request` (`"wide"`/`"legacy"`,
 > preserved by `GameManager.reset()`) — which `scripts/world/main.gd`'s
 > `_enter_tree` resolves into a `MapDefinition` (plan 14): `"3d"` keeps the
-> wide 101×10 authored board (roads/regions, cell-centered mines at
-> `(±15,-5)`, camera `(0,-128)`), while `"2d"` swaps in
+> wide 101×20 authored board (roads/regions, cell-centered mines at
+> `(±32,-10)`, camera `(-1104,-288)` over the player half), while `"2d"` swaps in
 > `scripts/resources/maps/legacy.tres` — the `main`-branch world: 81
 > columns, a single surface row, bases at `x=±30`, corner-origin mines at
 > `x=±15` on row 0, camera `(0,-150)`, and no road/region dressing. The
@@ -261,8 +349,8 @@ mine-attack/
 > 2D sim, except its clipped 2D WeatherOverlay, which is disabled because the
 > 3D shell provides full-depth weather; the 3D camera rig follows
 > `PlayerController.view_mode_changed` for Tab. Visual-revamp R5 tweens the
-> rig in 0.25s between the 55deg surface perspective and 82.5deg underground
-> plane, caps underground dolly at 10 (surface stays 3-16), and exposes
+> rig in 0.25s between the 55deg surface perspective and 68deg underground
+> view (equal slant distance at every pitch, separate zoom remembered per layer), caps underground dolly at 10 (surface stays 3-16), and exposes
 > `pose_camera()` for deterministic harness shots. 3D-rework Phase 1 (roadmap/3d-rework/) added the combat-feedback
 > layer: MultiMesh selection/hover ground rings (selection_rings_3d.gd),
 > pooled glowing projectile tracers (projectile_proxies_3d.gd), HP bars that
@@ -302,7 +390,7 @@ mine-attack/
 > class. On `main`,
 > Play loads `scenes/main.tscn` directly.
 
-`scenes/ui/main_menu.tscn` is the main scene on `main` (`project.godot` → `application/run/main_scene`). Its Play flow sets `GameManager.difficulty` and the opt-in `GameManager.adaptive_difficulty`, stores the player's faction pick, rolls a random enemy faction, and loads `scenes/main.tscn`. The root `scripts/world/main.gd` resolves the world profile from `GameManager.world_profile_request` (`"legacy"` → `scripts/resources/maps/legacy.tres`, otherwise the exported/default wide resource), applies it via `GridWorld.apply_world_profile()`, applies the resource's `camera_start` to the Camera2D, and applies the base/mine markers from that `MapDefinition` in `_enter_tree`, before child initialization. On the wide board bases sit at `(±25,-2)` (plan 17 centers the base in its half: the 6×5 body spans x ∓[23..28], sealing rows −7..−3 with rows −2..0 walkable in front, the mine entrances back at their original shaft columns `(±15,-5)`, 8 columns ahead of the base front) with cell-centered mine entrances; the legacy profile uses bases at `x=±30` with corner-origin mines at `x=±15` on row 0. The wide resource also carries visual-only front-road/mine-spur rectangles and the western-pinewood/eastern-rockfield prop regions (the legacy resource carries none). The scene contains:
+`scenes/ui/main_menu.tscn` is the main scene on `main` (`project.godot` → `application/run/main_scene`). Its Play flow sets `GameManager.difficulty` and the opt-in `GameManager.adaptive_difficulty`, stores the player's faction pick, rolls a random enemy faction, and loads `scenes/main.tscn`. The root `scripts/world/main.gd` resolves the world profile from `GameManager.world_profile_request` (`"legacy"` → `scripts/resources/maps/legacy.tres`, otherwise the exported/default wide resource), applies it via `GridWorld.apply_world_profile()`, applies the resource's `camera_start` to the Camera2D, and applies the base/mine markers from that `MapDefinition` in `_enter_tree`, before child initialization. On the wide board bases sit at `(±42,-7)` (the 2026-12 layout pass pushed them deep into their halves — only five backyard columns remain behind each base — to widen the midfield; the band is 20 rows and the base is centered vertically: the 6×5 body spans x ∓[40..45], sealing rows −12..−8 with seven open rows above and below; the mine entrances sit on the same middle row at `(±32,-10)`, 8 columns ahead of the base front, so the miners' haul is unchanged; the deposit point and unit spawn use the base's middle lane via `building._front_row_world_y()`, and the base keeps an underground-only vision source at row −2 so the crew's starting patch below stays revealed) with cell-centered mine entrances; the legacy profile uses bases at `x=±30` with corner-origin mines at `x=±15` on row 0. The wide resource also carries visual-only front-road/mine-spur rectangles and the western-pinewood/eastern-rockfield prop regions (in the backyard strips behind the bases) (the legacy resource carries none). The scene contains:
 
 - `World/VolcanoBackground` — decorative volcano sprite.
 - `World/GridWorld` — procedural map, A*, fog of war, rendering.
@@ -324,11 +412,11 @@ Autoloads (load order from `project.godot`): `Constants`, `GameManager`, `Factio
 Global singletons. All hold per-match state that survives scene reloads; `hud.gd` resets them on Play Again / Quit to Menu.
 
 - `constants.gd` — balance numbers, costs, train times, upgrade tables, vision/fog constants, dynamic-terrain event tuning (`LAVA_*`/`CAVEIN_*`/`MAGMA_*`/`ORE_*`), weather tuning (`SNOWSTORM_*`), volcano tuning (`VOLCANO_*`), research branch tree (`RESEARCH_TECHS`) and branch-effect tuning, input action `StringName`s. Source of truth for all numeric balance.
-- `game_manager.gd` — `Team`/`Difficulty` enums (Easy, Normal, Hard, Nightmare, Godly), team colors, difficulty modifiers, game speed, match timer, win/loss, soft pause. Rolls the AI's per-match opener (`AI_OPENERS`: balanced/rush/boom/turtle, faction-weighted) which shifts wave thresholds, the miner quota, and build order. Adaptive difficulty smoothing (opt-in via `adaptive_difficulty`, main-menu checkbox): a mid-match `_difficulty_offset` (±1 tier steps) interpolates the numeric difficulty modifiers between adjacent `DIFFICULTY_MODIFIERS` rows (the smarts behavior tier flips only at a full step), nudged by the AI's smoothing evaluator. Holds the map seed state (`map_seed`/`map_seed_locked`): a user-pinned seed replays the same map on Play Again; an unlocked one re-rolls per match. Also holds the world-profile launch intent (`world_profile_request`: `"wide"` default / `"legacy"`) set by the main menu's Play flow and the capture driver before the scene changes — it is launch intent rather than match state, so `reset()` preserves it and the GUT suite stays on the wide board by default. `hit_stop(scale, duration_sec)` drops `Engine.time_scale` briefly for signature impacts (Brute dragon Crush), mirroring the win slow-mo's wall-clock pattern with a separate timer: it yields to the win slow-mo entirely, earliest expiry wins among stacked hit-stops, and it skips under the reduced-motion accessibility setting.
+- `game_manager.gd` — `Team`/`Difficulty` enums (Easy, Normal, Hard, Nightmare, Godly), team colors, difficulty modifiers, game speed, match timer, win/loss, soft pause. Rolls the AI's per-match opener (`AI_OPENERS`: balanced/rush/boom/turtle, faction-weighted) which shifts wave thresholds, the miner quota, and build order. Adaptive difficulty smoothing (opt-in via `adaptive_difficulty`, main-menu checkbox): a mid-match `_difficulty_offset` (±1 tier steps) interpolates the numeric difficulty modifiers between adjacent `DIFFICULTY_MODIFIERS` rows (the integer smarts tier is lerped between the rows and rounded, so smoothing between Easy and Normal passes through tier 1), nudged by the AI's smoothing evaluator. Holds the map seed state (`map_seed`/`map_seed_locked`): a user-pinned seed replays the same map on Play Again; an unlocked one re-rolls per match. Also holds the world-profile launch intent (`world_profile_request`: `"wide"` default / `"legacy"`) set by the main menu's Play flow and the capture driver before the scene changes — it is launch intent rather than match state, so `reset()` preserves it and the GUT suite stays on the wide board by default. `hit_stop(scale, duration_sec)` drops `Engine.time_scale` briefly for signature impacts (Brute dragon Crush), mirroring the win slow-mo's wall-clock pattern with a separate timer: it yields to the win slow-mo entirely, earliest expiry wins among stacked hit-stops, and it skips under the reduced-motion accessibility setting.
 - `faction_manager.gd` — faction picks (Arcane, Brute, Industrial), hidden-faction identification, faction-modified costs and starting bonuses.
 - `economy_manager.gd` — coin, population, miner/fighter upgrade levels, units trained, coin mined. Baseline income: both teams trickle `BASELINE_INCOME_COIN` every `BASELINE_INCOME_INTERVAL` from match start, no eligibility gates (AI scaled by the difficulty coin multiplier). Welfare trickle: a team with zero living miners and not enough coin to buy one gains `WELFARE_COIN` every `WELFARE_INTERVAL` (same AI scaling), so a wiped economy can always re-staff.
 - `research_manager.gd` — timed branch research tree: mutually-exclusive tiers, one-time 500g respec, active research slot with queue, Ore Sonar scan.
-- `audio_manager.gd` — synthesized SFX and ambience, plus dynamic music: a combat percussion loop fades in with `combat_intensity` (pulsed by `UnitCombat.take_damage` whenever the player team is involved; decays over ~4.5s) while the calm wind/drips layers thin under snowstorms and volcano eruptions. Weather state is polled (`WeatherManager.is_snowstorm_active()`/`is_volcano_active()`) because AudioManager's `_ready` runs before the WeatherManager singleton exists.
+- `audio_manager.gd` — SFX and ambience: recorded CC0 samples from `frost_mines_assets/audio` (Kenney + OpenGameArt, provenance in its SOURCES.md; all ambience beds — wind, drips, storm wind, combat drums, volcano rumble — are recorded loops) over synthesized fallbacks, plus dynamic music: a combat percussion loop fades in with `combat_intensity` (pulsed by `UnitCombat.take_damage` whenever the player team is involved; decays over ~4.5s) while the calm wind/drips layers thin under snowstorms and volcano eruptions. Weather state is polled (`WeatherManager.is_snowstorm_active()`/`is_volcano_active()`) because AudioManager's `_ready` runs before the WeatherManager singleton exists.
 - `settings_manager.gd` — window resolution persistence (desktop only), SFX bus volume (all platforms), graphics-quality override for the 3D presets (`[video] graphics_quality`: auto/potato/standard/fancy; the 3D shell applies it at startup and live via `setting_changed`), play-mode pick (`[video] play_mode`: "3d" default / "2d" legacy, validated on read), accessibility preferences (UI scale, colorblind palette, reduced motion/flash, tutorial-hint state), and remappable key bindings (`[input]` section), all in `user://settings.cfg`. Emits `setting_changed(what: StringName)` so live UI (HUD scale, camera shake, palettes) reacts without polling. `apply_saved_bindings()` rebuilds InputMap key events at startup (mouse buttons are never remapped).
 - `weather_manager.gd` — snowstorms + volcano eruptions: independent game-time state machines, scheduling/damage/duration scaled by difficulty. Random scheduling can be disabled via `WeatherManager.set_weather_events_enabled(false)` and `WeatherManager.set_volcano_events_enabled(false)` (tests force events instead).
 - `ai_belief_system.gd` — per-team belief maps (cells/unit sightings/enemy-faction guess) built only from that team's vision; confidence decays on stale intel. Reset per match via `AIBeliefSystem.reset()`.
@@ -342,23 +430,26 @@ Controllers are split into thin main classes plus `RefCounted` helper modules.
   - `player_selection.gd` — single/box selection and unit/building picking.
   - `player_commands.gd` — right-click command resolution, train/upgrade/kill callbacks, stance/rally application, attack-move orders, and the expanding-ring order markers (blue move / red attack / gold mining) spawned per accepted order. Screen→world mapping (`_screen_to_world`) routes through the 3D rig's camera ray (`Presentation3D.shell()._terrain_point_at`) when the main_3d shell runs — the hidden 2D Camera2D no longer tracks the rig — and falls back to the 2D canvas transform standalone. Shift+right-click queues context orders (move / attack unit / attack building / attack structure / mine / breach) onto each unit's `_order_queue` (one pops per IDLE tick, before any idle handler); plain orders, `stop()`, and `kill()` clear the queue via `_clear_target`. Group formations (`_formation_destinations`): plain move/attack-move orders to 3+ fighters spread destinations by the current mode — line (perpendicular to the group's march direction), column (single file), spread (grid) — snapped to walkable, non-overlapping slots; queued orders always use exact clicked positions.
   - `player_camera.gd` — zoom, pan, surface/underground view bookmarks, screen shake.
-  - `player_build_placement.gd` — lantern/tower/wall/trap placement ghost and validation; towers and lanterns show a gold range/vision disc while placing (tower range includes research bonuses).
+  - `player_possession.gd` — "play as a unit" (`V`, `possess_unit`): takes direct control of one selected player unit (miner/fighter/engineer/crawler/pigeon). Sets `Unit.possessed` so idle AI handlers skip the unit; the camera-pan keys steer it (short lookahead `move_to`; an underground miner walking into rock digs it; pigeons fly via `Unit.possess_dir` → `UnitPigeon.steer`), Space strikes the nearest visible enemy in reach (a miner swings at the rock it faces), left-click issues normal context commands, V/Esc releases, death auto-releases. Both cameras follow the possessed unit; the HUD shows a "Take Control" CommandRow toggle and a "Playing as X" banner with an HP bar.
+  - `player_build_placement.gd` — lantern/tower/wall/trap placement ghost and validation; a cursor-side `PlacementHint` (scripts/ui/placement_hint.gd) names the invalid reason while hovering, and wall mode drags lines via `player_wall_drag.gd` (`PlayerWallDrag`: press anchors, a straight run previews with per-cell 3D ghosts and an "N walls · Cg" hint, release places every valid cell); towers and lanterns show a gold range/vision disc while placing (tower range includes research bonuses). Walls/traps/surface lanterns reject base footprints and the mine-entry mouth (`_reserved_cell_error`), the ghost turns red when the structure is unaffordable (`_structure_cost` is shared with the click path), and Shift-click keeps the ghost armed for runs of walls.
+- `endless_director.gd` — Endless mode (main-menu "Endless Mode" button → `GameManager.endless_mode`, survives `reset()` like difficulty). `main.gd._ready` adds it as `Main/EndlessDirector`. Grace period (`ENDLESS_GRACE_SEC`, 5 min): `GameManager.endless_grace_active` makes `AIController._process` run only economy/mining/base defense (no waves, raids, scouting, harassment), and random weather/volcano/terrain events are held (restored afterwards and on exit). Then escalating waves (`wave_size`/`wave_interval`/`wave_composition`, `ENDLESS_*` tuning, stat scaling per wave, `ENDLESS_MAX_LIVE` cap) spawn at the enemy base, tagged `endless_raiders`, and march on the player's base alongside the normal AI. The enemy building is `invulnerable`; `GameManager.endless_survived`/`endless_wave` feed the HUD's "ENDLESS · Survived · Wave" pill and the game-over "SURVIVED m:ss" panel; the best run per difficulty persists via `SettingsManager.get/set_endless_best` (`[endless]` section).
 - `ai_controller.gd` — tick fields, aggression state, scout memory; delegates to helpers.
   - `ai_economy.gd` — economy decisions, training (faction-flavored army mix, miner/fighter interleave so the army grows in parallel with the crew), upgrades (miner upgrades wait for a crew of `ENEMY_MINER_UPGRADE_MIN_CREW`), research (faction branch preferences), miner culling. Spending follows a save-goal build order (`_current_save_goal`): one purchase at a time — first lantern → L2 miners → first tower (turtle leads with the tower; rush never saves for one) — and fighter spending holds while a goal is active, with two exemptions: miner training (miners fund the save) and a skeleton standing army of `ENEMY_DESPERATE_WAVE_SIZE` fighters (raid/defense minimum, so the AI never techs naked). With no goal active, fighter upgrades/research/2nd+ structures buy organically from surplus. Engineer maintenance (`_try_train_engineer`): a surplus hire — never a save goal, never while one is active — when an own structure sits below `ENEMY_ENGINEER_DAMAGE_FRACTION` of max HP past the repair lockout; gated on the smarts tier (Easy never hires; Hard+ keeps a second engineer once it fields `ENEMY_ENGINEER_SECOND_MIN_STRUCTURES` placeables), and hired engineers need no orders thanks to the idle auto-seek in `unit_repair.gd` (own half of the map only). Crawler guard (`_try_train_crawler`): same surplus rules (never a save goal, never while one is active); smarts-tier gated cap (Easy never, tier 1 keeps one, tier 2+ keeps two — the second doubles as the raider once the wall is breached, Brute fields one extra), and the guard waits for a crew of `ENEMY_CRAWLER_MIN_MINERS` miners.
   - `ai_mining.gd` — miner task assignment and ore selection (skips miners under shelter orders).
   - `ai_combat.gd` — attack waves, base defense, wall breach. Waves hunt visible enemy field units in range before marching, and peel up to half their fighters onto remembered enemy towers/lanterns before marching on the base. The combat-predictor veto (smarts tier 2+) lapses when no wave has marched for `ENEMY_WAVE_DESPERATION_DELAY` (difficulty-scaled) or the AI is at the population cap; desperation also drops the launch threshold to `ENEMY_DESPERATE_WAVE_SIZE`, so an out-produced AI always keeps attacking eventually. Surface base-defense targeting skips underground units (crawler raiders are the crawler guard's problem, not the army's).
   - `ai_smart_behaviors.gd` — focus fire, wounded retreat, mine-entry raids (a squad camps the enemy mine entry and ambushes deposit trips), bait, combat predictor (counts remembered enemy towers), wave retreat/recall, post-defense counterattack, aggression.
-  - `ai_awareness.gd` — faction scouting (swordsman at 1:00, 30s retry after death) that becomes periodic re-scouting once the faction is identified (tier 2+, skipped while an own pigeon patrols or while defending), defensive lantern placement/upgrades, AI tower placement (mirrors the player-side placement rules; turtle openers build towers first), weather-offense timing (tier 2+: strikes on snowstorm start / volcano end via the timing-attack override), snowstorm/volcano miner recall to the mine entry/base and lava evacuation (signal-driven; sheltered miners hold via `unit.shelter_in_place`).
+  - `ai_awareness.gd` — faction scouting (swordsman at 1:00, 30s retry after death) that becomes periodic re-scouting once the faction is identified (tier 2+, skipped while an own pigeon patrols or while defending), defensive lantern placement/upgrades, AI tower placement (mirrors the player-side placement rules; turtle openers build towers first), weather-offense timing (tier 2: strikes on snowstorm start; tier 3+ waits out its own frost march and strikes at snowstorm end; volcano end at tier 2+, via the timing-attack override), snowstorm/volcano miner recall to the mine entry/base and lava evacuation (signal-driven; sheltered miners hold via `unit.shelter_in_place`).
   - `ai_crawlers.gd` — underground crawler guard/defense/raiding on a 1s tick (smarts tier 1+). Defense: visible enemy units underground on the own half, or underground miners taking damage (the 3s incoming-DPS window catches unseen attackers), trigger miner shelter orders (`shelter_in_place` + hold at the ladder bottom, released on all-clear) while the crawler guard converges on the intruder. Both triggers are combat-only: the threat scan ignores units that can't fight (a wandering enemy miner without Brute Fight Back doesn't count), and environmental damage (cave-ins/lava) never enters `Unit._damage_log`, so rockfalls don't panic the crew. Offense (tier 2+, no home threat, wall breached, army not defending): all but one crawler raid the enemy mine — hunt visible enemy miners, else march on the enemy mine entry — pulling home when visibly outnumbered underground or wounded, with an `ENEMY_CRAWLER_RAID_INTERVAL` re-launch cooldown.
-  - `ai_difficulty_smoothing.gd` — adaptive difficulty (opt-in `GameManager.adaptive_difficulty`, bidirectional rubber band): on a `SMOOTHING_EVAL_INTERVAL` tick past a `SMOOTHING_GRACE_TIME` grace, scores army (own live fighters vs the fog-honest believed enemy army), economy (the aggression tick's income-rate samples), and own base HP; a ≥ `SMOOTHING_SIGNAL_MIN`-of-3 verdict feeds a hysteresis streak that nudges `GameManager.nudge_difficulty()` one `SMOOTHING_STEP` per eval — clearly ahead eases toward easier tiers, clearly behind toughens toward harder ones. `GameManager` interpolates the numeric modifiers between adjacent tier rows (smarts flips only at a full step).
+  - `ai_elite_tactics.gd` — `AIEliteTactics`: what Hard/Nightmare/Godly (smarts tiers 3/4/5) do beyond rate multipliers. Tier 3 (Hard, tactical): +`ELITE_RAID_SIZE_BONUS` mine-raid squad, harassment every `ELITE_HARASS_INTERVAL_MULT` of the base interval, storm strikes timed for the storm's end. Tier 4 (Nightmare, coordinated): focus fire weighted by `ELITE_FOCUS_PRIORITY` (casters/engineers/archers first) and pincer waves — 6+ marchers split onto flank lanes `ELITE_PINCER_LANE_ROWS` off the target row before the queued base attack. Tier 5 (Godly, relentless): `stream_reinforcements()` feeds idle home fighters (beyond a `ELITE_REINFORCE_HOME_GUARD`) into a live wave, and faction rescouting runs at `ELITE_RESCOUT_INTERVAL_MULT`. Static helpers are read by ai_smart_behaviors/ai_combat/ai_awareness; tiers below 3 keep their old behavior.
+  - `ai_difficulty_smoothing.gd` — adaptive difficulty (opt-in `GameManager.adaptive_difficulty`, bidirectional rubber band): on a `SMOOTHING_EVAL_INTERVAL` tick past a `SMOOTHING_GRACE_TIME` grace, scores army (own live fighters vs the fog-honest believed enemy army), economy (the aggression tick's income-rate samples), and own base HP; a ≥ `SMOOTHING_SIGNAL_MIN`-of-3 verdict feeds a hysteresis streak that nudges `GameManager.nudge_difficulty()` one `SMOOTHING_STEP` per eval — clearly ahead eases toward easier tiers, clearly behind toughens toward harder ones. `GameManager` interpolates the numeric modifiers between adjacent tier rows (smarts lerps and rounds, passing through tier 1 between Easy and Normal).
 
 ### `scripts/world/`
 
 - `main.gd` — root gameplay-scene setup; resolves the world profile (`GameManager.world_profile_request` → `MapDefinition`, applied through `GridWorld.apply_world_profile()`) and the base/mine/camera layout before child `_ready` methods, so footprints, shafts, ladders, and camera bookmarks all use the same profile.
-- `grid_world.gd` — `Cell` inner class, `CellType` enum, signals, grid/A* state, fog maps; delegates to helpers. `X_MIN`/`X_MAX`/`SURFACE_ROWS`/`SURFACE_TOP` are match-scoped statics (wide defaults from `Constants`) that `apply_world_profile(definition)` re-assigns atomically per match — never write them individually. The wide surface is a 101-column multi-row battlefield band (`x ∈ [-50,50]`), not a single row: `SURFACE_ROWS` (10) walkable rows span `y ∈ [SURFACE_TOP, Y_MIN]` = `[-9, 0]`; underground stays at `y >= 1`; the legacy profile collapses this to 81 columns × one row (`SURFACE_TOP` = 0). `GridWorld.is_surface_row(y)` is the shared predicate — use it instead of `y == 0` checks. Base building footprints genuinely seal their five rows (`building.gd._mark_footprint_solid`), leaving row 0 in front of each base and the added lanes above it walkable (on the legacy board the `has_cell` guard makes the sub-row seals a no-op, as on `main`).
-  - `grid_map_generation.gd` — map generation and A* initialization. Generates the 101-column, 10-row surface band above row 0 (81×1 under the legacy profile) and the underground layers; the A* region covers both. Initial shafts follow the `MapDefinition` mine columns rather than fixed coordinates. Uses a dedicated `RandomNumberGenerator` seeded from the match's map seed (`GameManager.map_seed`, editable on the main-menu faction-select screen; `-1` = roll fresh), so the same seed always rebuilds the same map while weather/AI rolls stay random — determinism is per world profile, since a legacy seed consumes a different column count than a wide one. Each seed also rolls a map profile: a central-wall HP multiplier (`MAP_WALL_HP_MULTS`) and an ore richness curve (`MAP_ORE_CURVES`), both stored on `GridWorld.map_profile`.
+- `grid_world.gd` — `Cell` inner class, `CellType` enum, signals, grid/A* state, fog maps; delegates to helpers. `X_MIN`/`X_MAX`/`SURFACE_ROWS`/`SURFACE_TOP` are match-scoped statics (wide defaults from `Constants`) that `apply_world_profile(definition)` re-assigns atomically per match — never write them individually. The wide surface is a 101-column multi-row battlefield band (`x ∈ [-50,50]`), not a single row: `SURFACE_ROWS` (20) walkable rows span `y ∈ [SURFACE_TOP, Y_MIN]` = `[-19, 0]`; underground stays at `y >= 1`; the legacy profile collapses this to 81 columns × one row (`SURFACE_TOP` = 0). `GridWorld.is_surface_row(y)` is the shared predicate — use it instead of `y == 0` checks. Base building footprints genuinely seal their five rows (`building.gd._mark_footprint_solid`), leaving row 0 in front of each base and the added lanes above it walkable (on the legacy board the `has_cell` guard makes the sub-row seals a no-op, as on `main`).
+  - `grid_map_generation.gd` — map generation and A* initialization. Generates the 101-column, 20-row surface band above row 0 (81×1 under the legacy profile) and the underground layers; the A* region covers both. Initial shafts follow the `MapDefinition` mine columns rather than fixed coordinates. Uses a dedicated `RandomNumberGenerator` seeded from the match's map seed (`GameManager.map_seed`, editable on the main-menu faction-select screen; `-1` = roll fresh), so the same seed always rebuilds the same map while weather/AI rolls stay random — determinism is per world profile, since a legacy seed consumes a different column count than a wide one. Each seed also rolls a map profile: a central-wall HP multiplier (`MAP_WALL_HP_MULTS`) and an ore richness curve (`MAP_ORE_CURVES`), both stored on `GridWorld.map_profile`.
   - `grid_pathfinding.gd` — `find_path`, `find_path_underground` (crawler variant: seals the whole surface band for the query so underground raids can't bypass the central wall over the top), walkability helpers, wall cell sealing.
-  - `grid_fog_of_war.gd` — vision maps, memory, ghost silhouettes, fog rendering.
+  - `grid_fog_of_war.gd` — vision maps (sources: units, base, own mine entry — a small `VISION_MINE_ENTRY` surface radius so the shaft mouth is never dark — lanterns, towers), memory, ghost silhouettes, fog rendering.
   - `grid_drawing.gd` — surface/underground terrain drawing, effects, wall HP bar.
   - `grid_mining.gd` — cell damage, mining, ore reveal, ore depletion trickle.
   - `grid_ambience.gd` — snow/dust particles, plus storm snow burst toggled by WeatherManager signals.
@@ -396,7 +487,7 @@ Controllers are split into thin main classes plus `RefCounted` helper modules.
 - `main_menu.gd` — title/difficulty/faction select (selected card gets a gold glow; faction-colored particles drift behind the select screen); uses the shared token system. A persisted Mode dropdown (`[video] play_mode`, default `"3d"`) beside the Resolution row picks the Play target — the 3D shell or the legacy 2D `main.tscn` — via `_play_scene_path()`, with the matching world profile via `_play_world_profile()` (plan 14).
 - `settings_panel.gd` — shared settings popup opened from the main menu and pause menu Settings buttons; scrollable card with three groups — Display (map seed, UI scale slider, colorblind / reduced motion / reduced flash / tutorial checkboxes, tutorial reset), Audio (SFX volume slider on the SFX bus), Controls (capture-key rebinding rows for `Constants.REMAPPABLE_ACTIONS` with conflict rejection). Main menu and pause menu keep their own inline resolution rows (desktop only).
 - `tutorial_panel.gd` — paginated first-time-player tutorial (7 screens: goal, economy, units, structures, research, weather/terrain, controls/tips) opened from the main menu's Tutorial button; `create()` returns a hidden full-rect overlay like `SettingsPanel`, with Back/Next/Finish navigation and icon-illustrated entry rows built from `_PAGES` data.
-- `minimap.gd` — canvas-drawn minimap Control (terrain by `CellType`, 3-state fog overlay, team-colored unit/building dots, camera viewport rect, click/drag to move the camera; shape-coded ore/lava when colorblind mode is on). Its map geometry is instance state computed in `_ready` from the live `GridWorld` bounds statics (the applied world profile), not from `Constants.GRID_*` — correct for both the wide and legacy boards.
+- `minimap.gd` — canvas-drawn minimap Control (terrain by `CellType`, 3-state fog overlay, team-colored unit/building dots — fog-gated by `is_entity_shown()`: enemy units only on currently visible cells, the enemy base once scouted, so the minimap never leaks hidden activity, camera viewport rect, click/drag to move the camera; shape-coded ore/lava when colorblind mode is on). Its map geometry is instance state computed in `_ready` from the live `GridWorld` bounds statics (the applied world profile), not from `Constants.GRID_*` — correct for both the wide and legacy boards.
 - `tutorial_hints.gd` — first-match contextual hints (~10 trigger conditions polled on a 1s tick, one card at a time, dismiss persists to `SettingsManager.tutorial_seen`).
 - `coaching_hints.gd` — `class_name CoachingHints` pure function generating 2–3 post-game observations from the `MatchStats` summary (fast-loss, base-damage, economy ratio, army trade, max-tier rules).
 - `match_graph.gd` — post-game coin/population charts from the MatchStats timeline.
@@ -477,6 +568,7 @@ Defined in `project.godot` under `[input]`:
 - `Q` (`attack_move`) — arm attack-move; next left-click orders selected fighters to attack-move (works underground; right-click/Esc cancels)
 - `F` (`cycle_formation`) — cycle group formation for move/attack-move orders: line → column → spread
 - **Shift + right-click** — queue a context order behind the current one (waypoints) instead of replacing it
+- `V` (`possess_unit`) — take direct control of the selected unit (WASD/arrows steer, Space strikes, V/Esc releases)
 - `Tab` (`toggle_view`) — toggle surface/underground camera bookmark
 - `R` (`toggle_research`) — toggle research panel
 - `K` / `Delete` (`kill_units`) — disband selection
@@ -538,6 +630,16 @@ skeletal humanoids use `python3 tools/curate_skeletal_units.py --characters
 `--validate-only` checks the curated skins, required clips, root motion, and
 triangles). Raw packs stay in `.gdignore`d staging; exact licenses/hashes belong
 in `frost_mines_assets/models/packs/SOURCES.md`. Re-run the budget gate afterward.
+
+### Fast smoke subset
+
+```bash
+tools/run_smoke.sh
+```
+
+Runs ~12 core GUT scripts (grid, economy, structures, placement, fog, world
+profile, AI strategy, minimap, 3D port/terrain/fog, map themes) in about 30s
+for quick iteration; the full suite below stays the pre-push gate.
 
 ### Run all repo checks
 

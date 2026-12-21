@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dcingxwccfpvb"
-path="res://.godot/imported/prop_stump_prop_stump_atlas.png-ef43f15c54cc64389eafdc77e9d674cb.ctex"
+path.s3tc="res://.godot/imported/prop_stump_prop_stump_atlas.png-ef43f15c54cc64389eafdc77e9d674cb.s3tc.ctex"
+path.etc2="res://.godot/imported/prop_stump_prop_stump_atlas.png-ef43f15c54cc64389eafdc77e9d674cb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0e2f845df62b12a502076192cddf826c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/props/prop_stump_prop_stump_atlas.png"
-dest_files=["res://.godot/imported/prop_stump_prop_stump_atlas.png-ef43f15c54cc64389eafdc77e9d674cb.ctex"]
+dest_files=["res://.godot/imported/prop_stump_prop_stump_atlas.png-ef43f15c54cc64389eafdc77e9d674cb.s3tc.ctex", "res://.godot/imported/prop_stump_prop_stump_atlas.png-ef43f15c54cc64389eafdc77e9d674cb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

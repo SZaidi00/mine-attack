@@ -79,6 +79,15 @@ func _fighter_targets() -> Array:
 	return targets
 
 
+## The click round-trips through the canvas transform (screen -> world), so
+## the slot that sits "on the click" can differ by float noise.
+func _has_near(points: Array, target: Vector2) -> bool:
+	for p in points:
+		if (p as Vector2).distance_to(target) < 0.5:
+			return true
+	return false
+
+
 func _count_distinct(points: Array) -> int:
 	var distinct: Array = []
 	for p in points:
@@ -119,7 +128,7 @@ func test_line_formation_spreads_three_fighters() -> void:
 	_pc._commands._issue_command(_screen(click), false)
 	var targets: Array = _fighter_targets()
 	assert_eq(_count_distinct(targets), 3, "each fighter gets its own destination")
-	assert_true(targets.has(click), "the line is centred on the click")
+	assert_true(_has_near(targets, click), "the line is centred on the click")
 	for t in targets:
 		assert_true(_fighters[0]._is_walkable_point(t), "destinations are walkable")
 
@@ -131,7 +140,7 @@ func test_column_formation_single_file() -> void:
 	_pc._commands._issue_command(_screen(click), false)
 	var targets: Array = _fighter_targets()
 	assert_eq(_count_distinct(targets), 3, "single file: one slot per fighter")
-	assert_true(targets.has(click), "the lead fighter takes the click")
+	assert_true(_has_near(targets, click), "the lead fighter takes the click")
 
 
 func test_spread_formation_distinct_slots() -> void:
@@ -141,7 +150,7 @@ func test_spread_formation_distinct_slots() -> void:
 	_pc._commands._issue_command(_screen(click), false)
 	var targets: Array = _fighter_targets()
 	assert_eq(_count_distinct(targets), 3, "each fighter gets its own destination")
-	assert_true(targets.has(click), "the front rank sits on the click")
+	assert_true(_has_near(targets, click), "the front rank sits on the click")
 
 
 func test_non_fighters_keep_exact_click_point() -> void:
@@ -178,4 +187,4 @@ func test_attack_move_uses_formation() -> void:
 	for u in _fighters:
 		points.append(u.get("_attack_move_point"))
 	assert_eq(_count_distinct(points), 3, "attack-move destinations spread by formation")
-	assert_true(points.has(click), "a slot sits on the click")
+	assert_true(_has_near(points, click), "a slot sits on the click")

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://uad5kf6b87rn"
-path="res://.godot/imported/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg-8c29e896a0bbed75c664af3305468caf.ctex"
+path.s3tc="res://.godot/imported/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg-8c29e896a0bbed75c664af3305468caf.s3tc.ctex"
+path.etc2="res://.godot/imported/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg-8c29e896a0bbed75c664af3305468caf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "230c962896b769ad12df3906710189ad"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://frost_mines_assets/models/structures/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg"
-dest_files=["res://.godot/imported/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg-8c29e896a0bbed75c664af3305468caf.ctex"]
+dest_files=["res://.godot/imported/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg-8c29e896a0bbed75c664af3305468caf.s3tc.ctex", "res://.godot/imported/fortress_enemy_Color_1c27e761-fb9a-4118-94aa-fe21ff30df5a.jpg-8c29e896a0bbed75c664af3305468caf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

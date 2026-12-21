@@ -15,6 +15,10 @@ const WORLD_SCALE: float = 0.01
 ## past the sculpted surface bumps (up to ~0.04) so plain depth testing never
 ## clips it, and still hugging the flat underground floor.
 const GROUND_LIFT: float = 0.05
+## Height of undug underground rock above the tunnel floors (which stay at 0,
+## where every underground unit stands). Terrain3D extrudes the blocks; decals
+## that mark solid cells must sit above this.
+const ROCK_HEIGHT: float = 0.22
 
 ## Resolution cache: shell()/terrain()/effects_parent() used to re-walk the
 ## scene tree (has_node + get_node_or_null string lookups) on EVERY call, and
