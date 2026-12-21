@@ -132,6 +132,9 @@ const VISION_BUILDING: int = 6
 # Surface sight around a team's own mine entry (the portal is crewed and lit),
 # so the shaft mouth never sits in the dark between the base and midfield.
 const VISION_MINE_ENTRY: int = 3
+# Built walls carry a brazier: a tiny surface light radius (just the wall
+# cell and its neighbors) so a wall line is never pitch dark.
+const VISION_WALL: int = 1
 const FOG_MEMORY_DURATION: float = 10.0
 const FOG_COLOR: Color = Color("#05070a")
 # Alpha of the fog overlay on remembered tiles (revealed tiles draw none).
@@ -949,6 +952,15 @@ const ENEMY_BAIT_INTERVAL: float = 45.0
 # rate beats ours by this ratio and we have at least this many free fighters.
 const ENEMY_ECON_PRESSURE_RATIO: float = 1.2
 const ENEMY_TIMING_ATTACK_ARMY: int = 4
+## AI base defense split (AIBaseDefense): enemy fighters inside the radius
+## draw ceil(count * RATIO) defenders (at least MIN), recalled only from
+## fighters within RECALL_RADIUS of the HQ on the own half; defenders drop a
+## chase once the target is past LEASH from the HQ.
+const ENEMY_DEFENSE_RADIUS: float = 650.0
+const ENEMY_DEFENSE_RECALL_RADIUS: float = 1100.0
+const ENEMY_DEFENSE_LEASH: float = 900.0
+const ENEMY_DEFENSE_RATIO: float = 1.5
+const ENEMY_DEFENSE_MIN: int = 2
 # Combat predictor: seconds of abstract focus-fire exchange simulated per call.
 const ENEMY_COMBAT_SIM_DURATION: float = 2.0
 # Wave veto (tier 2+): organic launches below this simulated outcome ratio hold

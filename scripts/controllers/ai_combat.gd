@@ -153,44 +153,9 @@ func _wave_threshold(target: Node2D) -> int:
 	return maxi(3, int(round(base * GameManager.get_ai_wave_multiplier() * opener_mult)))
 
 
+## Base defense lives in AIBaseDefense (proportional split + base leash).
 func _defend_building() -> void:
-	var building: Node2D = _get_building()
-	if building == null:
-		return
-	if _nearest_enemy_unit(building.global_position, 650) == null:
-		return
-	for unit in ai.get_tree().get_nodes_in_group(team_name()):
-		if not unit.data.is_fighter:
-			continue
-		if unit._state == Unit.State.IDLE or unit._state == Unit.State.MOVE:
-			var threat: Unit = _pick_defense_target(unit)
-			if threat != null:
-				unit.attack_unit(threat)
-
-
-## Which intruder a defender engages. Smarts tier 0 keeps the legacy behavior
-## (each defender picks its own nearest threat so the defense spreads damage).
-## Tier 1+ scores by hp_fraction * 1000 + distance and takes the minimum, so
-## the defense focuses fire to finish wounded enemies first, with distance as
-## the tiebreak to still spread across multiple intruders.
-func _pick_defense_target(defender: Unit) -> Unit:
-	if GameManager.get_ai_smarts() < 1:
-		return _nearest_enemy_unit(defender.global_position, 650)
-	var best: Unit = null
-	var best_score: float = INF
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
-		if unit._state == Unit.State.DEAD or unit.is_underground:
-			continue
-		var d: float = unit.global_position.distance_to(defender.global_position)
-		if d > 650.0:
-			continue
-		var hp_fraction: float = float(unit.hp) / maxf(1.0, float(unit.data.max_hp))
-		var score: float = hp_fraction * 1000.0 + d
-		if score < best_score:
-			best_score = score
-			best = unit
-	return best
+	ai._defense.run()
 
 
 func _attempt_wall_breach() -> void:

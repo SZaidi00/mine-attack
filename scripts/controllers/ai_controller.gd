@@ -87,6 +87,7 @@ var _awareness: AIAwareness
 var _crawlers: AICrawlers
 var _smoothing: AIDifficultySmoothing
 var _elite: AIEliteTactics
+var _defense: AIBaseDefense
 
 
 func _init() -> void:
@@ -98,6 +99,7 @@ func _init() -> void:
 	_crawlers = AICrawlers.new(self)
 	_smoothing = AIDifficultySmoothing.new(self)
 	_elite = AIEliteTactics.new(self)
+	_defense = AIBaseDefense.new(self)
 
 
 func _ready() -> void:
@@ -275,10 +277,6 @@ func _wave_threshold(target: Node2D) -> int:
 
 func _defend_building() -> void:
 	_combat._defend_building()
-
-
-func _pick_defense_target(defender: Unit) -> Unit:
-	return _combat._pick_defense_target(defender)
 
 
 func _attempt_wall_breach() -> void:
