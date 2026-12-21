@@ -153,6 +153,7 @@
 	{
 		"key": "unit_kaykit_miner",
 		"path": "res://frost_mines_assets/models/packs/unit_kaykit_miner.glb",
+		"yaw": 3.14159265,
 		"footprint": [1.1, 1.1],
 		"height": 0.36,
 		"tri_gate": 8000,
@@ -170,6 +171,7 @@
 	{
 		"key": "unit_kaykit_swordsman",
 		"path": "res://frost_mines_assets/models/packs/unit_kaykit_swordsman.glb",
+		"yaw": 3.14159265,
 		"footprint": [1.1, 1.1],
 		"height": 0.38,
 		"tri_gate": 8000,
@@ -187,6 +189,7 @@
 	{
 		"key": "unit_kaykit_archer",
 		"path": "res://frost_mines_assets/models/packs/unit_kaykit_archer.glb",
+		"yaw": 3.14159265,
 		"footprint": [1.1, 1.1],
 		"height": 0.37,
 		"tri_gate": 8000,
@@ -204,6 +207,7 @@
 	{
 		"key": "unit_kaykit_wizard",
 		"path": "res://frost_mines_assets/models/packs/unit_kaykit_wizard.glb",
+		"yaw": 3.14159265,
 		"footprint": [1.1, 1.1],
 		"height": 0.40,
 		"tri_gate": 8000,
@@ -221,6 +225,7 @@
 	{
 		"key": "unit_kaykit_engineer",
 		"path": "res://frost_mines_assets/models/packs/unit_kaykit_engineer.glb",
+		"yaw": 3.14159265,
 		"footprint": [1.1, 1.1],
 		"height": 0.36,
 		"tri_gate": 8000,

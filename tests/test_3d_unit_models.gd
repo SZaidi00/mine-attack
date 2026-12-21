@@ -410,3 +410,27 @@ func test_unclipped_crawler_keeps_procedural_movement_on_potato() -> void:
 	model.sync_animation(u, 0.016)
 	assert_gt(absf(model._body.rotation.z), 0.001, "crawler body still skitters procedurally")
 	ArtStyle3D.apply_quality(ArtStyle3D.Quality.FANCY)
+
+
+func test_models_face_their_heading() -> void:
+	# Regression: a spawn yaw on the body stacked on the rig's travel yaw and
+	# turned every model 90 degrees off its heading (pigeons/dragons flew
+	# sideways). The body's -Z is the facing; KayKit rigs (+Z native) carry
+	# a manifest yaw so their +Z lines up with it.
+	for id in ["pigeon", "dragon", "swordsman"]:
+		var u := _spawn(id)
+		add_child(u)
+		u._state = Unit.State.MOVE
+		var model := UnitModel3D.create(u)
+		add_child_autofree(model)
+		for heading: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+			for i in range(40):
+				u.global_position += heading * 4.0
+				model.sync_animation(u, 0.05)
+			var want := Vector3(heading.x, 0.0, heading.y)
+			var facing: Vector3 = model._body.global_basis * Vector3(0, 0, -1)
+			assert_almost_eq(facing.normalized().dot(want), 1.0, 0.05,
+				"%s faces its heading %s (got %s)" % [id, heading, facing])
+			if model._skeletal:
+				var native: Vector3 = model._imported_instance.global_basis * Vector3(0, 0, 1)
+				assert_almost_eq(native.normalized().dot(want), 1.0, 0.05, "%s KayKit +Z follows the heading" % id)

@@ -83,6 +83,26 @@ func test_unreachable_mine_target_is_blacklisted() -> void:
 	assert_true(miner.call("is_cell_blacklisted", far_cell), "cell lands on the no-path blacklist")
 
 
+func test_miner_gives_up_on_a_cell_its_swings_cannot_damage() -> void:
+	# A cell that turned undiggable under the miner (a non-central wall
+	# seal here) must be dropped and blacklisted, not chipped at forever.
+	var miner: Node2D = _spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, _player_shaft_world(48.0))
+	miner.set("is_underground", true)
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	var cell_pos: Vector2i = grid.world_to_grid(miner.global_position) + Vector2i(1, 0)
+	var cell: GridWorld.Cell = grid.get_cell(cell_pos)
+	assert_not_null(cell, "precondition: solid cell beside the shaft")
+	var was_wall: bool = cell.is_wall
+	cell.is_wall = true
+	miner._target_cell = cell_pos
+	miner._set_state(Unit.State.MINE, "test")
+	miner._mine_timer = 0.0
+	miner._mining._process_mine(0.1)
+	cell.is_wall = was_wall
+	assert_eq(miner._state, Unit.State.IDLE, "an undamageable target is given up")
+	assert_true(miner.call("is_cell_blacklisted", cell_pos), "and blacklisted for a while")
+
+
 func test_miner_deposit_requires_cargo() -> void:
 	var miner: Node2D = _spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, Vector2(-500, 16))
 	miner.set("carried_coin", 0)

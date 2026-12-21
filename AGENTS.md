@@ -96,6 +96,8 @@ mine-attack/
 │   │                  # AnimationPlayer assets: native idle/walk/attack/death,
 │   │                  # real mining and engineer repair clips, in-place movement,
 │   │                  # cooldown-scaled actions, bone-mounted tools and badges.
+│   │                  # Facing lives on the rig only (models face -Z; the KayKit
+│   │                  # +Z rigs carry manifest yaw = PI), so units face their heading.
 │   │                  # unit_skeletal_3d.gd validates clips/rigs and attachments;
 │   │                  # unit_palette_3d.gdshader recolors garment regions only,
 │   │                  # plus a ground-contact AO gradient (UnitModelLoader binds the
@@ -467,7 +469,7 @@ Controllers are split into thin main classes plus `RefCounted` helper modules.
 - `unit.gd` — state enum, exported data, `_ready`/`_process`/`_draw`, public command/combat API; delegates to helpers.
   - `unit_commands.gd` — move (`station_at` = a player move order: fighters hold the destination as a post — they engage enemies near it, leashed to `UNIT_DEFEND_LEASH_RANGE`, then walk back; AI/internal moves use plain `move_to`), attack, mine, deposit, climb, stop, kill, garrison, rally commands, plus the Shift-queued waypoint queue (`queue_order` / `execute_next_queued_order`; dead targets are skipped, at most one order pops per IDLE tick). Siege paths blocked by enemy walls redirect to breaching the nearest wall.
   - `unit_combat.gd` — damage, retaliation, projectiles, DPS window. Sieging units retaliate against towers shooting them. Auto-engaged chases (`_auto_engaged`) break at the midfield line (world x=0): idle units never pursue into the enemy half. `take_damage` also drives the presentation layer: combat involving the player team pulses `AudioManager.combat_pulse` (dynamic music), and a player miner taking attacker damage reports a HUD threat alert (`_notify_player_threat`).
-  - `unit_mining.gd` — idle miner handling, ore seeking, exhausted/blacklist logic.
+  - `unit_mining.gd` — idle miner handling, ore seeking, exhausted/blacklist logic; a swing that leaves the target untouched (the cell turned undiggable mid-dig) drops and blacklists it.
   - `unit_navigation.gd` — path following, repathing, separation, kiting, flee, walkability. Flyers (dragon/pigeon on the surface) string-pull their A* path into straight open-line legs (`_smooth_flyer_path`; enemy walls and base footprints still block).
   - `unit_abilities.gd` — faction abilities (blink, volley, swarm, rune blade, berserk, arcane shot, heavy bolt, crush, mana burn, miner reveal, supply drop, fight back — which also triggers against crawlers). Crush additionally fires `GameManager.hit_stop` for impact.
   - `unit_vision_targeting.gd` — vision radii, auto-attack target selection, splash targeting. Static structures are targetable on remembered intel, not just live vision. Auto-acquire only engages surface targets on the team's own half (midfield rule; Longbow blind-fire is exempt); explicit orders, stance marches, and rally hunts are exempt.
