@@ -146,6 +146,7 @@ static func _rebind_materials(node: Node3D, accent_slots: Array, glow_slots: Arr
 			else:
 				body_mats.append(dup)
 				body_colors.append(dup.albedo_color)
+				ThemeSnowOverlay3D.attach(dup)
 	for child in node.get_children():
 		if child is Node3D:
 			_rebind_materials(child, accent_slots, glow_slots, team,

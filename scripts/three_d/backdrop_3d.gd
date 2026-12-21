@@ -25,6 +25,15 @@ const FOREGROUND_TRIES: int = 1300
 const FOREGROUND_DEPTH: float = 7.5
 const FOREST_GAP: float = 0.85
 const PINES: Array[String] = ["foliage_pine_tall", "foliage_pine_broad"]
+## The volcano: a lone stratovolcano standing in front of the massif at
+## midfield (both sides see it). It owns the crater the eruption's meteors
+## launch from and the lava channels that flood the foothills (Volcano3D).
+const VOLCANO_X: float = 0.0
+const VOLCANO_BACK: float = 6.4
+const VOLCANO_HEIGHT: float = 3.5
+const VOLCANO_RADIUS: float = 4.8
+const CRATER_RADIUS: float = 0.62
+const CRATER_DEPTH: float = 0.34
 
 var layout_log: Array[Dictionary] = []
 var detail_log: Array[Dictionary] = []
@@ -39,6 +48,7 @@ var _vertex_material: StandardMaterial3D
 var _peak_buckets: Dictionary = {}
 var _warp := FastNoiseLite.new()
 var _erosion := FastNoiseLite.new()
+var _volcano: Volcano3D
 
 
 func setup(grid: GridWorld) -> void:
@@ -76,6 +86,11 @@ func setup(grid: GridWorld) -> void:
 	_build_massif(min_x, max_x)
 	_build_distant_pines(min_x, max_x)
 	_build_foreground(min_x, max_x)
+	_build_valley_mist(min_x, max_x)
+	_volcano = Volcano3D.new()
+	_volcano.name = "Volcano3D"
+	add_child(_volcano)
+	_volcano.build(self)
 	apply_quality()
 	set_underground_view(_underground)
 
@@ -88,6 +103,45 @@ func set_underground_view(underground: bool) -> void:
 func apply_quality() -> void:
 	if _details != null:
 		_details.visible = ArtStyle3D.detail_enabled()
+	if _volcano != null:
+		_volcano.apply_quality()
+
+
+## Center of the volcano's base on the snowfield (backdrop-local).
+func volcano_center() -> Vector3:
+	return Vector3(VOLCANO_X, GROUND_Y, _rear_z - VOLCANO_BACK)
+
+
+## Crater floor at the summit (backdrop-local).
+func volcano_crater() -> Vector3:
+	var c := volcano_center()
+	return Vector3(c.x, height_at(c.x, c.z), c.z)
+
+
+func get_volcano() -> Volcano3D:
+	return _volcano
+
+
+## Height of the volcano cone above GROUND_Y: a concave stratovolcano profile
+## (steep summit, long gentle apron), gullied flanks and a summit crater bowl.
+func _volcano_height(x: float, z: float) -> float:
+	var c := volcano_center()
+	var dx := x - c.x
+	var dz := z - c.z
+	var d := sqrt(dx * dx + dz * dz)
+	if d >= VOLCANO_RADIUS:
+		return 0.0
+	var t := 1.0 - d / VOLCANO_RADIUS
+	var h := VOLCANO_HEIGHT * pow(t, 1.75)
+	# Radial gullies, strongest mid-slope.
+	var ang := atan2(dz, dx)
+	h *= 1.0 + 0.05 * sin(ang * 11.0 + _warp.get_noise_2d(x * 2.0, z * 2.0) * 2.0) * smoothstep(0.1, 0.5, t) * (1.0 - t)
+	# Crater bowl.
+	var rim := CRATER_RADIUS * 1.25
+	if d < rim:
+		var k := d / rim
+		h -= CRATER_DEPTH * (1.0 - k * k)
+	return h
 
 
 func layout_signature() -> Dictionary:
@@ -96,7 +150,9 @@ func layout_signature() -> Dictionary:
 
 
 static func snowfield_color() -> Color:
-	return ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.night, 0.62)
+	# Closer in value to the board's snow so the playable band blends into the
+	# landscape instead of reading as a bright strip on a dark plate.
+	return MapTheme3D.color("snow_shadow").lerp(MapTheme3D.color("night"), 0.42)
 
 
 func _build_ground(min_x: float, max_x: float) -> void:
@@ -167,7 +223,12 @@ func height_at(x: float, z: float) -> float:
 	mass *= 1.0 + 0.13 * ridged
 	# Foothill swell between the board and the first peaks.
 	var swell := (0.5 + 0.5 * _warp.get_noise_2d(x * 0.6 - 20.0, z * 0.6)) * 0.34
-	return GROUND_Y + (mass + swell) * smoothstep(0.0, 3.2, behind)
+	# The volcano stands alone: the massif opens up around it.
+	var c := volcano_center()
+	var vd := Vector2(x - c.x, z - c.z).length()
+	mass *= lerpf(0.25, 1.0, smoothstep(VOLCANO_RADIUS * 0.55, VOLCANO_RADIUS * 1.3, vd))
+	var land := (mass + swell) * smoothstep(0.0, 3.2, behind)
+	return GROUND_Y + maxf(land, _volcano_height(x, z) + swell * smoothstep(0.0, 3.2, behind) * 0.5)
 
 
 func _build_massif(min_x: float, max_x: float) -> void:
@@ -251,13 +312,26 @@ func _ground_color(point: Vector3, normal: Vector3, shade: float) -> Color:
 	var band := 0.5 + 0.5 * sin(point.y * 7.0 + _warp.get_noise_2d(point.x, point.z) * 3.0)
 	var rock: Color = ArtStyle3D.PALETTE.rock.lerp(ArtStyle3D.PALETTE.steel, 0.1 + 0.4 * band)
 	rock = rock.darkened(0.14 * shade)
-	var snow: Color = ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, smoothstep(0.8, 2.4, height))
+	var snow: Color = MapTheme3D.color("snow_shadow").lerp(MapTheme3D.color("snow"), smoothstep(0.8, 2.4, height))
 	var line := 1.25 + 0.35 * _warp.get_noise_2d(point.x * 1.7, point.z * 1.7)
 	var cover := smoothstep(line - 0.18, line + 0.3, height + (normal.y - 0.62) * 1.5)
 	var mountain := rock.lerp(snow, clampf(cover, 0.0, 1.0))
 	var color := field.lerp(mountain, smoothstep(0.2, 0.62, height))
+	# Volcano: dark basalt and ash, snow only in the lower gullies, a rusty
+	# scorched summit around the crater.
+	var vc := volcano_center()
+	var vd := Vector2(point.x - vc.x, point.z - vc.z).length()
+	var vol := 1.0 - smoothstep(VOLCANO_RADIUS * 0.5, VOLCANO_RADIUS * 1.02, vd)
+	if vol > 0.0:
+		var basalt := Color(0.17, 0.145, 0.15).lerp(Color(0.26, 0.22, 0.22), band * 0.6).darkened(0.2 * shade)
+		var scorch := Color(0.34, 0.16, 0.1)
+		basalt = basalt.lerp(scorch, smoothstep(VOLCANO_RADIUS * 0.22, CRATER_RADIUS, vd) * 0.75)
+		var gully := 0.5 + 0.5 * sin(atan2(point.z - vc.z, point.x - vc.x) * 11.0 + _warp.get_noise_2d(point.x * 2.0, point.z * 2.0) * 2.0)
+		var snow_low := smoothstep(0.55, 0.9, gully) * (1.0 - smoothstep(0.9, 1.9, height)) * smoothstep(0.75, 0.95, normal.y + 0.25)
+		basalt = basalt.lerp(MapTheme3D.color("snow_shadow"), snow_low * 0.85)
+		color = color.lerp(basalt, vol)
 	var haze := smoothstep(4.0, MASSIF_DEPTH, _rear_z - point.z) * 0.45
-	return color.lerp(ArtStyle3D.PALETTE.night.lerp(ArtStyle3D.PALETTE.snow_shadow, 0.12), haze)
+	return color.lerp(MapTheme3D.color("night").lerp(MapTheme3D.color("snow_shadow"), 0.12), haze)
 
 
 ## Forest at the foot of the mountains, thinning out toward the tree line.
@@ -276,6 +350,11 @@ func _build_distant_pines(min_x: float, max_x: float) -> void:
 			continue
 		var ground := height_at(x, z)
 		if ground - GROUND_Y > 0.95:
+			continue
+		# No trees on the volcano or in its lava apron.
+		if Vector2(x - VOLCANO_X, z - volcano_center().z).length() < VOLCANO_RADIUS * 1.05:
+			continue
+		if absf(x - VOLCANO_X) < VOLCANO_RADIUS * 1.3 and z > volcano_center().z:
 			continue
 		_add_scenery(scatter, PINES[index % 2], x, ground - 0.02, z, height, yaw, roll)
 		detail_log.append({"x": x, "z": z, "height": height})
@@ -318,6 +397,70 @@ func _build_foreground(min_x: float, max_x: float) -> void:
 		_add_scenery(scatter, key, x, GROUND_Y - 0.01, z, height, yaw, 0.0 if key == "foliage_mound" else roll)
 		foreground_log.append({"key": key, "x": x, "z": z, "height": height})
 	_commit_scenery(scatter, "Foreground")
+
+
+const _MIST_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 mist_color = vec3(0.78, 0.84, 0.93);
+uniform float strength = 0.38;
+uniform float drift = 1.0;
+varying vec3 wpos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0; float a = 0.5;
+	for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 1.7; a *= 0.5; }
+	return v;
+}
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float t = TIME * drift;
+	vec2 p = wpos.xz * vec2(0.22, 0.55) + vec2(t * 0.03, 0.0);
+	float n = fbm(p + fbm(p * 0.7 - vec2(0.0, t * 0.01)) * 1.4);
+	float a = smoothstep(0.38, 0.85, n);
+	// Soft edges in both directions (UV spans the strip).
+	a *= smoothstep(0.0, 0.25, UV.y) * smoothstep(1.0, 0.7, UV.y);
+	a *= smoothstep(0.0, 0.06, UV.x) * smoothstep(1.0, 0.94, UV.x);
+	ALBEDO = pow(mist_color, vec3(2.2));
+	ALPHA = a * strength;
+}
+"""
+
+
+## Low valley mist: drifting translucent sheets lying in the snowfield
+## behind the board (at the mountain foot) and in front of it. Kept off the
+## playable band so units and fog-of-war never sit under a haze.
+func _build_valley_mist(min_x: float, max_x: float) -> void:
+	var shader := Shader.new()
+	shader.code = _MIST_SHADER
+	var front_z := (GridWorld.Y_MIN + 1) * CELL_WORLD + 0.5
+	var strips := [
+		# [z_near, z_far, height, strength]
+		[_rear_z - 0.2, _rear_z - 3.2, 0.22, 0.42],
+		[_rear_z - 2.6, _rear_z - 6.5, 0.55, 0.3],
+		[front_z + 0.3, front_z + 3.5, 0.18, 0.3],
+	]
+	for strip in strips:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("strength", strip[3])
+		mat.set_shader_parameter("drift", 0.0 if ArtStyle3D.quality == ArtStyle3D.Quality.POTATO else 1.0)
+		var plane := PlaneMesh.new()
+		var depth: float = absf(float(strip[1]) - float(strip[0]))
+		plane.size = Vector2(max_x - min_x + 8.0, depth)
+		var mi := MeshInstance3D.new()
+		mi.name = "ValleyMist"
+		mi.mesh = plane
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3((min_x + max_x) * 0.5, GROUND_Y + float(strip[2]), (float(strip[0]) + float(strip[1])) * 0.5)
+		_details.add_child(mi)
 
 
 func _add_scenery(scatter: Dictionary, key: String, x: float, y: float, z: float, size: float, yaw: float, shade: float) -> void:

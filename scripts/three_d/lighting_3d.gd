@@ -1,8 +1,8 @@
 ## Weather-reactive mood controller for the WorldEnvironment and sun.
 ## R2 grades every mood onto the visual revamp's cold palette. Underground is
 ## near-dark so amber lanterns own the warmth; storms flatten toward blue-white
-## gloom; eruptions keep a cold key/ambient so meteors and lava are the warm
-## heroes. The existing warning pulse briefly warms the key without accumulating.
+## gloom; eruptions drop to an ash-choked ember dusk so the board itself reads
+## as under the volcano, with meteors and molten scars brightest. The existing warning pulse briefly warms the key without accumulating.
 ## Post remains ACES everywhere, warm-source bloom on Standard+, depth fog on
 ## every tier, and SSAO/shadows on Fancy. Each mood also carries a color-grade
 ## target (Environment adjustments, Standard+): storms bleach toward a desaturated
@@ -28,16 +28,19 @@ const WARNING_PULSE_TINT := Color(1.0, 0.28, 0.12)
 
 const _MOODS: Dictionary = {
 	"overcast": {
-		"sun_color": Color("#C4D3E6"),
+		# Eerie dusk: a cold key, thin ambient and a low ground mist so the board sits in
+		# gloom and lantern pools read as warm islands of safety.
+		"sun_color": Color("#B4C4DA"),
 		"sun_energy": 1.0,
 		"ambient_color": ArtStyle3D.PALETTE.night,
-		"ambient_energy": 0.65,
+		"ambient_energy": 0.52,
 		"background_color": ArtStyle3D.PALETTE.night,
 		"fog_color": ArtStyle3D.PALETTE.night,
-		"fog_density": 0.02,
+		"fog_density": 0.026,
+		# Gloom grade (Standard+): a touch darker and contrastier, hue intact.
 		"grade_sat": 1.0,
-		"grade_con": 1.0,
-		"grade_bri": 1.0,
+		"grade_con": 1.06,
+		"grade_bri": 0.9,
 	},
 	"underground": {
 		# A dim raking key gives the carved rock its shape; headlamps, lanterns
@@ -69,17 +72,21 @@ const _MOODS: Dictionary = {
 		"grade_bri": 1.03,
 	},
 	"volcano": {
-		"sun_color": Color("#91A4BC"),
-		"sun_energy": 0.85,
-		"ambient_color": ArtStyle3D.PALETTE.night,
+		# Ash-choked dusk: a low ember-orange key rakes the snow, the ambient
+		# goes smoky plum, and a brown ash fog closes the distance. Meteors,
+		# explosions and molten scars are the brightest things on screen.
+		"sun_color": Color("#E9A483"),
+		"sun_energy": 0.74,
+		"ambient_color": Color("#463640"),
 		"ambient_energy": 0.4,
-		"background_color": ArtStyle3D.PALETTE.rock_dark,
-		"fog_color": ArtStyle3D.PALETTE.rock,
-		"fog_density": 0.06,
-		# Hot, harsh grade — ember saturation and hard contrast.
-		"grade_sat": 1.1,
-		"grade_con": 1.12,
-		"grade_bri": 0.96,
+		"background_color": Color("#1E1416"),
+		"fog_color": Color("#2C2226"),
+		"fog_density": 0.04,
+		# Smoky, contrasty grade; saturation held so the snow stays snow and
+		# the fire carries the color.
+		"grade_sat": 0.96,
+		"grade_con": 1.1,
+		"grade_bri": 0.95,
 	},
 }
 
@@ -141,14 +148,23 @@ func apply_quality_settings() -> void:
 		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		_sun.directional_shadow_blend_splits = true
 	if _env != null:
-		_env.background_color = ArtStyle3D.PALETTE.night
-		_env.fog_light_color = ArtStyle3D.PALETTE.night
+		_env.background_color = MapTheme3D.color("night")
+		_env.fog_light_color = MapTheme3D.color("night")
 		_env.glow_enabled = ArtStyle3D.glow_enabled()
 		_env.glow_hdr_threshold = ArtStyle3D.BLOOM_HDR_THRESHOLD
 		_env.glow_intensity = ArtStyle3D.BLOOM_INTENSITY
 		_env.glow_strength = ArtStyle3D.BLOOM_STRENGTH
 		_env.ssao_enabled = ArtStyle3D.ssao_enabled()
 		_env.fog_enabled = ArtStyle3D.fog_enabled()
+		# Atmospheric depth: the distance fog picks up the sky tint (aerial
+		# perspective) and a soft glow toward the sun, and a thin layer of
+		# low-lying mist pools in the valleys between the board and the
+		# ridges — ground-hugging, so the near board stays crisp.
+		_env.fog_aerial_perspective = 0.35
+		_env.fog_sun_scatter = 0.12
+		_env.fog_sky_affect = 0.6
+		_env.fog_height = 0.32
+		_env.fog_height_density = 0.18 if ArtStyle3D.quality != ArtStyle3D.Quality.POTATO else 0.0
 		# Per-mood color grading, Standard+ (same post gate as bloom). Reset to
 		# neutral here; _tween_toward eases the live values to the mood target.
 		_env.adjustment_enabled = ArtStyle3D.adjustments_enabled()
@@ -203,6 +219,8 @@ func _process(delta: float) -> void:
 func _resolve_mood(delta: float, lava_glow: bool) -> Dictionary:
 	var mood_name := get_mood_name()
 	var base: Dictionary = _MOODS[mood_name]
+	if mood_name == "overcast":
+		base = MapTheme3D.surface_mood(base)
 	_resolved["sun_color"] = base["sun_color"]
 	_resolved["sun_energy"] = base["sun_energy"]
 	_resolved["ambient_color"] = base["ambient_color"]

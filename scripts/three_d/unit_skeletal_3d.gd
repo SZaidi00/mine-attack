@@ -97,24 +97,27 @@ static func _add_miner_lamp(skeleton: Skeleton3D) -> void:
 	var holder := _at_bone(skeleton, "head", Vector3(0.0, 2.15, -0.55))
 	_box(holder, Vector3(0.17, 0.13, 0.08), Vector3.ZERO, "glow_lamp")
 	_box(holder, Vector3(0.62, 0.15, 0.10), Vector3(0.0, -0.16, 0.07), "team")
-	var pack := _at_bone(skeleton, "chest", Vector3(0.0, 1.35, 0.46))
-	_box(pack, Vector3(0.68, 0.72, 0.30), Vector3.ZERO, "wood")
-	_box(pack, Vector3(0.72, 0.12, 0.32), Vector3(0.0, 0.25, 0.0), "accent")
+	# KayKit chibis carry a huge head from y~1.24 up: packs ride on the torso
+	# (chest bone ~0.97) so they never poke up behind the head.
+	var pack := _at_bone(skeleton, "chest", Vector3(0.0, 0.92, 0.4))
+	_box(pack, Vector3(0.56, 0.52, 0.26), Vector3.ZERO, "wood")
+	_box(pack, Vector3(0.6, 0.1, 0.28), Vector3(0.0, 0.18, 0.0), "accent")
 
 
 static func _add_engineer_pack(skeleton: Skeleton3D) -> void:
-	var holder := _at_bone(skeleton, "chest", Vector3(0.0, 1.45, 0.46))
+	var holder := _at_bone(skeleton, "chest", Vector3(0.0, 0.92, 0.42))
 	holder.name = "ToolBackpack"
-	_box(holder, Vector3(0.66, 0.75, 0.32), Vector3.ZERO, "accent")
+	_box(holder, Vector3(0.54, 0.54, 0.26), Vector3.ZERO, "wood")
+	_box(holder, Vector3(0.58, 0.09, 0.28), Vector3(0.0, -0.12, 0.0), "accent")
 	var roll := MeshInstance3D.new()
 	var primitive := CylinderMesh.new()
-	primitive.top_radius = 0.15
-	primitive.bottom_radius = 0.15
-	primitive.height = 0.72
+	primitive.top_radius = 0.12
+	primitive.bottom_radius = 0.12
+	primitive.height = 0.62
 	primitive.radial_segments = 8
 	roll.mesh = _array_mesh(primitive)
 	roll.rotation.z = PI * 0.5
-	roll.position.y = 0.45
+	roll.position.y = 0.33
 	roll.set_surface_override_material(0, _material("wood"))
 	holder.add_child(roll)
 
@@ -126,8 +129,9 @@ static func _add_wizard_glow(skeleton: Skeleton3D) -> void:
 
 
 static func _add_faction_badges(skeleton: Skeleton3D, role: String) -> void:
-	var front := -0.58 if role == "wizard" else -0.40
-	var holder := _at_bone(skeleton, "chest", Vector3(0.0, 1.5, front))
+	# A chest badge, below the oversized chibi head (which starts ~1.24).
+	var front := -0.46 if role == "wizard" else -0.36
+	var holder := _at_bone(skeleton, "chest", Vector3(0.0, 0.98, front))
 	for faction in ["Arcane", "Brute", "Industrial"]:
 		var badge := Node3D.new()
 		badge.name = "Faction" + faction

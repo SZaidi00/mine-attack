@@ -71,6 +71,7 @@ static func instantiate(key: String, team: int = GameManager.Team.PLAYER, allow_
 	_rebind_materials(instance, team_slots, accent_slots, glow_slots, team,
 		team_mats, accent_mats, glow_mats, palette)
 	_collect_pivots(instance, pivots)
+	_bind_ground_shade(instance, Transform3D.IDENTITY, bounds)
 	apply_faction(instance, team, accent_mats)
 
 	return {
@@ -202,6 +203,24 @@ static func _rebind_materials(node: Node3D, team_slots: Array, accent_slots: Arr
 		if child is Node3D:
 			_rebind_materials(child, team_slots, accent_slots, glow_slots, team,
 				team_mats, accent_mats, glow_mats, palette)
+
+
+## Polish pass: hand every palette-shader surface its mesh -> instance
+## transform and the model's feet/height (instance space), so boots darken
+## toward the ground on one shared gradient across body, hat and tools.
+static func _bind_ground_shade(node: Node3D, xform: Transform3D, bounds: AABB) -> void:
+	var mi := node as MeshInstance3D
+	if mi != null and mi.mesh != null:
+		for surface in range(mi.mesh.get_surface_count()):
+			var mat := mi.get_surface_override_material(surface) as ShaderMaterial
+			if mat == null:
+				continue
+			mat.set_shader_parameter("to_instance", Projection(xform))
+			mat.set_shader_parameter("foot_y", bounds.position.y)
+			mat.set_shader_parameter("body_height", bounds.size.y)
+	for child in node.get_children():
+		if child is Node3D:
+			_bind_ground_shade(child, xform * (child as Node3D).transform, bounds)
 
 
 static func _palette_override(mat: StandardMaterial3D, palette: Dictionary, team: int) -> ShaderMaterial:

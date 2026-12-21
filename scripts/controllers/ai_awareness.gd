@@ -99,7 +99,7 @@ func _run_rescouting() -> void:
 	scout.attack_building(target_building)
 	if scout._state == Unit.State.ATTACK:
 		ai._scout = scout
-		ai._next_rescout_time = GameManager.match_time + _Constants.ENEMY_RESCOUT_INTERVAL
+		ai._next_rescout_time = GameManager.match_time + AIEliteTactics.rescout_interval()
 
 
 ## A living own pigeon already refreshes enemy-side intel on its patrol loop
@@ -432,7 +432,16 @@ func _on_volcano_ended() -> void:
 ## override (bypasses the veto, needs ENEMY_TIMING_ATTACK_ARMY fighters), like
 ## the other event-driven attacks. Never fires while defending.
 func _on_snowstorm_started_offense() -> void:
+	if AIEliteTactics.strikes_at_storm_end():
+		return  # tier 3+ waits for the storm to clear (see below)
 	_weather_strike()
+
+
+## Tier 3+: strike as the snowstorm clears — the enemy is frost-worn and the
+## AI's own army never marches through the frost at half speed.
+func _on_snowstorm_ended_offense() -> void:
+	if AIEliteTactics.strikes_at_storm_end():
+		_weather_strike()
 
 
 func _on_volcano_ended_offense() -> void:

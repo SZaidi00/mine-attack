@@ -3,8 +3,8 @@ extends GutTest
 # AI smarts: the difficulty "smarts" tier gates behavior quality (rates stay
 # fair-play below GODLY). Tier 1 = focus-fire defense + wounded retreat,
 # tier 2 = + counter-attack windows + miner raids + wave hunting/retreat +
-# counter-composition army mix. Tier 3 is currently the full suite; harder
-# difficulties differentiate on rates. GODLY gets everything plus stacked rates.
+# counter-composition army mix. Tiers 3-5 (HARD/NIGHTMARE/GODLY) add the
+# elite tactics in test_ai_elite.gd. GODLY gets everything plus stacked rates.
 
 const PLAYER: int = 0
 const ENEMY: int = 1
@@ -68,9 +68,10 @@ func _building_for(team: int) -> Node2D:
 
 func test_defense_easy_picks_nearest_threat() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.EASY)
-	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(700, 16))
-	var near_full: Node2D = _spawn_fighter(PLAYER, Vector2(640, 16))
-	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(400, 16))
+	var bx: float = _building_for(ENEMY).global_position.x
+	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(bx - 100, 16))
+	var near_full: Node2D = _spawn_fighter(PLAYER, Vector2(bx - 160, 16))
+	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(bx - 400, 16))
 	far_wounded.hp = int(far_wounded.data.max_hp * 0.1)
 	_ai._defend_building()
 	assert_eq(defender.get("_target_unit"), near_full, "tier 0 defense must pick the nearest threat")
@@ -78,9 +79,10 @@ func test_defense_easy_picks_nearest_threat() -> void:
 
 func test_defense_normal_focuses_wounded_threat() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
-	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(700, 16))
-	_spawn_fighter(PLAYER, Vector2(640, 16))  # nearer, but full HP
-	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(400, 16))
+	var bx: float = _building_for(ENEMY).global_position.x
+	var defender: Node2D = _spawn_fighter(ENEMY, Vector2(bx - 100, 16))
+	_spawn_fighter(PLAYER, Vector2(bx - 160, 16))  # nearer, but full HP
+	var far_wounded: Node2D = _spawn_fighter(PLAYER, Vector2(bx - 400, 16))
 	far_wounded.hp = int(far_wounded.data.max_hp * 0.1)
 	_ai._defend_building()
 	assert_eq(defender.get("_target_unit"), far_wounded, "tier 1+ defense must focus-fire the wounded intruder")
@@ -90,7 +92,7 @@ func test_defense_normal_focuses_wounded_threat() -> void:
 
 func test_wounded_fighter_retreats_when_base_safe() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
-	var fighter: Node2D = _spawn_fighter(ENEMY, Vector2(0, 16))  # 960px from home
+	var fighter: Node2D = _spawn_fighter(ENEMY, Vector2(0, 16))  # far from home
 	fighter.hp = int(fighter.data.max_hp * 0.2)
 	_ai._retreat_wounded()
 	assert_eq(fighter._state, Unit.State.MOVE, "wounded fighter must be ordered home")
@@ -103,7 +105,7 @@ func test_wounded_fighter_holds_when_base_under_attack() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 	var fighter: Node2D = _spawn_fighter(ENEMY, Vector2(0, 16))
 	fighter.hp = int(fighter.data.max_hp * 0.2)
-	_spawn_fighter(PLAYER, Vector2(700, 16))  # intruder next to the enemy base
+	_spawn_fighter(PLAYER, Vector2(_building_for(ENEMY).global_position.x - 100, 16))  # intruder next to the enemy base
 	_ai._retreat_wounded()
 	assert_eq(fighter._state, Unit.State.IDLE, "no retreats while the base needs every defender")
 
@@ -227,7 +229,7 @@ func test_counter_mix_applies_on_normal() -> void:
 
 func test_godly_breaks_fair_play_and_gets_every_behavior() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.GODLY)
-	assert_eq(GameManager.get_ai_smarts(), 3, "godly gets every smart behavior")
+	assert_eq(GameManager.get_ai_smarts(), 5, "godly gets every smart behavior")
 	assert_gt(GameManager.get_ai_coin_multiplier(), 1.5, "godly income exceeds nightmare")
 	assert_lt(GameManager.get_ai_train_time_multiplier(), 0.8, "godly trains faster than nightmare")
 	assert_eq(GameManager.get_ai_retaliation_chance(), 1.0, "godly always retaliates")

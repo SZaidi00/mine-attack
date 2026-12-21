@@ -33,6 +33,10 @@ var hovered: bool = false
 # Revamp Phase 8: set by the AI's weather response — a miner under shelter
 # orders (snowstorm/lava) must not wander back to work when it falls IDLE.
 var shelter_in_place: bool = false
+## Direct control ("play as this unit", PlayerPossession): idle AI is
+## suspended and pigeons fly along possess_dir instead of patrolling.
+var possessed: bool = false
+var possess_dir: Vector2 = Vector2.ZERO
 
 var _state: State = State.IDLE
 var _path: PackedVector2Array = PackedVector2Array()
@@ -343,7 +347,10 @@ func _process(delta: float) -> void:
 			and not _rally_active and not _attack_move_active:
 		_commands.execute_next_queued_order()
 	if data.is_scout:
-		_pigeon._process(delta)
+		if possessed:
+			_pigeon.steer(possess_dir, delta)
+		else:
+			_pigeon._process(delta)
 		_apply_research_bonuses()
 		if selected or get_flight_altitude() > 0.0:
 			queue_redraw()
@@ -361,7 +368,7 @@ func _process(delta: float) -> void:
 			_exhausted_retry_timer -= delta
 			if _exhausted_retry_timer <= 0.0:
 				_mine_exhausted = false
-		if _state == State.IDLE and not shelter_in_place:
+		if _state == State.IDLE and not shelter_in_place and not possessed:
 			_mining._handle_idle_miner()
 	elif data.is_fighter:
 		_apply_fighter_upgrade()
@@ -384,7 +391,7 @@ func _process(delta: float) -> void:
 			"archer":
 				_arcane_shot_timer -= delta
 				_volley_timer -= delta
-		if _state == State.IDLE:
+		if _state == State.IDLE and not possessed:
 			# Necromancy claims the idle tick first when a wizard is raising
 			# (channeling on or moving to a corpse); otherwise the normal idle
 			# rules apply.
@@ -401,12 +408,12 @@ func _process(delta: float) -> void:
 					_idle._engage_attack_move_target_if_any()
 	elif data.is_engineer:
 		# Idle engineers auto-seek the nearest damaged friendly structure.
-		if _state == State.IDLE:
+		if _state == State.IDLE and not possessed:
 			_repair._handle_idle_engineer()
 	elif data.is_crawler:
 		# Crawlers are underground-only: idle ones on the surface head for the
 		# own mine entry; underground they guard (auto-engage) and return to post.
-		if _state == State.IDLE:
+		if _state == State.IDLE and not possessed:
 			_idle._handle_idle_crawler()
 	_apply_research_bonuses()
 	# Keep the selection ring pulsing and the lantern glow flickering.

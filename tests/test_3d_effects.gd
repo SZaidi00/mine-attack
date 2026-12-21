@@ -95,11 +95,16 @@ func test_storm_snow_tracks_weather_state() -> void:
 	WeatherManager.force_snowstorm_start()
 	await _frames(3)
 	assert_true(storm.emitting, "storm snow emits while a snowstorm is active")
+	var gusts: GPUParticles3D = _effects().get_node(String(Effects3D.STORM_GUST_NAME))
+	assert_true(gusts.emitting, "blizzard gust sheets blow with the storm")
+	assert_eq((storm.draw_pass_1 as QuadMesh).size.x, (storm.draw_pass_1 as QuadMesh).size.y,
+		"snow falls as round flakes, not rain streaks")
 	assert_eq(storm.amount, int(Effects3D.STORM_SNOW_BASE_AMOUNT * ArtStyle3D.particle_mult()),
 		"storm count scales with ArtStyle3D.particle_mult()")
 	WeatherManager.force_snowstorm_end()
 	await _frames(3)
 	assert_false(storm.emitting, "storm snow stops when the snowstorm ends")
+	assert_false(gusts.emitting, "gusts stop with the storm")
 
 
 func test_weather_emitters_cover_camera_local_depth_volumes() -> void:
@@ -259,7 +264,7 @@ func test_meteor_gets_falling_proxy_and_impact_ring() -> void:
 	var proxy: Node3D = ep._meteor_proxies[meteor.get_instance_id()]
 	if not meteor._impacted:
 		assert_true((proxy.get_node("Streak") as MeshInstance3D).visible, "fall phase shows the streak")
-		assert_gt(proxy.position.y, 0.5, "the streak drops out of the sky (starts high)")
+		assert_gt((proxy.get_node("Streak") as Node3D).position.y, 0.5, "the fireball drops out of the sky (starts high)")
 	# The fall is 0.4s, the impact flash 0.45s — the ring phase must appear.
 	var saw_ring := false
 	for i in range(240):

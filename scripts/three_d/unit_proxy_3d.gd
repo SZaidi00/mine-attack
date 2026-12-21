@@ -26,6 +26,10 @@ const HP_BAR_BORDER: float = 0.015
 const HP_BAR_LIFT: float = 0.16
 
 static var _shadow_texture: ImageTexture
+static var _halo_texture: ImageTexture
+## Polish pass: soft team-colored ground halo under every unit so friend and
+## foe read at RTS distance (dimmer than the selection ring by design).
+const TEAM_HALO_ALPHA: float = 0.3
 static var _bg_material: StandardMaterial3D
 
 var unit: Node2D
@@ -75,6 +79,18 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitProxy3D:
 	p._shadow.modulate = Color(0.0, 0.0, 0.0, 0.35)
 	p.add_child(p._shadow)
 
+	var halo := Sprite3D.new()
+	halo.name = "TeamHalo"
+	halo.texture = _get_halo_texture()
+	halo.pixel_size = WORLD_SCALE * 0.5
+	halo.rotation_degrees.x = -90.0
+	halo.position.y = 0.025
+	var tc: Color = ArtStyle3D.team_color(int(u.get("team")))
+	halo.modulate = Color(tc.r, tc.g, tc.b, TEAM_HALO_ALPHA)
+	halo.shaded = false
+	halo.no_depth_test = false
+	p.add_child(halo)
+
 	p._build_hp_bar()
 
 	u.died.connect(p._on_unit_died)
@@ -94,6 +110,22 @@ static func _get_shadow_texture() -> ImageTexture:
 				img.set_pixel(px, py, Color(0.0, 0.0, 0.0, a))
 		_shadow_texture = ImageTexture.create_from_image(img)
 	return _shadow_texture
+
+
+static func _get_halo_texture() -> ImageTexture:
+	if _halo_texture == null:
+		var size := 64
+		var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+		var center := Vector2(size, size) * 0.5
+		for py in range(size):
+			for px in range(size):
+				var d := Vector2(px, py).distance_to(center) / (size * 0.5)
+				# Soft filled pool (no hard rim, so it never reads as the
+				# selection ring).
+				var a := clampf(1.0 - smoothstep(0.35, 1.0, d), 0.0, 1.0)
+				img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+		_halo_texture = ImageTexture.create_from_image(img)
+	return _halo_texture
 
 
 static func _get_bg_material() -> StandardMaterial3D:

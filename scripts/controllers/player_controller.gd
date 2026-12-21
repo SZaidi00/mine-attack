@@ -68,9 +68,12 @@ var _selection: PlayerSelection
 var _commands: PlayerCommands
 var _camera_helper: PlayerCamera
 var _build_placement: PlayerBuildPlacement
+## "Play as a unit" (V): direct control of one selected unit.
+var possession: PlayerPossession
 
 
 func _init() -> void:
+	possession = PlayerPossession.new(self)
 	_selection = PlayerSelection.new(self)
 	_commands = PlayerCommands.new(self)
 	_camera_helper = PlayerCamera.new(self)
@@ -184,6 +187,7 @@ func _validate_setup() -> void:
 
 func _process(_delta: float) -> void:
 	_build_placement._update_ghost()
+	possession.process(_delta)
 	_camera_helper._process_camera(_delta)
 
 
@@ -208,6 +212,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	# cell, right-click or Esc cancels. Swallow the input either way.
 	if _spawn_point_armed:
 		_commands._handle_spawn_point_input(event)
+		return
+
+	# Direct control (V): toggle; while a unit is possessed, left-click acts,
+	# Space strikes and Esc releases (the rest of the hotkeys still work).
+	if event.is_action_pressed(_Constants.INPUT_POSSESS_UNIT):
+		toggle_possession()
+		get_viewport().set_input_as_handled()
+		return
+	if possession.is_active() and _handle_possessed_input(event):
+		get_viewport().set_input_as_handled()
 		return
 
 	# Control groups: raw digit keys with Ctrl (assign) / Alt (recall), checked
@@ -298,6 +312,36 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if _is_dragging and event is InputEventMouseMotion:
 		_selection._update_selection_box(get_viewport().get_mouse_position())
+
+
+# ---------- Direct control ----------
+
+## V / the HUD "Take Control" button: possess the selected unit, or release.
+func toggle_possession() -> bool:
+	var took: bool = possession.toggle(_selected_units.filter(func(u): return is_instance_valid(u)))
+	if took:
+		_select_units([possession.unit])
+	return took
+
+
+func get_possessed_unit() -> Unit:
+	return possession.unit if possession.is_active() else null
+
+
+## Input while possessing. Returns true when the event was consumed.
+func _handle_possessed_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			possession.release()
+			return true
+		if event.keycode == KEY_SPACE:
+			possession.strike()
+			return true
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# Left-click: the unit's context order at the cursor (like right-click).
+		_commands._issue_command(get_viewport().get_mouse_position(), false)
+		return true
+	return false
 
 
 # ---------- Public API wrappers ----------

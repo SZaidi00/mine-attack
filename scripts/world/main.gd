@@ -33,6 +33,15 @@ func _enter_tree() -> void:
 	_place_layout_node("World/EnemyMineEntry", map_definition.enemy_mine_cell, mines_centered)
 
 
+func _ready() -> void:
+	# Endless mode: the director holds the AI's aggression through the grace
+	# period, then spawns the endless waves (see endless_director.gd).
+	if GameManager.endless_mode and get_node_or_null("EndlessDirector") == null:
+		var director := EndlessDirector.new()
+		director.name = "EndlessDirector"
+		add_child(director)
+
+
 func _place_layout_node(node_path: String, cell: Vector2i, centered: bool) -> void:
 	var node := get_node(node_path) as Node2D
 	var offset := Vector2(0.5, 0.5) if centered else Vector2.ZERO

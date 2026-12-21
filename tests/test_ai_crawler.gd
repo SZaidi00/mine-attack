@@ -203,7 +203,11 @@ func test_ai_shelters_damaged_miner_and_releases_after_threat_clears() -> void:
 	assert_true(_ai._crawlers._sheltered_miners.has(miner), "miner tracked as sheltered")
 	# Kill the intruder, then let its hits age out of the 3s damage window.
 	intruder.free()
-	await wait_seconds(3.5)
+	# Poll for the window to drain (sim time can trail wall time under load).
+	for i in range(16):
+		await wait_seconds(0.5)
+		if miner.get_incoming_dps() <= 0.0:
+			break
 	_ai._crawlers._run_crawlers()
 	assert_false(miner.get("shelter_in_place"), "miner released once the threat clears")
 	assert_false(_ai._crawlers._sheltered_miners.has(miner), "sheltered list cleared")

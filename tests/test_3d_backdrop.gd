@@ -91,3 +91,33 @@ func test_potato_drops_only_decorative_backdrop_details() -> void:
 	assert_true(backdrop.get_node("LargeForms").visible, "Potato retains cheap ground and ridge forms")
 	assert_true(backdrop.visible, "Potato does not hide the whole backdrop")
 	_shell._apply_quality_live(_saved_quality)
+
+
+func test_volcano_erupts_lava_down_its_channels_and_cools() -> void:
+	var backdrop := _backdrop()
+	var volcano := backdrop.get_volcano()
+	assert_not_null(volcano, "the backdrop builds a volcano")
+	var crater := backdrop.volcano_crater()
+	assert_gt(crater.y - Backdrop3D.GROUND_Y, 2.5, "the cone towers over the snowfield")
+	var rear_z := (GridWorld.SURFACE_TOP - 1) * Backdrop3D.CELL_WORLD - 0.6
+	assert_lt(backdrop.volcano_center().z + Backdrop3D.VOLCANO_RADIUS, rear_z, "the cone stays behind the board")
+	assert_gte(volcano.flow_log.size(), 3, "several lava channels are carved")
+	for flow in volcano.flow_log:
+		var end: Vector3 = flow["end"]
+		assert_lt(end.z, rear_z, "lava never reaches the playable rows")
+		assert_lt(end.y, crater.y - 1.5, "the lava runs down to the foothills")
+	for pine in backdrop.detail_log:
+		var d := Vector2(float(pine["x"]) - Backdrop3D.VOLCANO_X, float(pine["z"]) - backdrop.volcano_center().z).length()
+		assert_gt(d, Backdrop3D.VOLCANO_RADIUS, "no trees grow on the volcano")
+	assert_eq(volcano.flow_progress, 0.0, "quiet volcano: no lava yet")
+	volcano.advance(Volcano3D.FLOW_FILL_TIME * 0.5, true, false)
+	assert_almost_eq(volcano.flow_progress, 0.5, 0.01, "the lava front runs down over the eruption")
+	volcano.advance(Volcano3D.FLOW_FILL_TIME, true, false)
+	assert_eq(volcano.flow_progress, 1.0, "the channels fill all the way to the lava field")
+	assert_gt(volcano.heat, 0.9, "erupting lava is hot")
+	volcano.advance(Volcano3D.COOL_TIME * 1.2, false, false)
+	assert_almost_eq(volcano.heat, Volcano3D.RESIDUAL_HEAT, 0.01, "after the eruption the flows cool to crust")
+	assert_eq(volcano.flow_progress, 1.0, "cooled flows stay as scars")
+	volcano.flow_progress = 0.0
+	volcano.heat = 0.0
+	volcano.heat_front = 0.0

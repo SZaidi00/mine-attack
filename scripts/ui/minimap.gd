@@ -29,6 +29,8 @@ const _COLOR_SOLID_ROCK: Color = Color("#3A3D44")
 const _FOG_TINTS: Array[Color] = [
 	Color(0.02, 0.03, 0.06, 0.88), Color(0.02, 0.03, 0.06, 0.45), Color(0.0, 0.0, 0.0, 0.0),
 ]
+const _COLOR_UNKNOWN := Color(0.05, 0.06, 0.09)
+var _unknown_abgr: int = _COLOR_UNKNOWN.to_abgr32()
 const _PATTERNED_TYPES: Array[int] = [
 	GridWorld.CellType.ORE, GridWorld.CellType.FRESH_ORE, GridWorld.CellType.LAVA,
 ]
@@ -132,6 +134,10 @@ func _draw_terrain() -> void:
 			if cell == null or cell.type == GridWorld.CellType.EMPTY:
 				continue
 			var index := y * _cols + x
+			if fog[index] == 0:
+				# Unexplored: a flat unknown tone — no faint ore/terrain hints.
+				pixels.encode_u32(index * 4, _unknown_abgr)
+				continue
 			var base := _cell_color(cell, colorblind)
 			if not palette.has(base):
 				palette[base] = _FOG_TINTS.map(func(tint: Color) -> int: return base.blend(tint).to_abgr32())
@@ -154,7 +160,10 @@ func _draw_terrain() -> void:
 func _cell_color(cell: GridWorld.Cell, colorblind: bool) -> Color:
 	match cell.type:
 		GridWorld.CellType.SURFACE_GROUND:
-			return GameManager.COLOR_ICE
+			# Cosmetic map themes recolor the surface strip to match the board.
+			if MapTheme3D.current == MapTheme3D.DEFAULT_ID:
+				return GameManager.COLOR_ICE
+			return MapTheme3D.color("snow")
 		GridWorld.CellType.DIRT:
 			return _DIRT_BY_LAYER.get(cell.layer, GameManager.COLOR_DIRT_3)
 		GridWorld.CellType.ORE:
@@ -192,11 +201,32 @@ func _draw_entities() -> void:
 	for b in get_tree().get_nodes_in_group("buildings"):
 		if not (b is Node2D):
 			continue
+		if not is_entity_shown(b, false):
+			continue
 		_draw_dot(world_to_map(b.global_position), b.get("team"), 4.0)
 	for unit in get_tree().get_nodes_in_group("units"):
 		if not (unit is Node2D):
 			continue
+		if not is_entity_shown(unit, true):
+			continue
 		_draw_dot(world_to_map(unit.global_position), unit.team, 2.5)
+
+
+## Fog gate for minimap dots: player-team entities always show; enemy units
+## only while the player currently sees their cell, and enemy buildings once
+## scouted (remembered or visible). The minimap never leaks hidden activity.
+func is_entity_shown(entity: Node2D, is_unit: bool) -> bool:
+	if entity.get("team") == GameManager.Team.PLAYER:
+		return true
+	var fog: int = _player_fog_at(entity.global_position)
+	return fog >= 2 if is_unit else fog >= 1
+
+
+## The player's fog state (0 hidden, 1 remembered, 2 visible) at a world point.
+func _player_fog_at(world_pos: Vector2) -> int:
+	if _grid == null:
+		return 0
+	return _grid.fog_state_at(GameManager.Team.PLAYER, _grid.world_to_grid(world_pos))
 
 
 func _draw_dot(map_pos: Vector2, team: Variant, radius: float) -> void:

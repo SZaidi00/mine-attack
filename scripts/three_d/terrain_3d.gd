@@ -31,30 +31,19 @@ const SNOW_RATE: float = 0.1
 const SNOW_DIRTY_STEPS: int = 32
 const GLOW_LIFT: float = 0.004
 
-const LAVA_COLOR := ArtStyle3D.PALETTE.lava
-const MAGMA_ROCK_COLOR := ArtStyle3D.PALETTE.magma
-const FRESH_ORE_COLOR := ArtStyle3D.PALETTE.rust
-const SOLID_ROCK_COLOR := ArtStyle3D.PALETTE.rock_dark
-const DEPLETED_ORE_COLOR := ArtStyle3D.PALETTE.wood_dark
-const WALL_DAMAGED_COLOR := Color("#8E3228")
-const BORDER_WALL_COLOR := ArtStyle3D.PALETTE.night
-const ORE_TIER_BRIGHT := ArtStyle3D.PALETTE.ore_bright
-const ORE_VEIN_MIX: float = 0.2
-const FOG_VOID_TINT := ArtStyle3D.PALETTE.fog_void
-const FOG_SHADOW_TINT := ArtStyle3D.PALETTE.rock_dark
+const FOG_VOID_TINT := TerrainPalette3D.FOG_VOID_TINT
+const FOG_SHADOW_TINT := TerrainPalette3D.FOG_SHADOW_TINT
 ## Plan 13 floor décor lifts: seams sit just above the flat floor but stay
 ## under the lava glow pass (GLOW_LIFT 0.004) and the fog overlay (0.06).
 const FLOOR_SEAM_LIFT: float = 0.002
 const FLOOR_SEAM_SALT := 913
 const FLOOR_SEAM_CHANCE: float = 0.42
-const FLOOR_COLOR_SALT := 911
+## How much a floor corner hemmed in by rock darkens (ambient occlusion).
+const FLOOR_WALL_SHADE: float = 0.45
 ## Carved-rock relief: undug cells are extruded to Presentation3D.ROCK_HEIGHT
 ## and their top corners pull back from every open neighbor, which leaves
 ## sloped, watertight tunnel walls that stay readable from above.
-const WALL_SLOPE: float = 0.075
-const ROCK_JITTER: float = 0.022
-const ROCK_SALT := 921
-const CRUST_COLOR := ArtStyle3D.PALETTE.snow_shadow
+const ROCK_SALT := RockMesher3D.ROCK_SALT
 ## The chunk scan maps (cells, fog, open) carry a one-cell border.
 const SCAN_STRIDE: int = CHUNK_COLS + 2
 const SCAN_ROWS: int = CHUNK_ROWS + 2
@@ -86,12 +75,9 @@ var _clearances_dirty := true
 var _open := PackedByteArray()
 var _fog_scan := PackedByteArray()
 var _scan_origin := Vector2i.ZERO
-var _corners := PackedVector3Array()
-var _verts := PackedVector3Array()
-var _normals := PackedVector3Array()
-var _colors := PackedColorArray()
-## Jittered lattice corners before the wall pull-back, per chunk key.
-var _corner_base: Dictionary = {}
+## Underground rock geometry builder (lattice, domed tops, carved walls,
+## soft normals) — see rock_mesher_3d.gd.
+var _rock := RockMesher3D.new(CHUNK_COLS, CHUNK_ROWS)
 var _snow_level := 0.0  # 0..1 surface snow accumulation (presentation only)
 var _snow_target := 0.0
 var _pulse_time := 0.0
@@ -182,6 +168,28 @@ func _make_detail_texture() -> NoiseTexture2D:
 	return texture
 
 
+func _make_ripple_normal_texture() -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 7723
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.045
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.45
+	noise.domain_warp_enabled = true
+	noise.domain_warp_amplitude = 12.0
+	noise.domain_warp_frequency = 0.02
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.seamless = true
+	texture.as_normal_map = true
+	texture.bump_strength = 6.0
+	texture.generate_mipmaps = true
+	texture.noise = noise
+	return texture
+
+
 func apply_quality() -> void:
 	if _mat == null:
 		return
@@ -192,6 +200,16 @@ func apply_quality() -> void:
 		_mat.albedo_texture = _make_detail_texture()
 	elif not detailed:
 		_mat.albedo_texture = null
+	# Wind ripples / sastrugi: a ridged-noise normal map, compressed along the
+	# wind (+X) so the fine crests run across it like real wind-packed snow.
+	# Normals only — the cell/fog vertex colors stay authoritative.
+	_mat.normal_enabled = detailed
+	if detailed and _mat.normal_texture == null:
+		_mat.normal_texture = _make_ripple_normal_texture()
+	elif not detailed:
+		_mat.normal_texture = null
+	_mat.normal_scale = 0.55
+	_mat.uv1_scale = Vector3(4.2, 1.6, 1.4) if detailed else Vector3(2.0, 2.0, 2.0)
 
 
 func get_snow_level() -> float:
@@ -412,13 +430,18 @@ func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var heights := _corner_heights(pos)
 			var color := _cell_color(cell, pos, 0)
-			match _grid.fog_state_at(GameManager.Team.PLAYER, pos):
+			var fog_state: int = _grid.fog_state_at(GameManager.Team.PLAYER, pos)
+			match fog_state:
 				0:
 					color = FOG_VOID_TINT
 				1:
-					color = color.lerp(FOG_SHADOW_TINT, 0.8)
-			_add_quad(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
-				heights[0], heights[1], heights[2], heights[3])
+					color = color.lerp(FOG_SHADOW_TINT, 0.5)
+			if fog_state == 0:
+				_add_quad(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
+					heights[0], heights[1], heights[2], heights[3])
+			else:
+				_add_quad_tinted(st, center.x * WORLD_SCALE, center.y * WORLD_SCALE, color,
+					heights[0], heights[1], heights[2], heights[3])
 	if LIT_TERRAIN:
 		# Shared corners smooth into continuous dunes; differing cell colors
 		# keep fog/material boundaries hard.
@@ -444,11 +467,10 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 	var has_crust := y_start <= GridWorld.Y_MIN
 	if not has_crust and _fog_scan.count(0) == _fog_scan.size():
 		return
-	_compute_corners(key, x_start, y_start)
+	_rock.compute_corners(key, x_start, y_start, _open, _scan_origin)
+	_rock.corner_colors = _blended_corner_colors()
 	var max_ore := _max_ore_value(x_start, y_start)
-	_verts.clear()
-	_normals.clear()
-	_colors.clear()
+	_rock.clear()
 	var glow: SurfaceTool = null
 	for dy in range(CHUNK_ROWS):
 		var y := y_start + dy
@@ -460,7 +482,7 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 			if y == GridWorld.Y_MIN:
 				# The frozen crust closes the mine off from the surface above.
 				if cell != null:
-					_add_rock_block(pos, CRUST_COLOR.darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT)))
+					_rock.add_block(pos, MapTheme3D.color("snow_shadow").darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT)))
 				continue
 			var at := (dy + 1) * SCAN_STRIDE + dx + 1
 			var fog := _fog_scan[at]
@@ -468,7 +490,7 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 				# Keep one ring of void-tinted rock under the feathered edge.
 				# Never-seen tunnels are drawn as the same solid rock.
 				if _near_seen_cell(at) and (cell != null or _is_excavated_floor(pos)):
-					_add_rock_block(pos, FOG_VOID_TINT)
+					_rock.add_block(pos, FOG_VOID_TINT)
 				continue
 			if _open[at] != 0:
 				if cell == null:
@@ -488,20 +510,57 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 			var color := _cell_color(cell, pos, max_ore)
 			if fog == 1:
 				color = color.lerp(FOG_SHADOW_TINT, 0.8)
-			_add_rock_block(pos, color)
+			_rock.add_block(pos, color)
 	if glow != null:
 		glow_chunk.mesh = glow.commit()
-	if _verts.is_empty():
+	if _rock.is_empty():
 		return
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = _verts
-	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_COLOR] = _colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	chunk.mesh = mesh
+	chunk.mesh = _rock.build_mesh()
 	chunk.set_material_override(_mat)
+
+
+## Rock lattice corner colors: the average of the seen rock cells meeting at
+## each corner (alpha 0 where none do). Contributions come only from the grid
+## and fog state — ore uses its host-rock vein color, not the chunk-relative
+## richness tint — so two chunks sharing a seam compute identical corners and
+## unexplored cells never leak a color.
+func _blended_corner_colors() -> PackedColorArray:
+	var cell_colors := PackedColorArray()
+	cell_colors.resize(_fog_scan.size())
+	for at in range(_fog_scan.size()):
+		cell_colors[at] = _blend_source_color(at)
+	var out := PackedColorArray()
+	out.resize((CHUNK_COLS + 1) * (CHUNK_ROWS + 1))
+	for dy in range(CHUNK_ROWS + 1):
+		for dx in range(CHUNK_COLS + 1):
+			var at := (dy + 1) * SCAN_STRIDE + dx + 1
+			var sum := Color(0, 0, 0, 0)
+			var n := 0
+			for k: int in [at - SCAN_STRIDE - 1, at - SCAN_STRIDE, at - 1, at]:
+				var c := cell_colors[k]
+				if c.a > 0.0:
+					sum += c
+					n += 1
+			out[dy * (CHUNK_COLS + 1) + dx] = sum / float(n) if n > 0 else Color(0, 0, 0, 0)
+	return out
+
+
+func _blend_source_color(at: int) -> Color:
+	var pos := _scan_origin + Vector2i(at % SCAN_STRIDE, at / SCAN_STRIDE)
+	if pos.y < GridWorld.Y_MIN or pos.y > GridWorld.Y_MAX + 1:
+		return Color(0, 0, 0, 0)
+	var cell: GridWorld.Cell = _grid._cells.get(pos)
+	if cell == null:
+		return Color(0, 0, 0, 0)
+	if pos.y == GridWorld.Y_MIN:
+		return MapTheme3D.color("snow_shadow").darkened(0.45 + 0.12 * ArtStyle3D.cell_hash(pos, ROCK_SALT))
+	if _fog_scan[at] == 0 or _open[at] != 0:
+		return Color(0, 0, 0, 0)
+	var color := _cell_color(cell, pos, 0)
+	if _fog_scan[at] == 1:
+		color = color.lerp(FOG_SHADOW_TINT, 0.8)
+	color.a = 1.0
+	return color
 
 
 func _near_seen_cell(at: int) -> bool:
@@ -563,81 +622,6 @@ func _scan_chunk(x_start: int, y_start: int) -> void:
 			_open[at] = 1
 
 
-## Top vertices of the chunk's rock lattice. Every solid cell touching a corner
-## reads the same point, which keeps tops and walls watertight.
-func _compute_corners(key: Vector2i, x_start: int, y_start: int) -> void:
-	if not _corner_base.has(key):
-		_corner_base[key] = _jittered_corners(x_start, y_start)
-	_corners = (_corner_base[key] as PackedVector3Array).duplicate()
-	for dy in range(CHUNK_ROWS + 1):
-		for dx in range(CHUNK_COLS + 1):
-			# Scan index of the cell down-right of the corner; the others touch it.
-			var at := (dy + 1) * SCAN_STRIDE + dx + 1
-			var nw := _open[at - SCAN_STRIDE - 1]
-			var ne := _open[at - SCAN_STRIDE]
-			var sw := _open[at - 1]
-			var se := _open[at]
-			if nw + ne + sw + se == 0:
-				continue
-			var push_x := clampi(nw + sw - ne - se, -1, 1) * WALL_SLOPE
-			var push_z := clampi(nw + ne - sw - se, -1, 1) * WALL_SLOPE
-			_corners[dy * (CHUNK_COLS + 1) + dx] += Vector3(push_x, 0.0, push_z)
-
-
-func _jittered_corners(x_start: int, y_start: int) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for y in range(y_start, y_start + CHUNK_ROWS + 1):
-		for x in range(x_start, x_start + CHUNK_COLS + 1):
-			var id := Vector2i(x, y)
-			var jitter := Vector3(
-				ArtStyle3D.cell_hash(id, ROCK_SALT + 1) - 0.5,
-				ArtStyle3D.cell_hash(id, ROCK_SALT + 2) - 0.5,
-				ArtStyle3D.cell_hash(id, ROCK_SALT + 3) - 0.5) * 2.0 * ROCK_JITTER
-			out.append(Vector3(x * HeightField3D.CELL_WORLD, Presentation3D.ROCK_HEIGHT,
-				y * HeightField3D.CELL_WORLD) + jitter)
-	return out
-
-
-## One undug cell: a rough top plus a sloped wall toward each open neighbor.
-func _add_rock_block(pos: Vector2i, color: Color) -> void:
-	var local := pos - _scan_origin - Vector2i.ONE
-	var corner := local.y * (CHUNK_COLS + 1) + local.x
-	var t00 := _corners[corner]
-	var t10 := _corners[corner + 1]
-	var t01 := _corners[corner + CHUNK_COLS + 1]
-	var t11 := _corners[corner + CHUNK_COLS + 2]
-	_add_face(t00, t10, t11, t01, color, color)
-	var at := (local.y + 1) * SCAN_STRIDE + local.x + 1
-	if _open[at + SCAN_STRIDE] | _open[at - SCAN_STRIDE] | _open[at + 1] | _open[at - 1] == 0:
-		return
-	var lip := color.lightened(0.16)
-	var foot := color.darkened(0.45)
-	if _open[at + SCAN_STRIDE] != 0:
-		_add_wall(t01, t11, Vector2i(pos.x, pos.y + 1), Vector2i(pos.x + 1, pos.y + 1), lip, foot)
-	if _open[at - SCAN_STRIDE] != 0:
-		_add_wall(t10, t00, Vector2i(pos.x + 1, pos.y), pos, lip, foot)
-	if _open[at + 1] != 0:
-		_add_wall(t11, t10, Vector2i(pos.x + 1, pos.y + 1), Vector2i(pos.x + 1, pos.y), lip, foot)
-	if _open[at - 1] != 0:
-		_add_wall(t00, t01, pos, Vector2i(pos.x, pos.y + 1), lip, foot)
-
-
-## Wall between two top corners and the floor-level lattice points below them.
-func _add_wall(top_a: Vector3, top_b: Vector3, foot_a: Vector2i, foot_b: Vector2i, lip: Color, foot: Color) -> void:
-	var a := Vector3(foot_a.x, 0.0, foot_a.y) * HeightField3D.CELL_WORLD
-	var b := Vector3(foot_b.x, 0.0, foot_b.y) * HeightField3D.CELL_WORLD
-	_add_face(top_a, top_b, b, a, lip, foot)
-
-
-## Quad a-b-c-d (clockwise seen from its front); a/b and c/d share a color.
-func _add_face(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ab: Color, cd: Color) -> void:
-	var n1 := (a - c).cross(a - b).normalized()
-	var n2 := (a - d).cross(a - c).normalized()
-	_verts.append_array([a, b, c, a, c, d])
-	_normals.append_array([n1, n1, n1, n2, n2, n2])
-	_colors.append_array([ab, ab, cd, ab, cd, cd])
-
-
 ## Plan 13: true when pos is genuine excavated space — a real in-bounds
 ## underground grid position whose sim entry was mined away. Surface rows,
 ## out-of-bounds positions, present cells, and the surface view never qualify,
@@ -647,22 +631,6 @@ func _is_excavated_floor(pos: Vector2i) -> bool:
 		and pos.y > GridWorld.Y_MIN and pos.y <= GridWorld.Y_MAX \
 		and pos.x >= GridWorld.X_MIN and pos.x <= GridWorld.X_MAX \
 		and not _grid.has_cell(pos)
-
-
-## Plan 13 excavated-floor base color: the seven-layer depth mapping
-## ((pos.y - 1) / 3 + 1) picks the shallow/mid/deep mine-floor token, nudged
-## by a small deterministic hash so floors stay stable across rebuilds and
-## pinned seeds replay identical strata.
-func _floor_color(pos: Vector2i) -> Color:
-	var layer := (pos.y - 1) / 3 + 1
-	var base: Color
-	if layer <= 2:
-		base = ArtStyle3D.PALETTE.mine_floor_shallow
-	elif layer <= 4:
-		base = ArtStyle3D.PALETTE.mine_floor_mid
-	else:
-		base = ArtStyle3D.PALETTE.mine_floor_deep
-	return base.lightened(ArtStyle3D.cell_hash(pos, FLOOR_COLOR_SALT) * 0.05)
 
 
 ## Floor color with the exact normal-cell fog semantics: hidden floors take
@@ -692,8 +660,23 @@ func _add_excavated_floor(pos: Vector2i) -> void:
 	var cz := center.y * WORLD_SCALE
 	var color := _excavated_floor_color(pos)
 	var half: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
-	_add_face(Vector3(cx - half, 0.0, cz - half), Vector3(cx + half, 0.0, cz - half),
-		Vector3(cx + half, 0.0, cz + half), Vector3(cx - half, 0.0, cz + half), color, color)
+	# Corners wedged against rock sink into shadow, so tunnels read carved.
+	var shade := func(corner: Vector2i) -> Color:
+		return color.darkened(FLOOR_WALL_SHADE * _rock.corner_occlusion(pos, corner))
+	# Four-triangle fan: the center keeps the true strata color.
+	var c := Vector3(cx, 0.0, cz)
+	var p00 := Vector3(cx - half, 0.0, cz - half)
+	var p10 := Vector3(cx + half, 0.0, cz - half)
+	var p11 := Vector3(cx + half, 0.0, cz + half)
+	var p01 := Vector3(cx - half, 0.0, cz + half)
+	var s00: Color = shade.call(Vector2i(0, 0))
+	var s10: Color = shade.call(Vector2i(1, 0))
+	var s11: Color = shade.call(Vector2i(1, 1))
+	var s01: Color = shade.call(Vector2i(0, 1))
+	_rock.add_tri(p00, p10, c, s00, s10, color)
+	_rock.add_tri(p10, p11, c, s10, s11, color)
+	_rock.add_tri(p11, p01, c, s11, s01, color)
+	_rock.add_tri(p01, p00, c, s01, s00, color)
 	if _has_floor_seam(pos):
 		_add_floor_seam(pos, cx, cz, color)
 
@@ -726,7 +709,7 @@ func _add_flat_strip(a: Vector3, b: Vector3, width: float, color: Color) -> void
 		return
 	dir = dir.normalized()
 	var side := Vector3(-dir.z, 0.0, dir.x) * (width * 0.5)
-	_add_face(a - side, a + side, b + side, b - side, color, color)
+	_rock.add_face(a - side, a + side, b + side, b - side, color, color)
 
 
 func _has_lava_neighbor(pos: Vector2i) -> bool:
@@ -769,6 +752,34 @@ func _add_quad(st: SurfaceTool, cx: float, cz: float, color: Color, y00 := 0.0, 
 	st.add_vertex(Vector3(x0, y01, z1))
 
 
+## Dune-shaded quad: each corner's color is lifted toward wind-packed white
+## on crests and cooled toward blue shadow in troughs, from that corner's own
+## height. The tint is a pure function of the shared corner, so adjacent
+## quads still weld into smooth dunes.
+func _add_quad_tinted(st: SurfaceTool, cx: float, cz: float, color: Color, y00 := 0.0, y10 := 0.0, y11 := 0.0, y01 := 0.0) -> void:
+	var half: float = GridWorld.CELL_SIZE * 0.5 * WORLD_SCALE
+	var x0 := cx - half
+	var x1 := cx + half
+	var z0 := cz - half
+	var z1 := cz + half
+	var c00 := TerrainPalette3D.dune_tint(color, y00)
+	var c10 := TerrainPalette3D.dune_tint(color, y10)
+	var c11 := TerrainPalette3D.dune_tint(color, y11)
+	var c01 := TerrainPalette3D.dune_tint(color, y01)
+	st.set_color(c00)
+	st.add_vertex(Vector3(x0, y00, z0))
+	st.set_color(c10)
+	st.add_vertex(Vector3(x1, y10, z0))
+	st.set_color(c11)
+	st.add_vertex(Vector3(x1, y11, z1))
+	st.set_color(c00)
+	st.add_vertex(Vector3(x0, y00, z0))
+	st.set_color(c11)
+	st.add_vertex(Vector3(x1, y11, z1))
+	st.set_color(c01)
+	st.add_vertex(Vector3(x0, y01, z1))
+
+
 ## Glow-pass quad: no vertex colors at all — the chunk's shared emissive
 ## material supplies the flat lava albedo.
 func _add_flat_quad(st: SurfaceTool, cx: float, cz: float, y: float) -> void:
@@ -785,54 +796,19 @@ func _add_flat_quad(st: SurfaceTool, cx: float, cz: float, y: float) -> void:
 	st.add_vertex(Vector3(x0, y, z1))
 
 
+# ─── Colors (TerrainPalette3D owns the recipes; thin delegates for tests) ───
+
 func _cell_color(cell: GridWorld.Cell, pos: Vector2i, max_ore: int) -> Color:
-	match cell.type:
-		GridWorld.CellType.SURFACE_GROUND:
-			return _surface_color(pos, lerpf(0.45, 1.0, _snow_level))
-		GridWorld.CellType.DIRT:
-			return _dirt_color(cell.layer).lightened(ArtStyle3D.cell_hash(pos, ROCK_SALT + 4) * 0.04)
-		GridWorld.CellType.ORE:
-			var tier := ArtStyle3D.PALETTE.rust
-			if max_ore > 0:
-				tier = tier.lerp(ORE_TIER_BRIGHT, clampf(float(cell.coin_value) / float(max_ore), 0.0, 1.0) * 0.7)
-			if cell.coin_value > 0:
-				var frac := clampf(1.0 - float(cell.coin_remaining) / float(cell.coin_value), 0.0, 1.0)
-				tier = tier.lerp(DEPLETED_ORE_COLOR, frac)
-			# Veins run through the host rock; the crystals on top carry the
-			# richness read (TerrainDetail3D).
-			return _dirt_color(cell.layer).lerp(tier, ORE_VEIN_MIX)
-		GridWorld.CellType.WALL:
-			if _grid.is_central_wall(pos):
-				return ArtStyle3D.PALETTE.steel.lerp(WALL_DAMAGED_COLOR, 1.0 - _grid.get_wall_hp_ratio())
-			return BORDER_WALL_COLOR
-		GridWorld.CellType.LAVA:
-			return LAVA_COLOR
-		GridWorld.CellType.MAGMA_ROCK:
-			return MAGMA_ROCK_COLOR
-		GridWorld.CellType.FRESH_ORE:
-			return FRESH_ORE_COLOR
-		GridWorld.CellType.SOLID_ROCK:
-			return SOLID_ROCK_COLOR
-	return ArtStyle3D.PALETTE.night
+	return TerrainPalette3D.cell_color(cell, pos, max_ore, _snow_level, _grid, _map_definition)
 
 
-func _surface_color(pos: Vector2i, snow_mix: float) -> Color:
-	var color := ArtStyle3D.PALETTE.snow_shadow.lerp(ArtStyle3D.PALETTE.snow, snow_mix)
-	if _map_definition == null:
-		return color
-	if _map_definition.is_road(pos):
-		return color.lerp(ArtStyle3D.PALETTE.compacted_snow, 0.6)
-	var region := _map_definition.region_at(pos)
-	if region.is_empty():
-		return color
-	var tint: Color = ArtStyle3D.PALETTE.rock
-	match str(region.get("recipe", "")):
-		"trees":
-			tint = ArtStyle3D.PALETTE.pine
-		"low":
-			tint = ArtStyle3D.PALETTE.wood_dark
-	return color.lerp(tint, 0.12)
+func _surface_base_color(pos: Vector2i, snow_mix: float) -> Color:
+	return TerrainPalette3D.surface_base_color(pos, snow_mix, _snow_level)
+
+
+func _floor_color(pos: Vector2i) -> Color:
+	return TerrainPalette3D.floor_color(pos)
 
 
 func _dirt_color(layer: int) -> Color:
-	return ArtStyle3D.STRATA[clampi(layer, 1, ArtStyle3D.STRATA.size()) - 1]
+	return TerrainPalette3D.dirt_color(layer)

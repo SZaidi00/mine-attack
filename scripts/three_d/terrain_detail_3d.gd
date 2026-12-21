@@ -34,15 +34,25 @@ const PROP_KEYS: Array[String] = [
 	"pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3",
 	"pack_dead_tree_3", "pack_dead_tree_5", "pack_grass_wispy", "foliage_shrub",
 	"foliage_pine_tall", "foliage_pine_broad", "foliage_log",
+	"foliage_pine_slim",
 ]
 const ROCK_KINDS: Array[int] = [0, 4, 5, 6]
 ## Repeats are weights: snow pines dominate, bare trees break them up.
-const TREE_KINDS: Array[int] = [11, 12, 11, 12, 11, 7, 8]
-const LOW_KINDS: Array[int] = [2, 3, 9, 9, 10, 10, 10, 13]
-const PINE_KINDS: Array[int] = [11, 12]
+const TREE_KINDS: Array[int] = [11, 12, 14, 11, 12, 14, 11, 7, 8]
+## The generated crate (index 3) is no longer scattered: its merged surfaces
+## shade black under the board's lighting and a crate reads as litter in a
+## wild snowfield anyway. Stumps take its weight.
+const LOW_KINDS: Array[int] = [2, 2, 9, 9, 10, 10, 10, 13]
+const PINE_KINDS: Array[int] = [11, 12, 14]
+## Kinds dragon breath can set alight (TreeFire3D) and, of those, the
+## vertex-colored procedural ones that take per-instance tint/char colors.
+const BURNABLE_KINDS: Array[int] = [7, 8, 10, 11, 12, 14]
+const TINTED_KINDS: Array[int] = [10, 11, 12, 14]
 const TUFT_KINDS: Array[int] = [9, 10]
-const BASE_PROP_DENSITY: float = 0.17
-const CLUSTER_PROP_DENSITY: float = 0.62
+## Kept low so the combat lanes read as open snow with clustered dressing,
+## not a boulder field that hides units.
+const BASE_PROP_DENSITY: float = 0.09
+const CLUSTER_PROP_DENSITY: float = 0.46
 ## Extra smaller props sharing a scattered cell (0..max, seeded).
 const COMPANIONS_MAX: int = 2
 const COMPANION_SCALE: float = 0.55
@@ -106,6 +116,11 @@ var scatter_log: Dictionary = {}
 ## region tests interpret as surface props; MultiMesh data itself has no
 ## reliable headless read-back, so the arrays are stored alongside.
 var underground_log: Dictionary = {}
+## Burnable tree instances of the current rebuild: cell -> Array of
+## [chunk key, prop kind index, instance index]; chunk -> its cells.
+var tree_slots: Dictionary = {}
+var _chunk_cells: Dictionary = {}
+var fire: TreeFire3D
 var _seed: int = 0
 var _cluster_noise := FastNoiseLite.new()
 
@@ -121,6 +136,11 @@ func setup(grid: GridWorld, definition: MapDefinition = null) -> void:
 	_cluster_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_cluster_noise.frequency = 0.16
 	_cluster_noise.fractal_octaves = 2
+	if fire == null:
+		fire = TreeFire3D.new()
+		fire.name = "TreeFire3D"
+		fire.detail = self
+		add_child(fire)
 
 
 ## Rebuild the decorations for one terrain chunk right after the chunk's own
@@ -132,6 +152,11 @@ func setup(grid: GridWorld, definition: MapDefinition = null) -> void:
 func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: bool, snow_level: float, ground: HeightField3D = null) -> void:
 	scatter_log.erase(key)
 	underground_log.erase(key)
+	for cell: Vector2i in _chunk_cells.get(key, []):
+		tree_slots.erase(cell)
+	_chunk_cells.erase(key)
+	if fire != null:
+		fire.set_underground_view(underground_view)
 	var holder: Node3D
 	if _containers.has(key):
 		holder = _containers[key]
@@ -187,7 +212,11 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 				_add_drift(pos, cx, cz, snow_level, drifts_xf, drifts_col, ground)
 				if scatter_enabled:
 					var scatter_start := Time.get_ticks_usec() if Probe3D.enabled else 0
+					var before: Array[int] = []
+					for k in BURNABLE_KINDS:
+						before.append((prop_xfs[k] as Array).size())
 					_add_prop(pos, cx, cz, ground, prop_xfs)
+					_record_tree_slots(key, pos, prop_xfs, before)
 					if Probe3D.enabled:
 						scatter_us += Time.get_ticks_usec() - scatter_start
 	if not crystals_xf.is_empty():
@@ -214,6 +243,53 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 			log[PROP_KEYS[i]] = prop_xfs[i]
 	if not log.is_empty():
 		scatter_log[key] = log
+	if fire != null and _chunk_cells.has(key):
+		fire.reapply_chunk(key)
+
+
+func _record_tree_slots(key: Vector2i, pos: Vector2i, prop_xfs: Array, before: Array[int]) -> void:
+	for i in range(BURNABLE_KINDS.size()):
+		var kind: int = BURNABLE_KINDS[i]
+		var count := (prop_xfs[kind] as Array).size()
+		for index in range(before[i], count):
+			if not tree_slots.has(pos):
+				tree_slots[pos] = []
+				if not _chunk_cells.has(key):
+					_chunk_cells[key] = []
+				(_chunk_cells[key] as Array).append(pos)
+			(tree_slots[pos] as Array).append([key, kind, index])
+
+
+func chunk_cells(key: Vector2i) -> Array:
+	return _chunk_cells.get(key, [])
+
+
+## The unmodified instance transform a tree slot was scattered with.
+func slot_base(slot: Array) -> Transform3D:
+	var log: Dictionary = scatter_log.get(slot[0], {})
+	var xfs: Array = log.get(PROP_KEYS[int(slot[1])], [])
+	var index: int = slot[2]
+	return xfs[index] if index < xfs.size() else Transform3D.IDENTITY
+
+
+func slot_multimesh(slot: Array) -> MultiMesh:
+	var holder: Node3D = _containers.get(slot[0])
+	if holder == null:
+		return null
+	var node := holder.get_node_or_null("Prop_" + PROP_KEYS[int(slot[1])]) as MultiMeshInstance3D
+	return node.multimesh if node != null else null
+
+
+## Seeded per-tree color variation (multiplies the vertex colors): some
+## pines run darker or bluer, a few carry more frost, so a grove isn't a
+## field of clones.
+static func tree_tint(origin: Vector3) -> Color:
+	var h := absf(sin(origin.x * 127.1 + origin.z * 311.7) * 43758.5453)
+	h -= floorf(h)
+	var h2 := absf(sin(origin.x * 269.5 + origin.z * 183.3) * 24634.6345)
+	h2 -= floorf(h2)
+	var value := lerpf(0.82, 1.06, h)
+	return Color(value * lerpf(0.94, 1.0, h2), value, value * lerpf(1.0, 1.08, h2))
 
 
 func _add_crystals(pos: Vector2i, cx: float, cz: float, cell: GridWorld.Cell, xforms: Array[Transform3D], colors: Array[Color]) -> void:
@@ -258,7 +334,7 @@ func _add_drift(pos: Vector2i, cx: float, cz: float, snow_level: float, xforms: 
 	var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, gy + h * 0.3, cz + oz))
 	xf.basis = Basis.from_euler(Vector3(0.0, ArtStyle3D.cell_hash(pos, 84) * TAU, 0.0)).scaled(Vector3(r, h, r))
 	xforms.append(xf)
-	colors.append(ArtStyle3D.PALETTE.snow)
+	colors.append(MapTheme3D.color("snow"))
 
 
 func _add_embers(pos: Vector2i, cx: float, cz: float, xforms: Array[Transform3D], colors: Array[Color]) -> void:
@@ -509,7 +585,7 @@ func _pick_kind(pos: Vector2i, band: float, cluster: float, recipe: String = "")
 		_:
 			if abs(pos.x) > 10 and cluster > -0.1 and pos.y < -1 and band < 0.5:
 				choices = TREE_KINDS
-			elif band >= 0.68:
+			elif band >= 0.45:
 				choices = LOW_KINDS
 	var index := mini(int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_KIND + 17)) * choices.size()), choices.size() - 1)
 	return choices[index]
@@ -525,6 +601,14 @@ func _scatter_salt(base: int) -> int:
 ## read. norm is the StructureModelLoader-style normalization composed into
 ## every instance transform.
 static var _prop_sources: Dictionary = {}
+
+
+## Forgets the foliage-backed sources (vertex colors follow the map theme);
+## imported GLB sources are theme-independent and stay cached.
+static func forget_foliage_sources() -> void:
+	for key: String in _prop_sources.keys():
+		if Foliage3D.has_mesh(key):
+			_prop_sources.erase(key)
 
 
 static func _prop_source(key: String) -> Dictionary:
@@ -624,12 +708,20 @@ static func _make_prop_multimesh(key: String, xforms: Array[Transform3D]) -> Mul
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _prop_source(key)["mesh"]
+	var tinted := TINTED_KINDS.has(PROP_KEYS.find(key))
+	mm.use_colors = tinted
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
 		mm.set_instance_transform(i, xforms[i])
+		if tinted:
+			mm.set_instance_color(i, tree_tint(xforms[i].origin))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Prop_" + key
 	mmi.multimesh = mm
+	if Foliage3D.has_mesh(key):
+		# Procedural foliage carries vertex colors only; pin the shared
+		# vertex-color material so no instance falls back to a bare surface.
+		mmi.material_override = Foliage3D.material()
 	return mmi
 
 ## Shared unit 4-sided cone (apex up, centered at the origin); per-instance

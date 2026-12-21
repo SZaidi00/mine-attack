@@ -9,7 +9,9 @@ class_name Effects3D
 const WORLD_SCALE: float = 0.01
 
 const STORM_SNOW_BASE_AMOUNT: int = 960
-const STORM_NEAR_BASE_AMOUNT: int = 1600
+const STORM_NEAR_BASE_AMOUNT: int = 700
+## Soft wind-blown snow sheets that sweep across the view in a blizzard.
+const STORM_GUST_BASE_AMOUNT: int = 40
 const EMBERS_BASE_AMOUNT: int = 500
 const ASH_BASE_AMOUNT: int = 600
 const ASH_NEAR_BASE_AMOUNT: int = 900
@@ -25,6 +27,7 @@ const MINE_BURST_THROTTLE_SEC: float = 0.12
 const MOTES_NAME: StringName = &"DustMotes"
 const STORM_NAME: StringName = &"StormSnow"
 const STORM_NEAR_NAME: StringName = &"StormSnowNear"
+const STORM_GUST_NAME: StringName = &"StormGusts"
 const EMBERS_NAME: StringName = &"VolcanoEmbers"
 const ASH_NAME: StringName = &"VolcanoAsh"
 const ASH_NEAR_NAME: StringName = &"VolcanoAshNear"
@@ -52,10 +55,12 @@ var _underground_view := false
 var _motes: GPUParticles3D
 var _storm: GPUParticles3D
 var _storm_near: GPUParticles3D
+var _storm_gusts: GPUParticles3D
 var _embers: GPUParticles3D
 var _ash: GPUParticles3D
 var _ash_near: GPUParticles3D
 var _meteor_shower: GPUParticles3D
+var _ambience: GPUParticles3D
 var _bursts: Array[GPUParticles3D] = []
 var _burst_index := 0
 var _mine_burst_cooldown := 0.0
@@ -108,10 +113,12 @@ func _process(delta: float) -> void:
 	_motes.position = Vector3(focus.x, 0.15, focus.z)
 	_track_camera_volume(_storm, STORM_VOLUME_CENTER)
 	_track_camera_volume(_storm_near, NEAR_VOLUME_CENTER)
+	_track_camera_volume(_storm_gusts, STORM_VOLUME_CENTER)
 	_track_camera_volume(_embers, ERUPTION_VOLUME_CENTER)
 	_track_camera_volume(_ash, ERUPTION_VOLUME_CENTER)
 	_track_camera_volume(_ash_near, NEAR_VOLUME_CENTER)
 	_track_camera_volume(_meteor_shower, ERUPTION_VOLUME_CENTER)
+	_track_camera_volume(_ambience, ThemeAmbience3D.VOLUME_CENTER)
 
 
 func _track_camera_volume(p: GPUParticles3D, center: Vector3) -> void:
@@ -247,9 +254,13 @@ func _refresh_emitters() -> void:
 	var surface_view := not _underground_view
 	_storm.emitting = surface_view and _storm_active
 	_storm_near.emitting = _storm.emitting
+	_storm_gusts.emitting = _storm.emitting
 	_embers.emitting = surface_view and (_volcano_active or _volcano_warning)
 	_ash.emitting = surface_view and _volcano_active
 	_ash_near.emitting = _ash.emitting
+	# Theme air drifts only in calm surface weather (storms/eruptions own the sky).
+	_ambience.emitting = surface_view and ArtStyle3D.detail_enabled() \
+		and not _storm_active and not _volcano_active
 	_meteor_shower.emitting = _ash.emitting
 
 
@@ -274,6 +285,7 @@ func _apply_quality_amounts() -> void:
 	_set_amount(_motes, int(MOTES_BASE_AMOUNT * mult))
 	_set_amount(_storm, int(STORM_SNOW_BASE_AMOUNT * mult))
 	_set_amount(_storm_near, int(STORM_NEAR_BASE_AMOUNT * mult))
+	_set_amount(_storm_gusts, int(STORM_GUST_BASE_AMOUNT * mult))
 	_set_amount(_embers, int(EMBERS_BASE_AMOUNT * mult * _ember_intensity()))
 	_set_amount(_ash, int(ASH_BASE_AMOUNT * mult))
 	_set_amount(_ash_near, int(ASH_NEAR_BASE_AMOUNT * mult))
@@ -300,22 +312,51 @@ func _build_emitters() -> void:
 		_motes_process())
 	add_child(_motes)
 
+	# Map themes tint the storm (grey ash in the barrens) and turn it to thin,
+	# fast rain streaks on the thawed tundra.
+	var storm_tint := ThemeAmbience3D.storm_tint(MapTheme3D.current)
+	var rain := ThemeAmbience3D.storm_is_rain(MapTheme3D.current)
+	# Snow falls as soft round flakes blown sideways; only rain is a streak.
+	var streak := Vector2(0.014, 0.5) if rain else Vector2(0.085, 0.085)
 	_storm = _make_continuous(
 		STORM_NAME, STORM_SNOW_BASE_AMOUNT,
-		_particle_material(Color(1, 1, 1), 0.9), _fade_ramp(Color(0.97, 0.98, 1.0, 0.96)),
+		_particle_material(Color(1, 1, 1), 0.9), _fade_ramp(storm_tint),
 		_storm_process())
 	_configure_camera_volume(_storm, STORM_VOLUME_EXTENTS)
-	(_storm.draw_pass_1 as QuadMesh).size = Vector2(0.035, 0.32)
+	(_storm.draw_pass_1 as QuadMesh).size = streak
 	add_child(_storm)
 
 	_storm_near = _make_continuous(
 		STORM_NEAR_NAME, STORM_NEAR_BASE_AMOUNT,
-		_particle_material(Color(1, 1, 1), 0.95), _fade_ramp(Color(0.98, 0.99, 1.0, 0.98)),
+		_particle_material(Color(1, 1, 1), 0.6), _fade_ramp(storm_tint),
 		_storm_near_process())
 	_storm_near.lifetime = 2.2
 	_configure_camera_volume(_storm_near, NEAR_VOLUME_EXTENTS)
-	(_storm_near.draw_pass_1 as QuadMesh).size = Vector2(0.035, 0.32)
+	(_storm_near.draw_pass_1 as QuadMesh).size = Vector2(0.014, 0.5) if rain else Vector2(0.035, 0.035)
 	add_child(_storm_near)
+
+	_storm_gusts = _make_continuous(
+		STORM_GUST_NAME, STORM_GUST_BASE_AMOUNT,
+		_particle_material(Color(1, 1, 1), 1.0),
+		_fade_ramp(Color(storm_tint.r, storm_tint.g, storm_tint.b, 0.13)),
+		_storm_gust_process())
+	_storm_gusts.lifetime = 3.0
+	_configure_camera_volume(_storm_gusts, STORM_VOLUME_EXTENTS)
+	(_storm_gusts.draw_pass_1 as QuadMesh).size = Vector2(3.2, 0.9)
+	add_child(_storm_gusts)
+	if rain:
+		for p: GPUParticles3D in [_storm, _storm_near]:
+			var pm := p.process_material as ParticleProcessMaterial
+			pm.direction = Vector3(0.3, -1.0, 0.1)
+			pm.gravity = Vector3(0.8, -4.5, 0.2)
+			pm.turbulence_enabled = false
+			pm.initial_velocity_min *= 1.8
+			pm.initial_velocity_max *= 1.8
+			pm.gravity *= 1.6
+
+	var amb: Color = ThemeAmbience3D.spec(MapTheme3D.current).color
+	_ambience = ThemeAmbience3D.build(_particle_material(Color(1, 1, 1), 1.0), _fade_ramp(amb))
+	add_child(_ambience)
 
 	_embers = _make_continuous(
 		EMBERS_NAME, EMBERS_BASE_AMOUNT,
@@ -432,13 +473,35 @@ func _storm_process() -> ParticleProcessMaterial:
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = STORM_VOLUME_EXTENTS
-	pm.direction = Vector3(0.75, -1.0, 0.15)
-	pm.spread = 10.0
-	pm.gravity = Vector3(2.8, -4.5, 0.4)
-	pm.initial_velocity_min = 4.5
-	pm.initial_velocity_max = 7.5
-	pm.scale_min = 0.25
-	pm.scale_max = 0.7
+	# Blizzard: flakes driven hard sideways, slowly settling, with a flutter.
+	pm.direction = Vector3(1.0, -0.5, 0.18)
+	pm.spread = 14.0
+	pm.gravity = Vector3(3.0, -1.8, 0.35)
+	pm.initial_velocity_min = 3.5
+	pm.initial_velocity_max = 6.0
+	pm.scale_min = 0.45
+	pm.scale_max = 1.0
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 1.0
+	pm.turbulence_noise_scale = 4.0
+	pm.turbulence_influence_min = 0.04
+	pm.turbulence_influence_max = 0.12
+	return pm
+
+
+## Gust sheets: big, faint, wide smudges racing horizontally — the whiteout
+## that comes and goes in waves between the flakes.
+func _storm_gust_process() -> ParticleProcessMaterial:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = STORM_VOLUME_EXTENTS
+	pm.direction = Vector3(1.0, -0.08, 0.05)
+	pm.spread = 6.0
+	pm.gravity = Vector3(1.5, 0.0, 0.0)
+	pm.initial_velocity_min = 6.0
+	pm.initial_velocity_max = 9.5
+	pm.scale_min = 0.7
+	pm.scale_max = 1.5
 	return pm
 
 
@@ -473,8 +536,8 @@ func _ash_process() -> ParticleProcessMaterial:
 func _storm_near_process() -> ParticleProcessMaterial:
 	var pm := _storm_process()
 	pm.emission_box_extents = NEAR_VOLUME_EXTENTS
-	pm.initial_velocity_min = 1.8
-	pm.initial_velocity_max = 3.5
+	pm.initial_velocity_min = 2.0
+	pm.initial_velocity_max = 4.0
 	return pm
 
 

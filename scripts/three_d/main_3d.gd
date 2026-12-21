@@ -103,6 +103,14 @@ var _cine_to_focus := Vector3.ZERO
 var _cine_from_dolly := 0.0
 
 
+## Cosmetic map theme: resolved before any World3D child builds meshes.
+## "random" follows a pinned map seed (Play Again replays the same look) and
+## rolls fresh otherwise.
+func _enter_tree() -> void:
+	var roll: int = GameManager.map_seed if GameManager.map_seed_locked else randi()
+	MapTheme3D.apply(MapTheme3D.resolve(GameManager.map_theme_request, roll))
+
+
 func _ready() -> void:
 	# §2.7: the quality preset gates shadows/post/particles globally. The
 	# Settings panel can override the platform auto-detect (persisted as
@@ -185,6 +193,10 @@ func _ready() -> void:
 	_selection_rings = $World3D/SelectionRings3D
 	_projectile_proxies = $World3D/ProjectileProxies3D
 	_projectile_proxies.setup(grid)
+	# Dragon breath sets the board's trees alight (presentation only).
+	var detail: TerrainDetail3D = _terrain.get("detail")
+	if detail != null and detail.fire != null:
+		_projectile_proxies.flame_landed.connect(detail.fire.ignite_at)
 	# 3D rework Phase 5: meteors/burning-ground decals/event-zone warnings.
 	_event_proxies = $World3D/EventProxies3D
 	_event_proxies.setup(grid)
@@ -273,7 +285,11 @@ func _process(delta: float) -> void:
 		_zoom_target = -1.0
 		_step_cinematic()
 	else:
-		_pan(delta)
+		var possessed: Unit = _pc.get_possessed_unit() if _pc != null and is_instance_valid(_pc) else null
+		if possessed != null:
+			_follow_unit(possessed, delta)
+		else:
+			_pan(delta)
 		_step_zoom(delta)
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - 4.0 * delta)
@@ -398,6 +414,15 @@ func _pan(delta: float) -> void:
 	var speed: float = PAN_SPEED * (_dolly / DOLLY_START)
 	_focus.x += dir.x * speed * delta
 	_focus.z += dir.y * speed * delta
+	_clamp_focus()
+
+
+## Direct control: the rig glides after the possessed unit.
+func _follow_unit(unit: Unit, delta: float) -> void:
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	var target := Vector3(unit.global_position.x * WORLD_SCALE, _focus.y, unit.global_position.y * WORLD_SCALE)
+	_focus = _focus.lerp(target, minf(1.0, delta * 5.0))
 	_clamp_focus()
 
 
