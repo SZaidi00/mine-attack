@@ -149,6 +149,18 @@ func _apply_pose(shot: Dictionary) -> void:
 					if _shell != null:
 						_shell.pose_camera(Presentation3D.to_3d(grid.grid_to_world(center)),
 							4.5, _shell.UNDERGROUND_PITCH_DEGREES)
+		"caves":
+			# Open the player's first treasure cave and frame it underground.
+			_pc.set_view(true)
+			var grid := get_node_or_null("/root/Main/World/GridWorld") as GridWorld
+			if grid != null and not grid._caves.caves.is_empty():
+				var cave: Dictionary = grid._caves.caves[0]
+				grid.set_reveal_all(GameManager.Team.PLAYER, true)
+				_breach_revealed = true
+				grid._caves.open_cave(cave.id, GameManager.Team.PLAYER)
+				if _shell != null:
+					_shell.pose_camera(Presentation3D.to_3d(grid.grid_to_world(cave.center)),
+						3.5, _shell.UNDERGROUND_PITCH_DEGREES)
 		"base":
 			_pc.set_view(false)
 			var building := _find_building(GameManager.Team.PLAYER)
@@ -372,9 +384,9 @@ func _capture(shot: Dictionary) -> void:
 	# yields, which would otherwise offset every name by one.
 	_pending_captures += 1
 	var name: String = "%03d_%s.png" % [_shot_idx + 1, shot.pose]
-	if _shell != null and ["underground", "breach", "storm", "volcano", "units_underground", "unit_actions_underground"].has(shot.pose):
+	if _shell != null and ["underground", "breach", "caves", "storm", "volcano", "units_underground", "unit_actions_underground"].has(shot.pose):
 		await get_tree().create_timer(_shell.VIEW_TWEEN_DURATION).timeout
-	if ["underground", "breach", "units_underground", "unit_actions_underground", "dunes", "fortress", "survey"].has(shot.pose):
+	if ["underground", "breach", "caves", "units_underground", "unit_actions_underground", "dunes", "fortress", "survey"].has(shot.pose):
 		await get_tree().create_timer(Fog3D.REFRESH_INTERVAL).timeout
 	if ["units", "unit_actions"].has(shot.pose):
 		await get_tree().create_timer(0.3).timeout
@@ -389,7 +401,7 @@ func _capture(shot: Dictionary) -> void:
 		print("Capture: %s at t=%.2fs" % [name, _elapsed])
 	if shot.pose == "storm" or shot.pose == "volcano":
 		_end_forced_weather()
-	elif (shot.pose == "breach" and _breach_revealed) or (shot.pose == "dunes" and _dunes_revealed) or (shot.pose == "fortress" and _fortress_revealed) or (shot.pose == "survey" and _survey_revealed):
+	elif (shot.pose in ["breach", "caves"] and _breach_revealed) or (shot.pose == "dunes" and _dunes_revealed) or (shot.pose == "fortress" and _fortress_revealed) or (shot.pose == "survey" and _survey_revealed):
 		var grid := get_node_or_null("/root/Main/World/GridWorld") as GridWorld
 		if grid != null:
 			grid.set_reveal_all(GameManager.Team.PLAYER, false)

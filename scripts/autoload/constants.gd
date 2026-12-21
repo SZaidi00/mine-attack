@@ -270,6 +270,27 @@ const CAVEIN_MAX_INTERVAL: float = 75.0
 const CAVEIN_AREA_SIZE: int = 3  # 3x3
 const CAVEIN_DAMAGE: int = 50
 const CAVEIN_ROCK_DURATION: float = 10.0
+# Always-on settling tremor before an unwarned cave-in: a brief rumble and
+# camera shiver with no location (the Weather Alert research still gives the
+# full located warning).
+const CAVEIN_TREMOR_SEC: float = 1.2
+
+# ─── Treasure caves (GridCaves) ───
+# 2-3 sealed caverns per side, mirrored, from the map seed. Depth bands are
+# row ranges for the cave's center row: one shallow, one deep, plus a mid
+# cave on 3-cave maps.
+const CAVE_COUNT_MIN: int = 2
+const CAVE_COUNT_MAX: int = 3
+const CAVE_BAND_SHALLOW := Vector2i(4, 8)
+const CAVE_BAND_MID := Vector2i(9, 12)
+const CAVE_BAND_DEEP := Vector2i(14, 18)
+const CAVE_WALL_CLEARANCE: int = 6      # min |x| of a cave's inner edge
+const CAVE_SHAFT_CLEARANCE: int = 6     # columns kept plain around the shaft
+const CAVE_SHAFT_CLEAR_DEPTH: int = 9   # ...down to this row
+const CAVE_GEM_MIN_LAYER: int = 5       # deeper caves hold gems, not caches
+const CAVE_CACHE_COIN_MULT: float = 2.0  # x the layer's max ore coin
+const CAVE_GEM_COIN_MULT: float = 3.0
+const CAVE_TREASURE_HP_MULT: float = 1.5
 # Ore depletion: once an ore tile has yielded ORE_DEPLETION_RATIO of its
 # gold, per-swing trickle drops to ORE_DEPLETED_YIELD_MULT of normal (the
 # destruction payout still pays the remainder, so totals stay exact).

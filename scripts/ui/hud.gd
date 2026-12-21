@@ -1100,6 +1100,18 @@ func _build_toast_container() -> void:
 	_toast_container.add_theme_constant_override("separation", 8)
 	add_child(_toast_container)
 	ResearchManager.research_completed.connect(_on_research_completed_toast)
+	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
+	if grid != null and not grid.cave_opened.is_connected(_on_cave_opened_toast):
+		grid.cave_opened.connect(_on_cave_opened_toast)
+
+
+## Treasure caves: only the player's own breakthroughs are announced.
+func _on_cave_opened_toast(cave: Dictionary, team: int) -> void:
+	if team != GameManager.Team.PLAYER:
+		return
+	var gem: bool = cave.kind == GridCaves.Treasure.GEM
+	show_toast("Gem vein found!" if gem else "Treasure cache found!", "CAVE DISCOVERED")
+	AudioManager.play("coin", Vector2.INF, -2.0)
 
 
 func _on_research_completed_toast(team: GameManager.Team, tech_id: String) -> void:

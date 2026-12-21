@@ -205,7 +205,9 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 			if underground_view:
 				match cell.type:
 					GridWorld.CellType.ORE, GridWorld.CellType.FRESH_ORE:
-						_add_crystals(pos, cx, cz, cell, crystals_xf, crystals_col)
+						# Opened-cave treasure is drawn as gems by CaveDetail3D.
+						if not CaveDetail3D.is_shown_treasure(_grid, pos):
+							_add_crystals(pos, cx, cz, cell, crystals_xf, crystals_col)
 					GridWorld.CellType.LAVA:
 						_add_embers(pos, cx, cz, embers_xf, embers_col)
 			elif cell.type == GridWorld.CellType.SURFACE_GROUND:
@@ -365,19 +367,25 @@ func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: No
 	var pebble_xfs: Array = []
 	for i in range(UNDERGROUND_PEBBLE_KEYS.size()):
 		pebble_xfs.append([] as Array[Transform3D])
+	var cave := CaveDetail3D.new(_grid, _scatter_salt(0))
 	for dy in range(CHUNK_ROWS):
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
 			if pos.y < GridWorld.Y_MIN + 1 or pos.y > GridWorld.Y_MAX:
 				continue
-			var cell: GridWorld.Cell = _grid._cells.get(pos)
-			if cell == null or cell.type == GridWorld.CellType.EMPTY:
-				continue
 			if fog[dy * CHUNK_COLS + dx] != 2:
 				continue
+			var cell: GridWorld.Cell = _grid._cells.get(pos)
 			var center: Vector2 = _grid.grid_to_world(pos, true)
 			var cx := center.x * WORLD_SCALE
 			var cz := center.y * WORLD_SCALE
+			if cell == null:
+				if _grid._caves.opened_cave_at(pos) >= 0:
+					cave.add_cave_floor(pos, cx, cz)
+				continue
+			if cell.type == GridWorld.CellType.EMPTY:
+				continue
+			cave.add_cell(pos, cell, cx, cz)
 			match cell.type:
 				GridWorld.CellType.DIRT:
 					_maybe_add_support(pos, cx, cz, posts_xf, posts_col, lintels_xf, lintels_col)
@@ -395,6 +403,7 @@ func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: No
 		if not (pebble_xfs[i] as Array[Transform3D]).is_empty():
 			holder.add_child(_make_prop_multimesh(UNDERGROUND_PEBBLE_KEYS[i], pebble_xfs[i]))
 	var log: Dictionary = {}
+	_add_cave_meshes(cave, holder, log)
 	if not posts_xf.is_empty():
 		log["support_post"] = posts_xf
 		log["support_lintel"] = lintels_xf
@@ -403,6 +412,22 @@ func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: No
 			log[UNDERGROUND_PEBBLE_KEYS[i]] = pebble_xfs[i]
 	if not log.is_empty():
 		underground_log[key] = log
+
+
+## CaveDetail3D output -> MultiMeshes, logged as fungus/dripstone/cache/gem.
+func _add_cave_meshes(cave: CaveDetail3D, holder: Node3D, log: Dictionary) -> void:
+	if not cave.fungus_xf.is_empty():
+		holder.add_child(_make_multimesh(CaveDetail3D.cap_mesh(), cave.fungus_xf, cave.fungus_col, CaveDetail3D.fungus_material()))
+		log["fungus"] = cave.fungus_xf
+	if not cave.drip_xf.is_empty():
+		holder.add_child(_make_multimesh(_cone(), cave.drip_xf, cave.drip_col, _detail_material()))
+		log["dripstone"] = cave.drip_xf
+	if not cave.cache_xf.is_empty():
+		holder.add_child(_make_multimesh(_crystal(), cave.cache_xf, cave.cache_col, CaveDetail3D.treasure_material(false)))
+		log["cache"] = cave.cache_xf
+	if not cave.gem_xf.is_empty():
+		holder.add_child(_make_multimesh(_crystal(), cave.gem_xf, cave.gem_col, CaveDetail3D.treasure_material(true)))
+		log["gem"] = cave.gem_xf
 
 
 ## First orthogonal neighbor (fixed scan order) that is an excavated cell —

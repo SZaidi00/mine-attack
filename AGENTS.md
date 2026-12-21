@@ -277,14 +277,24 @@ mine-attack/
 │   │                  # ground pools at the sim vision radius, hidden by fog and
 │   │                  # construction state; first central-wall breach triggers
 │   │                  # one-shot dust/crack feedback + minimal camera nudge),
+│   │                  # cave_detail_3d.gd (CaveDetail3D: called from TerrainDetail3D's
+│   │                  # underground pass — glowing fungus at tunnel wall feet, sparse
+│   │                  # shallow / commoner deep / thick in opened caves, stalactites off
+│   │                  # rock lips, stalagmites on opened cave floors, and opened-cave
+│   │                  # treasure drawn as amber cache / violet gem clusters; logged as
+│   │                  # fungus/dripstone/cache/gem in underground_log),
+│   │                  # cave_ambience_3d.gd (CaveAmbience3D: fog-honest colored glow
+│   │                  # lights over opened caves, falling water drips around the focus,
+│   │                  # tremor dust fall, and AudioManager.set_cave_depth() for the
+│   │                  # depth hum — all underground view only),
 │   │                  # ghost_layer_3d.gd (ghost-surface x-ray: while underground,
 │   │                  # a frozen translucent hologram of the surface band — fog-known
 │   │                  # cells + team-colored structure marks as they stood at the
 │   │                  # Tab switch; hidden cells stay empty so it never leaks
 │   │                  # unexplored information)
-│   └── world/         # grid_world.gd + helper modules, building.gd, mine_entry.gd,
+│   └── world/         # grid_world.gd + helper modules (incl. grid_caves.gd), building.gd, mine_entry.gd,
 │                      # ladder.gd, lantern.gd, tower.gd, wall_segment.gd, trap.gd
-├── tests/             # GUT test suite (100 test scripts; wave_helpers.gd is a shared helper)
+├── tests/             # GUT test suite (101 test scripts; wave_helpers.gd is a shared helper)
 ├── tools/             # export_all.sh, serve_web.py, gen_engineer_sprites.gd,
 │                      # gen_crawler_sprites.gd, gen_unit_glbs.py (R7 deterministic
 │                      # sculpted/textured unit GLBs), gen_prop_glbs.py
@@ -418,7 +428,7 @@ Global singletons. All hold per-match state that survives scene reloads; `hud.gd
 - `faction_manager.gd` — faction picks (Arcane, Brute, Industrial), hidden-faction identification, faction-modified costs and starting bonuses.
 - `economy_manager.gd` — coin, population, miner/fighter upgrade levels, units trained, coin mined. Baseline income: both teams trickle `BASELINE_INCOME_COIN` every `BASELINE_INCOME_INTERVAL` from match start, no eligibility gates (AI scaled by the difficulty coin multiplier). Welfare trickle: a team with zero living miners and not enough coin to buy one gains `WELFARE_COIN` every `WELFARE_INTERVAL` (same AI scaling), so a wiped economy can always re-staff.
 - `research_manager.gd` — timed branch research tree: mutually-exclusive tiers, one-time 500g respec, active research slot with queue, Ore Sonar scan.
-- `audio_manager.gd` — SFX and ambience: recorded CC0 samples from `frost_mines_assets/audio` (Kenney + OpenGameArt, provenance in its SOURCES.md; all ambience beds — wind, drips, storm wind, combat drums, volcano rumble — are recorded loops) over synthesized fallbacks, plus dynamic music: a combat percussion loop fades in with `combat_intensity` (pulsed by `UnitCombat.take_damage` whenever the player team is involved; decays over ~4.5s) while the calm wind/drips layers thin under snowstorms and volcano eruptions. Weather state is polled (`WeatherManager.is_snowstorm_active()`/`is_volcano_active()`) because AudioManager's `_ready` runs before the WeatherManager singleton exists.
+- `audio_manager.gd` — SFX and ambience: recorded CC0 samples from `frost_mines_assets/audio` (Kenney + OpenGameArt, provenance in its SOURCES.md; all ambience beds — wind, drips, storm wind, combat drums, volcano rumble — are recorded loops; a synthesized cave-hum drone swells and drops in pitch with `set_cave_depth()` while the 3D underground view is up, silent on the surface) over synthesized fallbacks, plus dynamic music: a combat percussion loop fades in with `combat_intensity` (pulsed by `UnitCombat.take_damage` whenever the player team is involved; decays over ~4.5s) while the calm wind/drips layers thin under snowstorms and volcano eruptions. Weather state is polled (`WeatherManager.is_snowstorm_active()`/`is_volcano_active()`) because AudioManager's `_ready` runs before the WeatherManager singleton exists.
 - `settings_manager.gd` — window resolution persistence (desktop only — not web or mobile), touch scheme (`[controls] touch_controls`: auto/on/off, read via `PlatformInfo`), UI scale defaulting to `PlatformInfo.default_ui_scale()` (1.35 on phones), SFX bus volume (all platforms), graphics-quality override for the 3D presets (`[video] graphics_quality`: auto/potato/standard/fancy; the 3D shell applies it at startup and live via `setting_changed`), play-mode pick (`[video] play_mode`: "3d" default / "2d" legacy, validated on read), accessibility preferences (UI scale, colorblind palette, reduced motion/flash, tutorial-hint state), and remappable key bindings (`[input]` section), all in `user://settings.cfg`. Emits `setting_changed(what: StringName)` so live UI (HUD scale, camera shake, palettes) reacts without polling. `apply_saved_bindings()` rebuilds InputMap key events at startup (mouse buttons are never remapped).
 - `weather_manager.gd` — snowstorms + volcano eruptions: independent game-time state machines, scheduling/damage/duration scaled by difficulty. Random scheduling can be disabled via `WeatherManager.set_weather_events_enabled(false)` and `WeatherManager.set_volcano_events_enabled(false)` (tests force events instead).
 - `ai_belief_system.gd` — per-team belief maps (cells/unit sightings/enemy-faction guess) built only from that team's vision; confidence decays on stale intel. Reset per match via `AIBeliefSystem.reset()`.
@@ -459,7 +469,8 @@ Controllers are split into thin main classes plus `RefCounted` helper modules.
   - `grid_drawing.gd` — surface/underground terrain drawing, effects, wall HP bar.
   - `grid_mining.gd` — cell damage, mining, ore reveal, ore depletion trickle.
   - `grid_ambience.gd` — snow/dust particles, plus storm snow burst toggled by WeatherManager signals.
-  - `grid_events.gd` — lava rising (warning → flood → recede into magma rock/fresh ore), cave-ins (3×3 SOLID_ROCK, 50 damage + push), ore vein respawn. Random scheduling can be disabled via `GridWorld.set_dynamic_events_enabled(false)`.
+  - `grid_caves.gd` — `GridCaves`, treasure caves: 2–3 sealed caverns per side (`CAVE_*` tuning: shallow/deep depth bands plus a mid cave on 3-cave maps), mirrored across midfield and placed by a map-seed-derived RNG (the ore stream is untouched), clear of the central wall and the shaft's starting patch. A sealed cave is plain DIRT (nothing in fog, relief, or the minimap can leak it); its floor holds `Cell.treasure` ORE tiles (caches, or gem veins from layer `CAVE_GEM_MIN_LAYER` down). Mining an interior cell or one beside it opens the cave (`cell_mined` hook): the interior hollows out, treasure is `sonar_revealed` to the team whose unit broke in (owner side as fallback) so its miners/AI treat it as discovered gold, and `GridWorld.cave_opened(cave, team)` fires (HUD toast for the player). Lava floods preserve treasure like any unmined ore.
+  - `grid_events.gd` — lava rising (warning → flood → recede into magma rock/fresh ore), cave-ins (3×3 SOLID_ROCK, 50 damage + push; unwarned ones first run a `CAVEIN_TREMOR_SEC` location-free tremor — `GridWorld.cave_in_tremor`, rumble + shake — while the located warning stays the Weather Alert perk), ore vein respawn. Random scheduling can be disabled via `GridWorld.set_dynamic_events_enabled(false)`.
 - `building.gd` — training queue (supports manual pause/clear from the HUD), deposits, building HP/destruction, faction identification polling. `get_train_cost`/`get_train_time` are the single source of truth for train prices/times (faction pricing + research discounts), shared by `queue_unit` and the HUD train buttons. Spawn point (plan 15): `set_spawn_point`/`clear_spawn_point`/`has_spawn_point` store an optional muster cell; `_spawn_front` orders newly spawned fighters/engineers there before `unit_spawned` emits (so an explicit Attack/Garrison stance from `PlayerController._on_fighter_spawned` still overrides), while miners/crawlers always keep their auto-descend. The building draws a gold pole + pennant in `_draw` and mirrors it as a persistent `SpawnPointMarker3D` (ring + pole + pennant) in the 3D shell's effects container.
 - `mine_entry.gd` — ladder teleport positions.
 - `ladder.gd` — ladder visuals/positioning.
@@ -552,7 +563,8 @@ Open with `R`. The tree has multiple discipline roots; tier-2 branches can both 
 - **Snowstorms** reduce vision and movement; surface units take frost damage (underground units and buildings are safe). The Survival research discipline reduces environmental damage.
 - **Volcano eruptions** rain meteors on the surface, leaving burning ground (extinguished by overlapping snowstorms). Each meteor rolls its blast radius (`VOLCANO_METEOR_RADIUS_MULT_MIN`–`MAX` × the base, fire patch scaled alike); `VOLCANO_STRUCTURE_AIM_CHANCE` of meteors aim at a random built surface tower/wall/lantern, and structures take `VOLCANO_STRUCTURE_IMPACT_MULT` / `VOLCANO_STRUCTURE_BURN_MULT` damage (HQs and mine entries stay protected).
 - **Lava rises** from the bottom of the mine, forcing units upward and eventually turning flooded cells into magma rock/fresh ore.
-- **Cave-ins** drop 3×3 rock blocks that deal damage and push units.
+- **Cave-ins** drop 3×3 rock blocks that deal damage and push units, after a short tremor.
+- **Treasure caves** — 2–3 sealed, mirrored caverns per side hold caches (shallow) or gem veins (deep); breaking in reveals the treasure to the digger's team. In 3D, opened caves glow (CaveAmbience3D) and are dressed with gem clusters, glowing fungus and dripstones (CaveDetail3D).
 
 ## Development conventions
 
@@ -697,7 +709,7 @@ The script also packages `MineAttack-macOS.zip` (via `ditto`, preserving bundle 
 tools/capture/run_capture.sh /tmp/shots
 ```
 
-Launches `tools/capture/capture_driver.tscn` instead of the main menu, starts a seeded match (difficulty/faction/speed via env vars), and saves PNGs of named camera poses (`start`, `surface`, `zoomout`, `underground`, `breach`, `units`, `units_underground`, `unit_actions`, `unit_actions_underground`, `base`, `dunes`, `fortress`, `storm`, `volcano`, `custom:X:Y:Z`) at fixed sim-seconds. Built for CI and AI-agent sandboxes: an agent can render, look, and iterate without a display or a human screenshot provider. Requires `xvfb-run`; downloads a Godot Linux binary on first run (`GODOT_BIN` to override). `RESOLUTION=3840x2160` selects 4K output (default 1920×1080); `tools/capture/run_showcase.sh roadmap/3d-visual-revamp/r8` captures the six R8 marketing poses at both sizes.
+Launches `tools/capture/capture_driver.tscn` instead of the main menu, starts a seeded match (difficulty/faction/speed via env vars), and saves PNGs of named camera poses (`start`, `surface`, `zoomout`, `underground`, `breach`, `caves`, `units`, `units_underground`, `unit_actions`, `unit_actions_underground`, `base`, `dunes`, `fortress`, `storm`, `volcano`, `custom:X:Y:Z`) at fixed sim-seconds. Built for CI and AI-agent sandboxes: an agent can render, look, and iterate without a display or a human screenshot provider. Requires `xvfb-run`; downloads a Godot Linux binary on first run (`GODOT_BIN` to override). `RESOLUTION=3840x2160` selects 4K output (default 1920×1080); `tools/capture/run_showcase.sh roadmap/3d-visual-revamp/r8` captures the six R8 marketing poses at both sizes.
 
 Perf BENCH mode (3D perf pass): `STRESS_UNITS=100 BENCH=30 SHOTS="" tools/capture/run_capture.sh /tmp/bench` spawns 100 extra units per team (real, live units — the 200-unit ceiling both teams at cap) and, after 30 sim-seconds, prints the Probe3D per-section script-time averages (unit sync, terrain/fog rebuilds, sim fog recompute, ring hover scan). GPU frame times under software GL are meaningless (see below), but script milliseconds are comparable across runs — this is the regression-gate number. On macOS dev machines without xvfb, run the driver directly with the same flags, windowed.
 

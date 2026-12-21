@@ -86,6 +86,7 @@ var _zoom_target: float = -1.0
 var _zoom_screen: Variant = null
 var _glide_tween: Tween
 var _mine_lights: MineLights3D
+var _cave_ambience: CaveAmbience3D
 var _depth_ruler: DepthRuler
 var _vignette: ZoomVignette
 var _storm_overlay: StormOverlay
@@ -211,6 +212,10 @@ func _ready() -> void:
 	_mine_lights.name = "MineLights3D"
 	$World3D.add_child(_mine_lights)
 	_mine_lights.setup(entry)
+	_cave_ambience = CaveAmbience3D.new()
+	_cave_ambience.name = "CaveAmbience3D"
+	$World3D.add_child(_cave_ambience)
+	_cave_ambience.setup(grid, _camera)
 	_depth_ruler = DepthRuler.new()
 	_depth_ruler.name = "DepthRuler"
 	add_child(_depth_ruler)
@@ -227,6 +232,7 @@ func _ready() -> void:
 
 	# §2.5 juice: world events shake the rig (max-wins, reduced-motion aware).
 	grid.cave_in_occurred.connect(_on_cave_in_occurred)
+	grid.cave_in_tremor.connect(_on_cave_in_tremor)
 	grid.lava_risen.connect(_on_lava_risen)
 	grid.cell_destroyed.connect(_on_cell_destroyed)
 	# Phase 5 volcano presence: a low rumble on the eruption warning, a hard
@@ -328,6 +334,11 @@ func _shake_offset() -> Vector3:
 
 func _on_cave_in_occurred(_center: Vector2i) -> void:
 	add_shake(1.0)
+
+
+## The short settling tremor before every cave-in: a shiver, no location.
+func _on_cave_in_tremor(_seconds: float) -> void:
+	add_shake(0.3)
 
 
 func _on_cell_destroyed(center: Vector2i) -> void:
@@ -712,6 +723,8 @@ func _apply_view(underground: bool, initial: bool) -> void:
 		_fog.set_underground_view(underground)
 	if _mine_lights != null:
 		_mine_lights.set_underground_view(underground)
+	if _cave_ambience != null:
+		_cave_ambience.set_underground_view(underground)
 	if _depth_ruler != null:
 		_depth_ruler.set_underground_view(underground)
 	if _ghost != null:

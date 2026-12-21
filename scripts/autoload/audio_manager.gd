@@ -41,6 +41,10 @@ const _COMBAT_DECAY_SEC: float = 4.5
 var _wind_player: AudioStreamPlayer = null
 var _drips_player: AudioStreamPlayer = null
 var _drums_player: AudioStreamPlayer = null
+## Underground depth hum: silent until the 3D underground view reports a
+## depth (CaveAmbience3D -> set_cave_depth), then lower and louder deeper.
+var _hum_player: AudioStreamPlayer = null
+var _cave_depth: float = -1.0
 var _combat_intensity: float = 0.0
 
 
@@ -63,6 +67,10 @@ func _process(delta: float) -> void:
 		_drums_player.volume_db = lerpf(_drums_player.volume_db, get_combat_drum_target_db(), ease)
 	if _drips_player != null:
 		_drips_player.volume_db = lerpf(_drips_player.volume_db, get_drips_target_db(), ease)
+	if _hum_player != null:
+		_hum_player.volume_db = lerpf(_hum_player.volume_db, get_hum_target_db(), 1.0 - exp(-delta * 2.0))
+		if _cave_depth >= 0.0:
+			_hum_player.pitch_scale = lerpf(1.0, 0.78, _cave_depth)
 
 
 # ---------- Dynamic music ----------
@@ -96,6 +104,19 @@ func get_drips_target_db() -> float:
 	if WeatherManager.is_volcano_active():
 		db -= 12.0
 	return db
+
+
+## 0 (top of the mine) .. 1 (deepest layer) while the underground view is up;
+## negative silences the hum.
+func set_cave_depth(depth: float) -> void:
+	_cave_depth = depth
+
+
+## Target volume for the depth hum: silent on the surface, swelling with depth.
+func get_hum_target_db() -> float:
+	if _cave_depth < 0.0:
+		return -60.0
+	return lerpf(-24.0, -11.0, clampf(_cave_depth, 0.0, 1.0))
 
 
 # ---------- Playback ----------
@@ -186,6 +207,12 @@ func _start_ambience() -> void:
 	_drums_player.volume_db = -36.0
 	add_child(_drums_player)
 	_drums_player.play()
+	_hum_player = AudioStreamPlayer.new()
+	_hum_player.stream = _streams["cave_hum"]
+	_hum_player.bus = &"Ambient"
+	_hum_player.volume_db = -60.0
+	add_child(_hum_player)
+	_hum_player.play()
 
 
 # ---------- Synthesis ----------
@@ -217,6 +244,7 @@ func _build_streams() -> void:
 	# Ambience (looping).
 	_streams["wind"] = _wind_loop(4.0)
 	_streams["drips"] = _drip_loop(5.0)
+	_streams["cave_hum"] = _cave_hum_loop(4.0)
 	_streams["combat_drums"] = _combat_drum_loop(2.0)
 	_load_sample_overrides()
 
@@ -516,6 +544,26 @@ func _drip_loop(duration: float) -> AudioStreamWAV:
 			var t: float = float(i) / drip_frames
 			phase += lerpf(1600.0, 700.0, t) / _MIX_RATE
 			_write_sample(bytes, start_frame + i, sin(phase * TAU) * (1.0 - t) * 0.35)
+	var stream: AudioStreamWAV = _make_stream(frames, bytes)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frames
+	return stream
+
+
+## Deep cave drone, looped: two low partials (whole cycles per loop, so the
+## seam is click-free) under a slow breathing swell and a breath of rumble.
+func _cave_hum_loop(duration: float) -> AudioStreamWAV:
+	var frames: int = int(_MIX_RATE * duration)
+	var bytes: PackedByteArray = _new_buffer(frames)
+	var smoothed: float = 0.0
+	for i in range(frames):
+		var t: float = float(i) / _MIX_RATE
+		var swell: float = 0.75 + 0.25 * sin(TAU * 0.5 * t)
+		var tone: float = sin(TAU * 55.0 * t) * 0.55 + sin(TAU * 82.5 * t) * 0.25
+		smoothed = lerpf(smoothed, randf() * 2.0 - 1.0, 0.006)
+		var seam: float = minf(1.0, minf(i, frames - i) / (_MIX_RATE * 0.05))
+		_write_sample(bytes, i, (tone * swell * 0.5 + smoothed * 0.6 * seam) * 0.8)
 	var stream: AudioStreamWAV = _make_stream(frames, bytes)
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0

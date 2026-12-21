@@ -53,6 +53,7 @@ var _cave_in_cells: Dictionary = {}
 var _cavein_restore_left: float = 0.0
 var _cavein_warning_left: float = 0.0
 var _cavein_warning_center: Vector2i = Vector2i(-9999, -9999)
+var _cavein_tremor_left: float = 0.0
 
 # Ore vein respawn schedule.
 var _ore_respawn_next_at: float = 0.0
@@ -124,8 +125,13 @@ func _process_events(delta: float) -> void:
 			_restore_cave_in()
 	elif events_enabled and _clock >= _cavein_next_at - _get_cavein_warning_time():
 		_start_cavein_warning()
+	elif _cavein_tremor_left > 0.0:
+		_cavein_tremor_left -= delta
+		if _cavein_tremor_left <= 0.0:
+			_cavein_tremor_left = 0.0
+			_trigger_cave_in(_cavein_warning_center)
 	elif events_enabled and _clock >= _cavein_next_at:
-		_trigger_cave_in(_pick_cave_in_center())
+		_start_cavein_tremor()
 
 	# Ore respawn.
 	if events_enabled and _clock >= _ore_respawn_next_at:
@@ -450,6 +456,17 @@ func _start_cavein_warning() -> void:
 	DebugLog.log_command("GridEvents", "cave_in_warning", "center=%s warning=%.0fs" % [str(_cavein_warning_center), _cavein_warning_left])
 	AudioManager.play("rumble", Vector2.INF, -12.0)
 	grid.cave_in_warning.emit(_cavein_warning_left, _cavein_warning_center)
+
+
+## Unwarned cave-ins still settle first: a short, location-free rumble and
+## camera shiver (presentation listens to cave_in_tremor) before the rock
+## drops. The located warning stays a Weather Alert research perk.
+func _start_cavein_tremor() -> void:
+	_cavein_warning_center = _pick_cave_in_center()
+	_cavein_tremor_left = _Constants.CAVEIN_TREMOR_SEC
+	AudioManager.play("rumble", Vector2.INF, -16.0)
+	_shake(2.0)
+	grid.cave_in_tremor.emit(_cavein_tremor_left)
 
 
 func _trigger_cave_in(center: Vector2i) -> void:
