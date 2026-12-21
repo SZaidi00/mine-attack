@@ -9,7 +9,9 @@ extends Node2D
 const _Constants = preload("res://scripts/autoload/constants.gd")
 const _BURNING_GROUND_SCENE: PackedScene = preload("res://scenes/effects/burning_ground.tscn")
 
-const FALL_DURATION: float = 0.4
+## 0.95s: long enough for the 3D fireball to read and for the ground
+## reticle to give units a beat to step out of the blast.
+const FALL_DURATION: float = 0.95
 const FALL_HEIGHT: float = 420.0
 ## After impact the meteor lingers this long as an expanding flash/shockwave
 ## so the hit (and its damage radius) reads before the burn patch takes over.

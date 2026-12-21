@@ -32,9 +32,24 @@ class _RangeIndicator:
 
 var pc: PlayerController
 
+## 3D rework Phase 1: while the 3D shell runs the scene, the ghost's gold
+## range/vision disc is a flat 3D disc (the 2D _RangeIndicator would draw on
+## the sim's hidden canvas); null in 2D mode.
+var _range_disc_3d: RangeDisc3D = null
+## Shell-mode placement preview model. The 2D GhostVisual sprite can't serve
+## there: it would draw in the sim's stale 2D camera space (edge pan and
+## zoom-to-cursor move only the rig), floating nowhere near the cursor's 3D
+## ground point. Null in 2D mode.
+var _ghost_3d: BuildGhost3D = null
+## Cursor-side readout (invalid reason / wall-run cost); lives under the ghost.
+var _hint: PlacementHint = null
+## Click-drag wall runs (wall mode only).
+var wall_drag: PlayerWallDrag
+
 
 func _init(p: PlayerController) -> void:
 	pc = p
+	wall_drag = PlayerWallDrag.new(self)
 
 
 func _update_ghost() -> void:
@@ -45,24 +60,70 @@ func _update_ghost() -> void:
 		var world: Vector2 = pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())
 		var cell: Vector2i = pc._grid.world_to_grid(world)
 		pc._build_ghost.global_position = pc._grid.grid_to_world(cell)
+		if _range_disc_3d != null:
+			_range_disc_3d.position = Presentation3D.to_3d(pc._build_ghost.global_position, _ground_y(pc._build_ghost.global_position))
 		var err: String = _placement_error(pc._build_mode, cell)
+		if err == "" and not _can_afford(pc._build_mode):
+			err = "not enough coin"
 		var tint := Color(0.4, 1.0, 0.4, 0.55) if err == "" else Color(1.0, 0.35, 0.35, 0.55)
 		var visual: Node2D = pc._build_ghost.get_node_or_null("GhostVisual")
 		if visual != null:
 			visual.modulate = tint
+		if _ghost_3d != null:
+			_ghost_3d.position = Presentation3D.to_3d(pc._build_ghost.global_position, _ground_y(pc._build_ghost.global_position))
+			_ghost_3d.set_valid(err == "")
+		if _hint != null:
+			var mouse: Vector2 = pc.get_viewport().get_mouse_position()
+			if wall_drag.is_active():
+				var info: String = wall_drag.update(cell)
+				_hint.show_at(info, mouse, wall_drag.preview_count == 0)
+			else:
+				_hint.show_at(err, mouse, true)
+
+
+## R3: placement previews ride the dune surface (0 on the flat underground
+## floor), so the ghost/disc sit on the ground they preview.
+func _ground_y(pos2d: Vector2) -> float:
+	return Presentation3D.ground_height(pc.get_tree(),
+		pos2d.x * Presentation3D.WORLD_SCALE, pos2d.y * Presentation3D.WORLD_SCALE)
 
 
 func _handle_input(event: InputEvent) -> void:
 	# Lantern placement mode: left-click confirms (stays active on an invalid
 	# spot so the player can adjust), right-click or Esc cancels. Swallowed
 	# either way so no selection/command leaks through.
+	if pc._build_mode == "wall" and _handle_wall_drag(event):
+		return
 	if event.is_action_pressed(pc._Constants.INPUT_SELECT):
 		var world: Vector2 = pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())
-		if try_place_structure(pc._build_mode, world):
+		# Shift-click keeps the ghost armed for the next placement (wall runs,
+		# lantern chains); a plain click places once and exits build mode.
+		if try_place_structure(pc._build_mode, world) and not keeps_build_mode(event):
 			_cancel_build_mode()
 	elif event.is_action_pressed(pc._Constants.INPUT_COMMAND) or event.is_action_pressed(pc._Constants.INPUT_PAUSE):
 		_cancel_build_mode()
 		DebugLog.log_command("PlayerController", "build", "placement cancelled")
+
+
+## Wall mode: press anchors a run, release places the dragged line (a click
+## without movement places the single cell). Returns true when consumed.
+func _handle_wall_drag(event: InputEvent) -> bool:
+	var world: Vector2 = pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())
+	var cell: Vector2i = pc._grid.world_to_grid(world)
+	if event.is_action_pressed(pc._Constants.INPUT_SELECT):
+		wall_drag.begin(cell)
+		return true
+	if event.is_action_released(pc._Constants.INPUT_SELECT) and wall_drag.is_active():
+		var placed: int = wall_drag.finish(cell)
+		if placed > 0 and not keeps_build_mode(event):
+			_cancel_build_mode()
+		return true
+	return false
+
+
+## True for a Shift-held confirm: the ghost stays armed after placing.
+static func keeps_build_mode(event: InputEvent) -> bool:
+	return event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed
 
 
 ## Enters placement mode: a ghost follows the cursor until left-click
@@ -71,41 +132,60 @@ func _handle_input(event: InputEvent) -> void:
 func start_build_placement(kind: String) -> void:
 	_cancel_build_mode()
 	pc._rally_armed = false
+	pc._spawn_point_armed = false
 	pc._build_mode = kind
 	pc._build_ghost = Node2D.new()
 	pc._build_ghost.name = "BuildGhost"
-	var texture: Texture2D
 	var ring_radius_cells: float = 0.0
 	match kind:
-		"underground_lantern":
-			texture = preload("res://frost_mines_assets/props/lantern_underground.png")
 		"tower":
-			texture = preload("res://frost_mines_assets/props/tower_player.png")
 			ring_radius_cells = _tower_attack_range_cells()
-		"wall":
-			texture = preload("res://frost_mines_assets/props/wall_player.png")
-		"trap":
-			pass  # no texture asset — code-drawn marker added below
-		_:
-			texture = preload("res://frost_mines_assets/props/lantern_t1.png")
+		"lantern":
 			ring_radius_cells = pc._Constants.LANTERN_T1_VISION
-	var sprite: Sprite2D = Sprite2D.new()
-	sprite.name = "GhostVisual"
-	sprite.texture = texture
-	if texture != null:
-		if kind == "lantern" or kind == "tower":
-			# Surface structures stand on the ground line at the bottom of the row.
-			sprite.position = Vector2(0, 16.0 - texture.get_height() / 2.0)
-		pc._build_ghost.add_child(sprite)
-	if kind == "trap":
+	# 3D shell: the preview is a translucent 3D model at the snapped cell,
+	# centered in the gold disc. Standalone 2D keeps the tinted sprite/marker.
+	var parent3d := Presentation3D.effects_parent(pc.get_tree())
+	if parent3d != null:
+		_ghost_3d = BuildGhost3D.create(kind)
+		var anchor: Vector2 = pc._grid.grid_to_world(pc._grid.world_to_grid(
+			pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())))
+		_ghost_3d.position = Presentation3D.to_3d(anchor, _ground_y(anchor))
+		parent3d.add_child(_ghost_3d)
+	elif kind == "trap":
 		var marker := _TrapGhostMarker.new()
 		marker.name = "GhostVisual"
 		pc._build_ghost.add_child(marker)
+	else:
+		var texture: Texture2D
+		match kind:
+			"underground_lantern":
+				texture = preload("res://frost_mines_assets/props/lantern_underground.png")
+			"tower":
+				texture = preload("res://frost_mines_assets/props/tower_player.png")
+			"wall":
+				texture = preload("res://frost_mines_assets/props/wall_player.png")
+			_:
+				texture = preload("res://frost_mines_assets/props/lantern_t1.png")
+		if texture != null:
+			var sprite: Sprite2D = Sprite2D.new()
+			sprite.name = "GhostVisual"
+			sprite.texture = texture
+			if kind == "lantern" or kind == "tower":
+				# Surface structures stand on the ground line at the bottom of the row.
+				sprite.position = Vector2(0, 16.0 - texture.get_height() / 2.0)
+			pc._build_ghost.add_child(sprite)
 	if ring_radius_cells > 0.0:
 		# Faint disc showing the vision/attack radius the structure provides.
-		var indicator := _RangeIndicator.new()
-		indicator.radius = ring_radius_cells * GridWorld.CELL_SIZE
-		pc._build_ghost.add_child(indicator)
+		if parent3d != null:
+			_range_disc_3d = RangeDisc3D.create(ring_radius_cells * GridWorld.CELL_SIZE * Presentation3D.WORLD_SCALE)
+			_range_disc_3d.position = _ghost_3d.position
+			parent3d.add_child(_range_disc_3d)
+		else:
+			var indicator := _RangeIndicator.new()
+			indicator.radius = ring_radius_cells * GridWorld.CELL_SIZE
+			pc._build_ghost.add_child(indicator)
+	_hint = PlacementHint.new()
+	pc._build_ghost.add_child(_hint)
 	pc.add_child(pc._build_ghost)
 	DebugLog.log_command("PlayerController", "build", "placement mode: " + kind)
 
@@ -123,6 +203,14 @@ func _tower_attack_range_cells() -> float:
 
 
 func _cancel_build_mode() -> void:
+	wall_drag.cancel()
+	_hint = null
+	if _range_disc_3d != null:
+		_range_disc_3d.queue_free()
+		_range_disc_3d = null
+	if _ghost_3d != null:
+		_ghost_3d.queue_free()
+		_ghost_3d = null
 	if pc._build_mode == "":
 		return
 	pc._build_mode = ""
@@ -159,10 +247,49 @@ func _structure_at_cell(cell: Vector2i) -> Node2D:
 	return null
 
 
-## Tower rules (Revamp Phase 3): own half's surface row, not within 2 cells of
+## Cells no placeable may claim: a base building's sealed footprint, and a
+## mine entry's mouth (the shaft cell and the surface cell over it), so a
+## wall or lantern never sinks into the keep or plugs the crew's ladder.
+func _reserved_cell_error(cell: Vector2i) -> String:
+	for b in pc.get_tree().get_nodes_in_group("buildings"):
+		if b.get_footprint_cell_rect().has_point(cell):
+			return "blocked by a building"
+	for entry in pc.get_tree().get_nodes_in_group("mine_entries"):
+		var entry_cell: Vector2i = pc._grid.world_to_grid(entry.global_position)
+		if cell.x == entry_cell.x and absi(cell.y - entry_cell.y) <= 1:
+			return "blocked by the mine entry"
+	return ""
+
+
+## Coin price of a tower/wall/trap after faction pricing and research
+## discounts (Siege Master, Stone Masonry). Lanterns return 0: their price
+## depends on tier/upgrade and try_place_lantern checks it itself.
+func _structure_cost(kind: String) -> int:
+	var team: GameManager.Team = GameManager.Team.PLAYER
+	match kind:
+		"tower":
+			var cost: int = FactionManager.get_tower_cost(team)
+			if ResearchManager.has_branch(team, "siege_master"):
+				cost = roundi(cost * pc._Constants.SIEGE_MASTER_TOWER_COST_MULT)
+			return cost
+		"wall":
+			var mult: float = maxf(0.1, 1.0 - ResearchManager.get_stat_bonus(team, "wall_cost_mult"))
+			return maxi(1, roundi(FactionManager.get_wall_cost(team) * mult))
+		"trap":
+			return pc._Constants.TRAP_COST
+	return 0
+
+
+## Ghost-only affordability check (the click path rejects with its own
+## "not enough coin" popup), so the preview turns red before the player clicks.
+func _can_afford(kind: String) -> bool:
+	return EconomyManager.get_coin(GameManager.Team.PLAYER) >= _structure_cost(kind)
+
+
+## Tower rules (Revamp Phase 3): own half's surface band, not within 2 cells of
 ## a building or mine entry, max TOWER_MAX_COUNT per team plus research bonuses.
 func _tower_placement_error(cell: Vector2i) -> String:
-	if cell.y != 0:
+	if not pc._grid.is_surface_row(cell.y):
 		return "must be placed on the surface"
 	if cell.x > -2:
 		return "own half of the map only"
@@ -186,15 +313,18 @@ func _tower_placement_error(cell: Vector2i) -> String:
 	return ""
 
 
-## Wall rules (Revamp Phase 3): own half's surface row, unoccupied cell, at
+## Wall rules (Revamp Phase 3): own half's surface band, unoccupied cell, at
 ## most a couple of segments per team (faction-modified) plus research bonuses.
 func _wall_placement_error(cell: Vector2i) -> String:
-	if cell.y != 0:
+	if not pc._grid.is_surface_row(cell.y):
 		return "must be placed on the surface"
 	if cell.x > -2:
 		return "own half of the map only"
 	if _structure_at_cell(cell) != null:
 		return "cell is occupied"
+	var reserved: String = _reserved_cell_error(cell)
+	if reserved != "":
+		return reserved
 	var team: GameManager.Team = GameManager.Team.PLAYER
 	var count: int = 0
 	for wall in pc.get_tree().get_nodes_in_group("walls"):
@@ -216,6 +346,9 @@ func _trap_placement_error(cell: Vector2i) -> String:
 		return "must be placed on a walkable cell"
 	if _structure_at_cell(cell) != null:
 		return "cell is occupied"
+	var reserved: String = _reserved_cell_error(cell)
+	if reserved != "":
+		return reserved
 	var count: int = 0
 	for trap in pc.get_tree().get_nodes_in_group("traps"):
 		if trap.team == team:
@@ -237,23 +370,14 @@ func try_place_structure(kind: String, world_pos: Vector2) -> bool:
 		pc._commands._reject_command("build", err, world_pos)
 		return false
 	var team: GameManager.Team = GameManager.Team.PLAYER
-	var cost: int
+	var cost: int = _structure_cost(kind)
 	var scene: PackedScene
 	match kind:
 		"tower":
-			cost = FactionManager.get_tower_cost(team)
-			# Siege Master (Revamp Phase 6): towers cost half.
-			if ResearchManager.has_branch(team, "siege_master"):
-				cost = roundi(cost * pc._Constants.SIEGE_MASTER_TOWER_COST_MULT)
 			scene = _TOWER_SCENE
 		"wall":
-			cost = FactionManager.get_wall_cost(team)
-			# Stone Masonry (Fortification branch): walls cost less.
-			var wall_cost_mult: float = maxf(0.1, 1.0 - ResearchManager.get_stat_bonus(team, "wall_cost_mult"))
-			cost = maxi(1, roundi(cost * wall_cost_mult))
 			scene = _WALL_SCENE
 		_:
-			cost = pc._Constants.TRAP_COST
 			scene = _TRAP_SCENE
 	if not EconomyManager.spend_coin(team, cost):
 		pc._commands._reject_command("build", "not enough coin (%d needed)" % cost, world_pos)
@@ -291,10 +415,13 @@ func _lantern_placement_error(kind: String, cell: Vector2i) -> String:
 			if Vector2(pc._grid.world_to_grid(lantern.global_position) - cell).length() < pc._Constants.UNDERGROUND_LANTERN_MIN_DISTANCE:
 				return "too close to another lantern"
 	else:
-		if cell.y != 0:
+		if not pc._grid.is_surface_row(cell.y):
 			return "must be placed on the surface"
 		if cell.x > -2:
 			return "own half of the map only"
+		var reserved: String = _reserved_cell_error(cell)
+		if reserved != "":
+			return reserved
 		for lantern in same_kind:
 			if pc._grid.world_to_grid(lantern.global_position) == cell:
 				return "" if lantern.can_upgrade() else "lantern fully upgraded"

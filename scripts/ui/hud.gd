@@ -65,6 +65,12 @@ const _ICON_SNOWSTORM: Texture2D = preload("res://frost_mines_assets/icons/icon_
 # Necromancy raise toggle: created at runtime (like the build-menu cards)
 # because it only appears once the Necromancy research completes.
 var _raise_button: Button = null
+var _spawn_point_button: Button = null
+## Direct control ("play as unit", V): command-row toggle + top banner.
+var _possess_button: Button = null
+var _possess_banner: PanelContainer = null
+var _possess_label: Label = null
+var _possess_hp: ProgressBar = null
 @onready var _research_panel: Control = $ResearchPanel
 @onready var _player_faction_icon: TextureRect = $TopBar/MarginContainer/VBoxContainer/StatsRow/LeftGroup/PlayerFactionIcon
 @onready var _enemy_faction_icon: TextureRect = $TopBar/MarginContainer/VBoxContainer/StatsRow/RightGroup/EnemyFactionIcon
@@ -86,6 +92,8 @@ const _THREAT_PING_COOLDOWN_MS: int = 1750
 const _THREAT_MAX: int = 10
 
 var _threats: Array = []  # { pos: Vector2, kind: String, age: float }
+## World position of the most recent threat (miner hit / base damage), kept past the arrow's 4s fade so End can jump back to it.
+var last_threat_pos: Variant = null
 var _threat_layer: ThreatAlertLayer = null
 var _last_ping_msec: int = -100000
 var _ping_count: int = 0  # test hook: how many pings have actually sounded
@@ -145,6 +153,9 @@ func _ready() -> void:
 	_add_unit_breakdown_icons()
 	_add_attack_button_icon()
 	_build_raise_button()
+	_build_spawn_point_button()
+	_build_possess_controls()
+	_build_endless_pill()
 
 	_upgrade_button.pressed.connect(_upgrade_miner)
 	for unit_id: String in _fighter_upgrade_buttons:
@@ -266,6 +277,11 @@ func _style_top_bar() -> void:
 	_selection_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_DIM)
 	_selection_label.add_theme_font_size_override("font_size", 13)
 
+	var display_labels: Array[Label] = [_coin_label, _miner_level_label, _unit_count_label, _player_hp_label, _enemy_hp_label]
+	display_labels.append_array(_unit_count_labels.values())
+	for label: Label in display_labels:
+		UIThemeTokens.apply_display_font(label)
+
 
 func _style_game_over_buttons() -> void:
 	var quit: Button = $GameOverPanel/MarginContainer/VBoxContainer/QuitButton
@@ -295,6 +311,33 @@ func _build_raise_button() -> void:
 	_apply_ui_scale.call_deferred()
 
 
+## Spawn-point arm toggle ("Set Spawn"): the next left-click on a surface
+## cell becomes the building's muster point for newly trained fighters and
+## engineers. Miners and crawlers still head straight into the mine. Sits
+## with the stance buttons, before Kill, like the Raise toggle.
+func _build_spawn_point_button() -> void:
+	_spawn_point_button = Button.new()
+	_spawn_point_button.custom_minimum_size = Vector2(100, 70)
+	_spawn_point_button.add_theme_font_size_override("font_size", 12)
+	_spawn_point_button.toggle_mode = true
+	UIThemeTokens.apply_button_theme(_spawn_point_button, UIThemeTokens.ButtonVariant.SECONDARY)
+	_spawn_point_button.text = "Set\nSpawn"
+	_spawn_point_button.tooltip_text = "Set a spawn point: newly trained fighters and engineers walk there automatically; miners and crawlers still head into the mine. Left-click a surface cell to place it, right-click or Esc to cancel. Place it again elsewhere to move it."
+	_command_row.add_child(_spawn_point_button)
+	_command_row.move_child(_spawn_point_button, _kill_button.get_index())
+	_spawn_point_button.pressed.connect(_toggle_spawn_point_armed)
+	_spawn_point_button.pressed.connect(func(): AudioManager.play("click"))
+	# The extra button widens the BottomBar's minimum: re-fit the UI scale.
+	_apply_ui_scale.call_deferred()
+
+
+func _toggle_spawn_point_armed() -> void:
+	var pc: PlayerController = _get_player_controller()
+	if pc == null:
+		return
+	pc.toggle_spawn_point_armed()
+
+
 func _cycle_raise_mode() -> void:
 	var pc: PlayerController = _get_player_controller()
 	if pc == null:
@@ -321,17 +364,22 @@ func _process(delta: float) -> void:
 		# the controller waits for the rally-point right-click.
 		if _rally_button.button_pressed != pc.is_rally_armed():
 			_rally_button.set_pressed_no_signal(pc.is_rally_armed())
+		# Same momentary-arm sync for the spawn-point button.
+		if _spawn_point_button.button_pressed != pc.is_spawn_point_armed():
+			_spawn_point_button.set_pressed_no_signal(pc.is_spawn_point_armed())
 		var build_menu_open: bool = _build_menu != null and _build_menu.visible
 		if _build_button.button_pressed != build_menu_open:
 			_build_button.set_pressed_no_signal(build_menu_open)
 		_updates._sync_stance_buttons(pc)
 		_updates._sync_raise_button(pc)
+		_sync_possession(pc)
 	_updates._update_upgrade_button()
 	_updates._update_fighter_upgrade_buttons()
 	_updates._update_unit_breakdown()
 	_update_lava_banner()
 	_update_weather_banner()
 	_update_volcano_banner()
+	_update_endless_pill()
 	# Formation-mode readout: brief label, hidden again after ~2s.
 	if _formation_label != null and _formation_label_timer > 0.0:
 		_formation_label_timer -= delta
@@ -547,6 +595,7 @@ func report_threat(world_pos: Vector2, kind: String) -> void:
 		return
 	if _threat_layer == null:
 		return
+	last_threat_pos = world_pos
 	if _threats.size() >= _THREAT_MAX:
 		_threats.pop_front()
 	_threats.append({"pos": world_pos, "kind": kind, "age": 0.0})
@@ -593,8 +642,8 @@ func _get_enemy_building() -> Node2D:
 
 var _pause_panel: PanelContainer = null
 # Blueprint tray build menu (Revamp Phase 5 / 7): bottom-centered panel of
-# build cards. A selected structure keeps the tray open until placement is
-# confirmed or cancelled.
+# build cards. Picking a structure hides the tray until placement is
+# confirmed or cancelled (a visible tray would eat the placement click).
 var _build_menu: Control = null
 var _build_lantern_button: Button = null
 var _build_mine_lantern_button: Button = null
@@ -880,6 +929,139 @@ var _formation_label: Label = null
 var _formation_label_timer: float = 0.0
 
 
+func _build_possess_controls() -> void:
+	_possess_button = Button.new()
+	_possess_button.name = "PossessButton"
+	_possess_button.custom_minimum_size = Vector2(100, 70)
+	_possess_button.add_theme_font_size_override("font_size", 12)
+	_possess_button.toggle_mode = true
+	UIThemeTokens.apply_button_theme(_possess_button, UIThemeTokens.ButtonVariant.SECONDARY)
+	_possess_button.text = "Take\nControl (V)"
+	_possess_button.tooltip_text = "Play as the selected unit: WASD/arrows move it (miners dig into rock), left-click acts at the cursor, Space strikes the nearest enemy, V or Esc hands control back."
+	_command_row.add_child(_possess_button)
+	_command_row.move_child(_possess_button, _kill_button.get_index())
+	_possess_button.pressed.connect(func() -> void:
+		var pc: PlayerController = _get_player_controller()
+		if pc != null:
+			pc.toggle_possession()
+		AudioManager.play("click"))
+	# Banner: who you are playing + controls + the unit's health.
+	_possess_banner = PanelContainer.new()
+	_possess_banner.name = "PossessBanner"
+	_possess_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := UIThemeTokens.make_panel_style()
+	style.border_color = UIThemeTokens.COLOR_TEXT_GOLD
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	_possess_banner.add_theme_stylebox_override("panel", style)
+	_possess_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_possess_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_possess_banner.position.y = 112
+	_possess_banner.visible = false
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 4)
+	_possess_banner.add_child(box)
+	_possess_label = Label.new()
+	_possess_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_possess_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_possess_label.add_theme_font_size_override("font_size", 18)
+	_possess_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
+	UIThemeTokens.apply_display_font(_possess_label)
+	box.add_child(_possess_label)
+	var hint := Label.new()
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.text = "WASD move  ·  Left-click act  ·  Space strike  ·  V / Esc release"
+	hint.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+	hint.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	box.add_child(hint)
+	_possess_hp = ProgressBar.new()
+	_possess_hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_possess_hp.show_percentage = false
+	_possess_hp.custom_minimum_size = Vector2(320, 8)
+	_possess_hp.max_value = 1.0
+	UIThemeTokens.apply_progress_bar_theme(_possess_hp, UIThemeTokens.ProgressVariant.GOLD)
+	box.add_child(_possess_hp)
+	add_child(_possess_banner)
+
+
+func _sync_possession(pc: PlayerController) -> void:
+	if _possess_button == null:
+		return
+	var unit: Unit = pc.get_possessed_unit()
+	var can_take: bool = false
+	for u in pc.get_selected_units():
+		if PlayerPossession.can_possess(u):
+			can_take = true
+			break
+	_possess_button.visible = unit != null or can_take
+	if _possess_button.button_pressed != (unit != null):
+		_possess_button.set_pressed_no_signal(unit != null)
+	_possess_banner.visible = unit != null
+	if unit != null:
+		_possess_label.text = "Playing as %s" % unit.data.unit_name
+		_possess_hp.value = clampf(float(unit.hp) / float(maxi(unit.data.max_hp, 1)), 0.0, 1.0)
+
+
+# ─── Endless mode status ───
+
+var _endless_pill: PanelContainer = null
+var _endless_label: Label = null
+
+
+func _build_endless_pill() -> void:
+	_endless_pill = PanelContainer.new()
+	_endless_pill.name = "EndlessPill"
+	_endless_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := UIThemeTokens.make_panel_style()
+	style.border_color = UIThemeTokens.COLOR_ENEMY
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	_endless_pill.add_theme_stylebox_override("panel", style)
+	_endless_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_endless_pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_endless_pill.position.y = 100
+	_endless_pill.visible = false
+	_endless_label = Label.new()
+	_endless_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_endless_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_endless_label.add_theme_font_size_override("font_size", 17)
+	_endless_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
+	UIThemeTokens.apply_display_font(_endless_label)
+	_endless_pill.add_child(_endless_label)
+	add_child(_endless_pill)
+
+
+func _endless_director() -> EndlessDirector:
+	return get_node_or_null("/root/Main/EndlessDirector") as EndlessDirector
+
+
+static func _clock(seconds: float) -> String:
+	var t: int = int(seconds)
+	return "%d:%02d" % [t / 60, t % 60]
+
+
+func _update_endless_pill() -> void:
+	if _endless_pill == null:
+		return
+	var director := _endless_director()
+	_endless_pill.visible = director != null
+	if director == null:
+		return
+	if GameManager.endless_grace_active:
+		_endless_label.text = "ENDLESS  ·  Calm before the storm  %s" % _clock(director.grace_left())
+	else:
+		_endless_label.text = "ENDLESS  ·  Survived %s  ·  Wave %d" % [_clock(GameManager.endless_survived), GameManager.endless_wave]
+	# Keep the possession banner clear of the pill.
+	if _possess_banner != null:
+		_possess_banner.position.y = 148
+
+
 func _build_formation_label() -> void:
 	_formation_label = Label.new()
 	_formation_label.name = "FormationLabel"
@@ -1036,7 +1218,24 @@ func _on_game_over(winner: GameManager.Team) -> void:
 	_game_over_panel.modulate.a = 0.0
 	var container: VBoxContainer = $GameOverPanel/MarginContainer/VBoxContainer
 	var label: Label = $GameOverPanel/MarginContainer/VBoxContainer/ResultLabel
-	if winner == GameManager.Team.PLAYER:
+	UIThemeTokens.apply_display_font(label)
+	label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_TITLE)
+	var director := _endless_director()
+	if director != null:
+		label.text = "SURVIVED %s" % _clock(GameManager.endless_survived)
+		label.modulate = UIThemeTokens.COLOR_TEXT_GOLD
+		var record := Label.new()
+		record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		record.add_theme_font_size_override("font_size", 18)
+		if director.new_best:
+			record.text = "Wave %d reached  ·  NEW BEST!" % GameManager.endless_wave
+			record.add_theme_color_override("font_color", UIThemeTokens.COLOR_VICTORY)
+		else:
+			record.text = "Wave %d reached  ·  Best %s" % [GameManager.endless_wave, _clock(director.previous_best)]
+			record.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+		container.add_child(record)
+		container.move_child(record, 1)
+	elif winner == GameManager.Team.PLAYER:
 		label.text = "VICTORY"
 		label.modulate = UIThemeTokens.COLOR_VICTORY
 	else:

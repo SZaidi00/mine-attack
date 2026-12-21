@@ -68,6 +68,7 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 	var assignments: Dictionary = _wave_structure_assignments(free_fighters.size())
 	var structures: Array = assignments["structures"]
 	var peel_count: int = assignments["peel_count"]
+	var marchers: Array = []
 	for i in range(free_fighters.size()):
 		var unit: Unit = free_fighters[i]
 		# Wave hunting (tier 2+): engage a visible enemy field unit in range
@@ -79,7 +80,10 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 		elif i < peel_count:
 			unit.attack_building(structures[i % structures.size()])
 		else:
-			unit.attack_building(target)
+			marchers.append(unit)
+	# The main body marches on the base — split into a pincer from tier 4.
+	for i in range(marchers.size()):
+		ai._elite.send_marcher(marchers[i], i, marchers.size(), target)
 
 
 ## Wave hunting: the nearest visible enemy surface fighter or engineer within

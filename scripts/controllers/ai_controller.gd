@@ -86,6 +86,7 @@ var _smart: AISmartBehaviors
 var _awareness: AIAwareness
 var _crawlers: AICrawlers
 var _smoothing: AIDifficultySmoothing
+var _elite: AIEliteTactics
 
 
 func _init() -> void:
@@ -96,6 +97,7 @@ func _init() -> void:
 	_awareness = AIAwareness.new(self)
 	_crawlers = AICrawlers.new(self)
 	_smoothing = AIDifficultySmoothing.new(self)
+	_elite = AIEliteTactics.new(self)
 
 
 func _ready() -> void:
@@ -105,7 +107,7 @@ func _ready() -> void:
 	# immediately.
 	_last_wave_launched_at = GameManager.match_time
 	_next_scout_time = GameManager.match_time + _Constants.ENEMY_SCOUT_TIME
-	_next_rescout_time = GameManager.match_time + _Constants.ENEMY_RESCOUT_INTERVAL
+	_next_rescout_time = GameManager.match_time + AIEliteTactics.rescout_interval()
 	# Pre-queued upgrades: re-run the economy the moment money lands or a
 	# miner level completes instead of waiting out the decision tick.
 	EconomyManager.coin_changed.connect(_on_economy_signal)
@@ -118,6 +120,7 @@ func _ready() -> void:
 	# Weather offense: strike while the enemy is weakened (storm blindness,
 	# post-eruption scatter).
 	WeatherManager.snowstorm_started.connect(_awareness._on_snowstorm_started_offense)
+	WeatherManager.snowstorm_ended.connect(_awareness._on_snowstorm_ended_offense)
 	WeatherManager.volcano_ended.connect(_awareness._on_volcano_ended_offense)
 	_grid.lava_warning_started.connect(_awareness._on_lava_warning)
 	_grid.lava_receded.connect(_awareness._on_lava_receded)
@@ -148,6 +151,12 @@ func _process(delta: float) -> void:
 	if _mining_tick >= _mining_interval:
 		_mining_tick = 0.0
 		_mining._run_mining()
+
+	# Endless mode grace period: economy and mining only — no waves, raids,
+	# scouting, harassment or aggression marches; the base still defends.
+	if GameManager.endless_grace_active:
+		_combat._defend_building()
+		return
 
 	_attack_tick += delta
 	# Wave tick scales with the difficulty attack tempo (higher difficulty
@@ -189,9 +198,10 @@ func _process(delta: float) -> void:
 			_smart._retreat_losing_wave()
 			_smart._check_defense_counterattack()
 			_smart._manage_raid()
+			_elite.stream_reinforcements()
 	if smarts >= 2:
 		_harass_tick += delta
-		if _harass_tick >= _Constants.ENEMY_HARASS_INTERVAL:
+		if _harass_tick >= AIEliteTactics.harass_interval():
 			_harass_tick = 0.0
 			_smart._run_harassment()
 		_bait_tick += delta

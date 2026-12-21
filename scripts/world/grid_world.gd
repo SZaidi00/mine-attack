@@ -2,9 +2,25 @@ class_name GridWorld
 extends Node2D
 
 signal cell_destroyed(grid_pos: Vector2i)
+# Emitted only when ordinary mining erases a non-wall cell (underground
+# digging feedback for the 3D dust bursts); wall breaches keep using
+# cell_destroyed alone.
+signal cell_mined(grid_pos: Vector2i)
 signal wall_hp_changed(current: int, maximum: int)
 # Emitted by the Ore Sonar scan with the newly revealed ore cells (VFX hook).
 signal cells_revealed(cells: Array)
+# Fog-change feed for the 3D projections: bumped by the fog recompute's
+# change detector (vision moves, memory expiry, reveal-all flips). Fog3D and
+# Terrain3D poll this counter at their refresh cadence — fog still emits no
+# per-frame push signals by design.
+var player_fog_revision: int = 0
+var _player_fog_changed_cells: Dictionary = {}  # Vector2i -> true, drained by consumers
+# Cap on the change accumulator above: bounds per-frame work for the
+# chunk-granular consumer. A diff pass that exceeds it drops the excess cells,
+# sets player_fog_overflow (logged, then drained by Fog3D's full-refresh
+# fallback) — overflow is observability + recovery, never silent staleness.
+const PLAYER_FOG_CHANGE_CAP: int = 512
+var player_fog_overflow: bool = false
 # Revamp Phase 4 dynamic-terrain events (HUD banners, VFX hooks).
 signal lava_warning_started(seconds: float, layers: int)
 signal lava_risen(layers: int)
@@ -69,16 +85,55 @@ const _LAYER_TILES: Array[Texture2D] = [
 
 const CELL_SIZE: int = _Constants.TILE_SIZE
 
-# Map bounds in grid coordinates.
-const X_MIN: int = _Constants.GRID_X_MIN
-const X_MAX: int = _Constants.GRID_X_MAX
+# Map bounds in grid coordinates. Y_MIN/Y_MAX/CELL_SIZE are true constants —
+# every world profile shares them. X_MIN/X_MAX/SURFACE_ROWS/SURFACE_TOP are
+# MATCH-SCOPED LIVE VALUES: they default to the wide Constants board but are
+# swapped per match by apply_world_profile() from the active MapDefinition
+# (wide 101x10 for 3D, legacy 81x1 for 2D). Never assign these statics
+# individually; only apply_world_profile() may change them, and every sim
+# scene re-applies its profile in main.gd's _enter_tree before any child
+# _ready runs.
+static var X_MIN: int = _Constants.GRID_X_MIN
+static var X_MAX: int = _Constants.GRID_X_MAX
 const Y_MIN: int = _Constants.GRID_Y_MIN
 const Y_MAX: int = _Constants.GRID_Y_MAX
+
+# Walkable surface battlefield: SURFACE_ROWS rows stacked above row 0
+# (y in [SURFACE_TOP, Y_MIN]). Underground stays at y >= 1.
+static var SURFACE_ROWS: int = _Constants.SURFACE_ROWS
+static var SURFACE_TOP: int = Y_MIN - _Constants.SURFACE_ROWS + 1
 
 # Central wall is a single objective with shared HP. The pool is per-instance
 # (not a const) because the per-seed map profile scales it: map generation
 # sets _wall_max_hp from WALL_HP * profile wall multiplier.
 const WALL_HP_BASE: float = _Constants.WALL_HP
+
+
+## Applies a MapDefinition's world profile to the match-scoped grid bounds
+## statics above, atomically: X_MIN, X_MAX, SURFACE_ROWS, and the derived
+## SURFACE_TOP are assigned together, before any consumer reads them.
+## A null definition (or one with degenerate bounds: an empty/inverted X
+## range or surface_rows < 1) restores the wide Constants defaults and, for a
+## degenerate resource, logs an error — the previous profile stays live in
+## neither case; the wide defaults are always a valid fallback.
+static func apply_world_profile(definition: MapDefinition = null) -> void:
+	var x_min: int = _Constants.GRID_X_MIN
+	var x_max: int = _Constants.GRID_X_MAX
+	var rows: int = _Constants.SURFACE_ROWS
+	if definition != null:
+		if definition.grid_x_min < definition.grid_x_max and definition.surface_rows >= 1:
+			x_min = definition.grid_x_min
+			x_max = definition.grid_x_max
+			rows = definition.surface_rows
+		else:
+			push_error(("MapDefinition '%s' has degenerate world bounds (x: %d..%d, surface_rows: %d); "
+					+ "falling back to the wide default profile")
+				% [definition.resource_path, definition.grid_x_min, definition.grid_x_max,
+					definition.surface_rows])
+	X_MIN = x_min
+	X_MAX = x_max
+	SURFACE_ROWS = rows
+	SURFACE_TOP = Y_MIN - rows + 1
 
 # Helper modules split grid responsibilities into smaller files.
 const GridMapGeneration = preload("res://scripts/world/grid_map_generation.gd")
@@ -97,7 +152,7 @@ var _astar: AStarGrid2D = AStarGrid2D.new()
 var _wall_sealed_cells: Dictionary = {}
 
 # ─── Fog of War (Revamp Phase 1) ───
-# Per-team vision: _vision_maps[team][x - X_MIN][y - Y_MIN] is true while the
+# Per-team vision: _vision_maps[team][x - X_MIN][y - SURFACE_TOP] is true while the
 # cell is inside any friendly vision source's radius; _memory_maps holds the
 # GameManager.match_time when the cell was last visible (-1 = never seen).
 # A remembered cell stays dimly visible for FOG_MEMORY_DURATION seconds, then
@@ -206,9 +261,13 @@ func _process(delta: float) -> void:
 	# match ends, like the units). Redraw every frame so the fog edge tracks
 	# moving units smoothly.
 	if GameManager.game_active:
+		var probe_start := Time.get_ticks_usec() if Probe3D.enabled else 0
 		_fog._update_vision(GameManager.Team.PLAYER)
+		_fog._detect_player_fog_changes()
 		_fog._update_vision(GameManager.Team.ENEMY)
 		_fog._prune_unit_ghosts()
+		if Probe3D.enabled:
+			Probe3D.add("sim_fog_recompute", (Time.get_ticks_usec() - probe_start) / 1000.0)
 		_events._process_events(delta)
 		queue_redraw()
 	var expired: Array[Vector2i] = []
@@ -264,6 +323,12 @@ func is_solid(grid_pos: Vector2i) -> bool:
 
 func has_cell(grid_pos: Vector2i) -> bool:
 	return _cells.has(grid_pos)
+
+
+## True for grid rows in the walkable surface battlefield band
+## ([SURFACE_TOP, Y_MIN]). Underground is y >= 1.
+func is_surface_row(y: int) -> bool:
+	return y >= SURFACE_TOP and y <= Y_MIN
 
 
 func is_walkable(grid_pos: Vector2i) -> bool:
@@ -385,6 +450,29 @@ func is_remembered_by(team: GameManager.Team, world_pos: Vector2) -> bool:
 
 func fog_state_at(team: GameManager.Team, grid_pos: Vector2i) -> int:
 	return _fog.fog_state_at(team, grid_pos)
+
+
+## Bulk fog_state_at over a rectangle (row-major, off-map cells read 0).
+func fog_states_rect(team: GameManager.Team, origin: Vector2i, size: Vector2i) -> PackedByteArray:
+	return _fog.fog_states_rect(team, origin, size)
+
+
+## Drains the player-side fog cells that changed since the last drain — the
+## 3D terrain projection turns these into per-chunk dirty marks instead of
+## rebuilding everything on a timer.
+func consume_player_fog_changes() -> Array:
+	var cells: Array = _player_fog_changed_cells.keys()
+	_player_fog_changed_cells.clear()
+	return cells
+
+
+## Drains the overflow flag set when a diff pass dropped changed cells past
+## PLAYER_FOG_CHANGE_CAP. Fog3D consumes it at its refresh cadence to fall back
+## to a full rebuild; the flag lives on the sim and is only ever cleared here.
+func consume_player_fog_overflow() -> bool:
+	var overflowed: bool = player_fog_overflow
+	player_fog_overflow = false
+	return overflowed
 
 
 func _get_vision_sources(team: GameManager.Team) -> Array:

@@ -57,6 +57,8 @@ func _process_burn(delta: float) -> void:
 
 
 func _spawn_fire_popup(amount: int) -> void:
+	if DamagePopup3D.spawn_fire(unit.get_tree(), unit.get_combat_position(), amount):
+		return
 	var popup: DamagePopup = _DAMAGE_POPUP_SCENE.instantiate()
 	popup.setup_fire(amount)
 	popup.global_position = unit.get_combat_position() + Vector2(0, -20)
@@ -238,7 +240,12 @@ func _pick_retaliation_target(attacker: Node2D) -> Unit:
 	return best
 
 
+## Damage/heal popups: in 3D mode (main_3d shell running the scene) they are
+## billboarded Label3Ds over the unit; the 2D Label stays for the standalone
+## scene and tests.
 func _spawn_damage_popup(amount: int) -> void:
+	if DamagePopup3D.spawn_damage(unit.get_tree(), unit.get_combat_position(), amount):
+		return
 	var popup: DamagePopup = _DAMAGE_POPUP_SCENE.instantiate()
 	popup.setup(amount)
 	popup.global_position = unit.get_combat_position() + Vector2(0, -20)
@@ -246,6 +253,8 @@ func _spawn_damage_popup(amount: int) -> void:
 
 
 func _spawn_immune_popup() -> void:
+	if DamagePopup3D.spawn_immune(unit.get_tree(), unit.get_combat_position()):
+		return
 	var popup: DamagePopup = _DAMAGE_POPUP_SCENE.instantiate()
 	popup.setup_immune()
 	popup.global_position = unit.get_combat_position() + Vector2(0, -20)
@@ -253,6 +262,8 @@ func _spawn_immune_popup() -> void:
 
 
 func _spawn_heal_popup(amount: int) -> void:
+	if DamagePopup3D.spawn_damage(unit.get_tree(), unit.get_combat_position(), amount, true):
+		return
 	var popup: DamagePopup = _DAMAGE_POPUP_SCENE.instantiate()
 	popup.setup(amount, true)
 	popup.global_position = unit.get_combat_position() + Vector2(0, -20)
@@ -379,6 +390,8 @@ func _process_attack(delta: float) -> void:
 		if unit.data.attack_range <= 35.0:
 			# Melee
 			AudioManager.play("sword", unit.global_position, -8.0)
+			# 3D shell: slash arc + sparks at the struck point (no-op in 2D).
+			ProjectileProxies3D.melee_hit(unit.get_tree(), unit.get_combat_position(), range_pos)
 			if unit._target_unit != null:
 				unit._target_unit.take_damage(hit_damage, unit)
 			elif unit._target_building != null:
@@ -395,6 +408,11 @@ func _spawn_projectile(target_pos: Vector2, hit_damage: int = -1) -> void:
 	var fireball: bool = _uses_fireball()
 	var spawn_pos: Vector2 = unit.get_combat_position()
 	AudioManager.play("blast" if fireball else "bow", spawn_pos, -6.0)
+	if fireball:
+		# 3D shell: cast flare at the caster's hands (no-op in 2D).
+		var dragon: bool = unit.data.unit_name.to_lower() == "dragon"
+		ProjectileProxies3D.cast_flash(unit.get_tree(), spawn_pos,
+			Color(1.0, 0.45, 0.1) if dragon else Color(1.0, 0.62, 0.22))
 	var proj: Node2D = _PROJECTILE_SCENE.instantiate()
 	proj.position = spawn_pos
 	proj.set("team", unit.team)

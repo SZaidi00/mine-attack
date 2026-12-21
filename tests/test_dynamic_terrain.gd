@@ -243,7 +243,7 @@ func test_lava_creeps_up_and_recedes_like_a_tide() -> void:
 # ─── Cave-ins ───
 
 func test_cave_in_rocks_block_and_restore() -> void:
-	var center: Vector2i = Vector2i(-20, 10)
+	var center: Vector2i = _beside_shaft(10)
 	watch_signals(_grid)
 	_grid.force_cave_in(center)
 	assert_signal_emitted(_grid, "cave_in_occurred")
@@ -267,10 +267,10 @@ func test_cave_in_rocks_block_and_restore() -> void:
 
 
 func test_cave_in_damages_and_pushes_units() -> void:
-	var fighter: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-20, 10)))
+	var fighter: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(_beside_shaft(10)))
 	fighter.is_underground = true
 	var surface_unit: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, Vector2(-640, 16))
-	_grid.force_cave_in(Vector2i(-20, 10))
+	_grid.force_cave_in(_beside_shaft(10))
 	assert_eq(fighter.hp, fighter.data.max_hp - Constants.CAVEIN_DAMAGE, "units in the collapse take cave-in damage")
 	assert_true(_grid.is_walkable(_grid.world_to_grid(fighter.global_position)), "survivors are pushed to a walkable cell")
 	assert_eq(surface_unit.hp, surface_unit.data.max_hp, "surface units are unaffected")
@@ -285,7 +285,7 @@ func test_depleted_ore_trickles_at_a_tenth() -> void:
 	# survives its post-depletion swing (a destroying swing pays the
 	# remainder, which is correct behavior but not what is measured here).
 	var ore_cells: Array[Vector2i] = []
-	for x in range(-40, -2):
+	for x in range(GridWorld.X_MIN, -2):
 		for y in range(1, 22):
 			var pos: Vector2i = Vector2i(x, y)
 			var cell = _grid.get_cell(pos)
@@ -319,3 +319,9 @@ func test_depleted_ore_trickles_at_a_tenth() -> void:
 func test_ore_respawn_spawns_deep_veins() -> void:
 	var spawned: int = _grid.force_ore_respawn()
 	assert_eq(spawned, Constants.ORE_RESPAWN_COUNT, "forced respawn fills up to the count")
+
+
+## A rock cell five columns west of the player's mine shaft: the shaft gives
+## cave-in pushes a walkable escape within reach, whatever the map layout.
+func _beside_shaft(depth: int) -> Vector2i:
+	return Vector2i(_main.get("map_definition").player_mine_cell.x - 5, depth)

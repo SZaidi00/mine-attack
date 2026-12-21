@@ -52,6 +52,21 @@ func _process(delta: float) -> void:
 				_enemy_target = Vector2.ZERO
 
 
+## Direct control: fly along `dir` (zero = hover in place). The patrol
+## resumes from a fresh outbound leg when control is released.
+func steer(dir: Vector2, delta: float) -> void:
+	_state = State.FLY_TO_ENEMY
+	_enemy_target = Vector2.ZERO
+	if dir == Vector2.ZERO:
+		return
+	_move_toward(unit.global_position + dir * 200.0, delta)
+	# Stay over the surface band.
+	var cell := GridWorld.CELL_SIZE
+	unit.global_position = Vector2(
+		clampf(unit.global_position.x, GridWorld.X_MIN * cell, (GridWorld.X_MAX + 1) * cell),
+		clampf(unit.global_position.y, GridWorld.SURFACE_TOP * cell, (GridWorld.Y_MIN + 1) * cell))
+
+
 func _move_toward(target: Vector2, delta: float) -> void:
 	var dir: Vector2 = target - unit.global_position
 	var step: float = unit.data.speed * delta
@@ -70,7 +85,7 @@ func _pick_enemy_target() -> Vector2:
 		# not behind it on the enemy's half.
 		base_x = enemy_building.global_position.x + team_dir * 80.0
 	var x: float = base_x + randf_range(-40.0, 40.0)
-	var y: float = randf_range(-24.0, 24.0)
+	var y: float = randf_range((GridWorld.SURFACE_TOP + 0.5) * GridWorld.CELL_SIZE, GridWorld.Y_MIN * GridWorld.CELL_SIZE + 16.0)
 	x = clampf(x, (GridWorld.X_MIN + 2) * GridWorld.CELL_SIZE, (GridWorld.X_MAX - 2) * GridWorld.CELL_SIZE)
 	return Vector2(x, y)
 

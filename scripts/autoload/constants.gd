@@ -129,6 +129,9 @@ const VISION_ENGINEER: int = 6
 # (slightly farther — raiding is their job), and only the layer they are on.
 const VISION_CRAWLER: int = 4
 const VISION_BUILDING: int = 6
+# Surface sight around a team's own mine entry (the portal is crewed and lit),
+# so the shaft mouth never sits in the dark between the base and midfield.
+const VISION_MINE_ENTRY: int = 3
 const FOG_MEMORY_DURATION: float = 10.0
 const FOG_COLOR: Color = Color("#05070a")
 # Alpha of the fog overlay on remembered tiles (revealed tiles draw none).
@@ -166,6 +169,12 @@ const LANTERN_SALVAGE_RATIO: float = 0.5
 # Sentry towers: static surface defenses that auto-attack the highest-priority
 # enemy in range (fighters > miners > buildings) and double as vision sources.
 # Factions override cost/HP/damage/cooldown/build speed (see FactionData).
+# TOWER_VISION is deliberately smaller than the 10-row surface band is tall,
+# so a single tower — even one placed mid-band — cannot light the whole band;
+# full-width coverage takes a second tower and/or lanterns (like the lantern
+# radii below, it is also smaller than the half-map width). Vision is shorter
+# than attack range on purpose: a lone tower out-shoots its own sight and
+# relies on the team's lanterns/pigeons/units to spot far targets.
 const TOWER_COST: int = 300
 const TOWER_HP: int = 800
 const TOWER_RANGE_CELLS: int = 8
@@ -173,16 +182,17 @@ const TOWER_DAMAGE: int = 12
 const TOWER_COOLDOWN: float = 1.2
 const TOWER_BUILD_TIME: float = 8.0
 const TOWER_MAX_COUNT: int = 2
-const TOWER_VISION: int = 10  # surface only
+const TOWER_VISION: int = 4  # surface only
 const TOWER_MIN_BUILDING_DISTANCE: int = 2  # cells from any building/mine entry
 # Placeable walls: single-cell surface barriers that block movement (A* solid
-# once built) and projectiles. Destroyed by fighter attacks. Factions override
-# cost and max count (Industrial: 30g, 3).
+# once built) and projectiles. Destroyed by fighter attacks. Adjacent same-team
+# walls link into a chain (posts + rails — see WallSegment). Factions override
+# cost and max count (Industrial: 30g, 10).
 # (PLACED_ prefix: WALL_HP/WALL_* already name the central wall's constants.)
 const PLACED_WALL_COST: int = 50
 const PLACED_WALL_HP: int = 400
 const PLACED_WALL_BUILD_TIME: float = 3.0
-const PLACED_WALL_MAX_COUNT: int = 2
+const PLACED_WALL_MAX_COUNT: int = 8
 # Destroyed towers/walls drop this share of their build cost (as lanterns do).
 const STRUCTURE_SALVAGE_RATIO: float = 0.5
 # Player-initiated demolition of own towers/walls/lanterns/traps refunds this
@@ -888,10 +898,15 @@ const LAYER_TILE_HP: Dictionary = {
 }
 
 # ─── MAP / GRID ───
-const GRID_X_MIN: int = -40
-const GRID_X_MAX: int = 40
+const GRID_X_MIN: int = -50
+const GRID_X_MAX: int = 50
 const GRID_Y_MIN: int = 0
 const GRID_Y_MAX: int = 21
+
+# Walkable surface battlefield: SURFACE_ROWS rows of open ground stacked above
+# row 0 (y in [GRID_Y_MIN - SURFACE_ROWS + 1, GRID_Y_MIN]). Underground stays
+# at y >= 1.
+const SURFACE_ROWS: int = 20
 
 # Rows per underground layer in GridWorld (3 rows => 7 layers).
 const ROWS_PER_LAYER: int = 3
@@ -902,6 +917,24 @@ const ENEMY_AGGRESSION_INTERVAL: float = 10.0
 # The effective wave tick is this base interval scaled by the difficulty's
 # "wave" attack-tempo multiplier (see GameManager.DIFFICULTY_MODIFIERS).
 const ENEMY_ATTACK_WAVE_INTERVAL: float = 18.0
+
+# ─── Endless mode (EndlessDirector) ───
+# Grace period (sim seconds) with no enemy aggression, weather or terrain
+# events; afterwards waves spawn at the enemy base and march on the player's.
+const ENDLESS_GRACE_SEC: float = 300.0
+const ENDLESS_FIRST_WAVE_DELAY: float = 4.0
+# Gap between waves: shrinks by STEP per wave down to MIN.
+const ENDLESS_WAVE_INTERVAL: float = 45.0
+const ENDLESS_WAVE_INTERVAL_STEP: float = 1.5
+const ENDLESS_WAVE_INTERVAL_MIN: float = 18.0
+# Wave size: BASE + wave * GROWTH units, capped; live raiders are capped too
+# so a stalled defense can't flood the sim.
+const ENDLESS_WAVE_BASE: int = 3
+const ENDLESS_WAVE_GROWTH: float = 1.2
+const ENDLESS_WAVE_MAX: int = 22
+const ENDLESS_MAX_LIVE: int = 60
+# Per-wave stat scaling for HP and damage (wave 10 = +60%).
+const ENDLESS_STAT_SCALE_PER_WAVE: float = 0.06
 # Smart-behavior tuning (gated by the difficulty "smarts" tier — see
 # GameManager.DIFFICULTY_MODIFIERS).
 const ENEMY_HARASS_INTERVAL: float = 20.0  # seconds between miner-raid formations (tier 2+)
@@ -939,13 +972,17 @@ const ENEMY_WAVE_HUNT_RANGE: float = 1000.0
 # waves and all-ins against a nearly-dead enemy base never retreat.
 const ENEMY_WAVE_RETREAT_SIM_RATIO: float = 0.35
 const ENEMY_WAVE_RETREAT_MIN_AGE: float = 4.0
-const ENEMY_WAVE_ACTIVE_WINDOW: float = 45.0
+# Wide-board retune (bases at x=±42, ~84 cells apart): a march takes ~35-50s,
+# so the active window covers arrival plus the first exchange.
+const ENEMY_WAVE_ACTIVE_WINDOW: float = 60.0
 # Miner raids (tier 2+): a small squad camps the enemy mine entry to ambush
 # deposit trips (fighters cannot enter the enemy mine, so the raid lives on
 # the surface). The squad retreats home when outnumbered at the camp or when
 # the raid outstays its welcome, and joins the next wave naturally.
 const ENEMY_RAID_SIZE: int = 3
-const ENEMY_RAID_MAX_DURATION: float = 30.0
+# Counted from launch: the ~75-cell walk to the enemy mine entry alone takes
+# ~30s on the wide board, so the camp needs time left once it arrives.
+const ENEMY_RAID_MAX_DURATION: float = 50.0
 const ENEMY_RAID_RETREAT_RADIUS: float = 550.0
 const ENEMY_RAID_RETREAT_ODDS: int = 2  # retreat when local defenders exceed raiders by this many
 # AI-team miners re-scan for diggable cells this often while waiting at an
@@ -954,7 +991,9 @@ const ENEMY_MINER_RESCAN_INTERVAL: float = 2.0
 # Scouting (Revamp Phase 8): the first swordsman scout marches on the enemy
 # base at the 1:00 mark to identify the hidden faction; a replacement goes
 # out this long after the previous scout dies.
-const ENEMY_SCOUT_TIME: float = 60.0
+# 48s: on the wide board the scout still reaches the enemy base (and the
+# faction reveal lands) around the old ~1:20 mark.
+const ENEMY_SCOUT_TIME: float = 48.0
 const ENEMY_SCOUT_RETRY_DELAY: float = 30.0
 # AI lantern placement (Phase 8): decision cadence, plus coin buffers for
 # second-and-later lanterns and upgrades (the first lantern is a save-goal
@@ -978,6 +1017,28 @@ const ENEMY_MINER_UPGRADE_MIN_CREW: int = 5
 # periodically re-visits the enemy base to refresh tower/army intel — skipped
 # while an own pigeon is out (pigeons auto-patrol) or while defending.
 const ENEMY_RESCOUT_INTERVAL: float = 75.0
+
+# Elite tactics (AIEliteTactics): the behaviors that separate HARD (tier 3),
+# NIGHTMARE (tier 4) and GODLY (tier 5) beyond their rate multipliers.
+#   Tier 3: bigger, more frequent miner raids; weather strikes wait for the
+#           snowstorm to END (its own army is spared the frost march).
+const ELITE_TIER_TACTICAL: int = 3
+const ELITE_RAID_SIZE_BONUS: int = 1
+const ELITE_HARASS_INTERVAL_MULT: float = 0.7
+#   Tier 4: threat-priority focus fire (casters/archers/engineers/dragons
+#           first) and pincer waves that split over the band's top and bottom
+#           lanes before converging on the base.
+const ELITE_TIER_COORDINATED: int = 4
+const ELITE_FOCUS_PRIORITY: Dictionary = { "wizard": 3.0, "engineer": 2.5, "archer": 2.0, "dragon": 2.0, "swordsman": 1.0 }
+const ELITE_PINCER_MIN_MARCHERS: int = 6
+const ELITE_PINCER_LANE_ROWS: int = 7  # flank waypoint offset from the base's row
+const ELITE_PINCER_STANDOFF_COLS: int = 9  # flank waypoints sit this far in front of the base
+#   Tier 5: reinforcements stream into a live wave instead of idling at home,
+#           and the scout re-visits twice as often.
+const ELITE_TIER_RELENTLESS: int = 5
+const ELITE_REINFORCE_HOME_GUARD: int = 2  # idle fighters kept home
+const ELITE_REINFORCE_MIN_FRONT: int = 3  # wave fighters still fighting forward
+const ELITE_RESCOUT_INTERVAL_MULT: float = 0.5
 # Engineer maintenance (support unit): the AI hires an engineer from surplus
 # (never a save goal, so fighter production and the skeleton standing army are
 # untouched) when one of its structures sits below
@@ -1079,6 +1140,7 @@ const INPUT_KILL_UNITS: StringName = &"kill_units"
 const INPUT_PAUSE: StringName = &"pause"
 const INPUT_ATTACK_MOVE: StringName = &"attack_move"
 const INPUT_CYCLE_FORMATION: StringName = &"cycle_formation"
+const INPUT_POSSESS_UNIT: StringName = &"possess_unit"
 
 const INPUT_CAMERA_UP: StringName = &"camera_up"
 const INPUT_CAMERA_DOWN: StringName = &"camera_down"
@@ -1109,4 +1171,5 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "pause", "label": "Pause"},
 	{"action": "attack_move", "label": "Attack Move"},
 	{"action": "cycle_formation", "label": "Cycle Formation"},
+	{"action": "possess_unit", "label": "Take Control of Unit"},
 ]

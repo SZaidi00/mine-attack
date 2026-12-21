@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MapDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/map_definition.gd" id="1_map"]
+
+[resource]
+script = ExtResource("1_map")
+grid_x_min = -50
+grid_x_max = 50
+surface_rows = 20
+mine_entries_centered = true
+camera_start = Vector2(-1104, -288)
+player_building_cell = Vector2i(-42, -7)
+enemy_building_cell = Vector2i(42, -7)
+player_mine_cell = Vector2i(-32, -10)
+enemy_mine_cell = Vector2i(32, -10)
+surface_regions = Array[Dictionary]([{
+"id": "west_pinewood",
+"recipe": "trees",
+"rect": Rect2i(-50, -18, 5, 15),
+"density": 1.6
+}, {
+"id": "east_rockfield",
+"recipe": "rocks",
+"rect": Rect2i(46, -18, 5, 15),
+"density": 1.15
+}])
+surface_roads = Array[Rect2i]([Rect2i(-50, 0, 101, 1), Rect2i(-32, -10, 1, 11), Rect2i(32, -10, 1, 11)])

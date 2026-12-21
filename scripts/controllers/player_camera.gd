@@ -11,7 +11,7 @@ func _init(p: PlayerController) -> void:
 ## Resolution-adaptive base zoom: the stretch setup (canvas_items/expand +
 ## stretch/scale) keeps the UI at a fixed logical 1920x1080, but the world
 ## should use every pixel the window offers — a 2560x1440 window shows a
-## 2560x1440 world area (nearly the whole map), a 1280x720 window a
+## 2560x1440 world area (a large portion of the map), a 1280x720 window a
 ## 1280x720 area. Note `content_scale_factor` does NOT track window size in
 ## canvas_items mode (it only carries the stretch scale), so the ratio is
 ## computed from the visible rect vs. the actual window size instead.
@@ -38,7 +38,8 @@ func _init_view_positions() -> void:
 	if pc.camera.position.y < 100:
 		pc._last_surface_cam_pos = pc.camera.position
 	else:
-		pc._last_surface_cam_pos = Vector2(pc.camera.position.x, -150)
+		# Default surface view: vertically centered on the battlefield band.
+		pc._last_surface_cam_pos = Vector2(pc.camera.position.x, (GridWorld.SURFACE_TOP + GridWorld.SURFACE_ROWS * 0.5) * GridWorld.CELL_SIZE)
 	var entry: Node2D = pc._player_mine_entry()
 	if entry:
 		pc._last_underground_cam_pos = entry.call("get_underground_position")
@@ -95,14 +96,19 @@ func _process_camera(delta: float) -> void:
 	if pc.camera == null:
 		return
 	var move: Vector2 = Vector2.ZERO
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_RIGHT):
-		move.x += 1
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_LEFT):
-		move.x -= 1
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_DOWN):
-		move.y += 1
-	if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_UP):
-		move.y -= 1
+	var possessed: Unit = pc.get_possessed_unit()
+	if possessed != null:
+		# Direct control: the movement keys steer the unit; the camera follows.
+		pc.camera.position = pc.camera.position.lerp(possessed.global_position, minf(1.0, delta * 6.0))
+	else:
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_RIGHT):
+			move.x += 1
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_LEFT):
+			move.x -= 1
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_DOWN):
+			move.y += 1
+		if Input.is_action_pressed(pc._Constants.INPUT_CAMERA_UP):
+			move.y -= 1
 	pc.camera.position += move.normalized() * pc._camera_speed * delta / pc.camera.zoom
 	# Camera slide after a view toggle; any manual pan cancels it.
 	if pc._view_slide_target != Vector2.INF:
@@ -126,7 +132,7 @@ func _process_camera(delta: float) -> void:
 	# pin the camera to the bounds center on that axis instead of leaving it
 	# free to drift past the world into empty space.
 	var half_size: Vector2 = pc.get_viewport().get_visible_rect().size / (2.0 * pc.camera.zoom)
-	var min_pos: Vector2 = Vector2((GridWorld.X_MIN - 2) * GridWorld.CELL_SIZE, -300)
+	var min_pos: Vector2 = Vector2((GridWorld.X_MIN - 2) * GridWorld.CELL_SIZE, (GridWorld.SURFACE_TOP - 4) * GridWorld.CELL_SIZE)
 	var max_pos: Vector2 = Vector2((GridWorld.X_MAX + 3) * GridWorld.CELL_SIZE, (GridWorld.Y_MAX + 4) * GridWorld.CELL_SIZE)
 	var lo: Vector2 = min_pos + half_size
 	var hi: Vector2 = max_pos - half_size

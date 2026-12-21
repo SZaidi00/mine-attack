@@ -10,8 +10,27 @@ const _MIX_RATE: int = 22050
 const _POOL_SIZE: int = 12
 
 var _streams: Dictionary = {}
+## Recorded-sample overrides: sound key -> Array[AudioStream] of variants,
+## loaded from SAMPLE_DIR (frost_mines_assets/audio/SOURCES.md lists each
+## file's source and license). A key with variants plays a random one; keys
+## without files keep their synthesized stream.
+var _variants: Dictionary = {}
+const SAMPLE_DIR: String = "res://frost_mines_assets/audio/"
+const _LOOPED_KEYS: Array[String] = ["wind", "drips", "combat_drums", "storm_wind", "volcano_rumble"]
 var _pool: Array[AudioStreamPlayer2D] = []
 var _pool_idx: int = 0
+## 3D shell pool: while main_3d is up the hidden 2D Camera2D no longer
+## follows the view, so 2D panning/attenuation would be measured from a
+## stale point. World sounds then play through AudioStreamPlayer3D at the
+## mirrored 3D position, heard by the rig's AudioListener3D.
+var _pool_3d: Array[AudioStreamPlayer3D] = []
+var _pool_3d_idx: int = 0
+const _WORLD_SCALE_3D: float = 0.01
+## Sim -> 3D world units: the board is ~32 units wide and the camera sits
+## ~12 units from its focus, so sounds near the view center play near full
+## volume and fade out across roughly two screens.
+const _UNIT_SIZE_3D: float = 9.0
+const _MAX_DISTANCE_3D: float = 34.0
 
 # Dynamic music layers (all synthesized, no assets): the calm wind/drips loops
 # always run; a combat percussion loop fades in with combat intensity (pulsed
@@ -86,6 +105,7 @@ func get_drips_target_db() -> float:
 func play(sound: String, world_pos: Vector2 = Vector2.INF, volume_db: float = 0.0) -> void:
 	if not _streams.has(sound):
 		return
+	_streams[sound] = _pick_variant(sound)
 	if world_pos == Vector2.INF:
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.stream = _streams[sound]
@@ -95,12 +115,29 @@ func play(sound: String, world_pos: Vector2 = Vector2.INF, volume_db: float = 0.
 		add_child(player)
 		player.play()
 		return
+	if _shell_active():
+		var p3: AudioStreamPlayer3D = _pool_3d[_pool_3d_idx]
+		_pool_3d_idx = (_pool_3d_idx + 1) % _POOL_SIZE
+		p3.stream = _streams[sound]
+		p3.volume_db = volume_db
+		p3.global_position = Vector3(world_pos.x * _WORLD_SCALE_3D, 0.25, world_pos.y * _WORLD_SCALE_3D)
+		p3.play()
+		return
 	var pooled: AudioStreamPlayer2D = _pool[_pool_idx]
 	_pool_idx = (_pool_idx + 1) % _POOL_SIZE
 	pooled.stream = _streams[sound]
 	pooled.volume_db = volume_db
 	pooled.global_position = world_pos
 	pooled.play()
+
+
+## True while the 3D shell (main_3d) is the running scene.
+func _shell_active() -> bool:
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return false
+	var scene := tree.current_scene
+	return scene is Node3D and scene.has_node("World3D")
 
 
 func _create_buses() -> void:
@@ -121,6 +158,14 @@ func _build_pool() -> void:
 		player.max_distance = 900.0
 		add_child(player)
 		_pool.append(player)
+		var p3 := AudioStreamPlayer3D.new()
+		p3.bus = &"SFX"
+		p3.unit_size = _UNIT_SIZE_3D
+		p3.max_distance = _MAX_DISTANCE_3D
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		p3.panning_strength = 0.7
+		add_child(p3)
+		_pool_3d.append(p3)
 
 
 func _start_ambience() -> void:
@@ -173,6 +218,45 @@ func _build_streams() -> void:
 	_streams["wind"] = _wind_loop(4.0)
 	_streams["drips"] = _drip_loop(5.0)
 	_streams["combat_drums"] = _combat_drum_loop(2.0)
+	_load_sample_overrides()
+
+
+## Load recorded samples over the synthesized defaults: for key "sword" the
+## files sword.ogg/.wav and sword_1.ogg .. sword_9.ogg (or .wav) are variants.
+func _load_sample_overrides() -> void:
+	for key: String in _streams.keys():
+		var found: Array[AudioStream] = []
+		for suffix in [""] + range(1, 10).map(func(i: int) -> String: return "_%d" % i):
+			for ext in [".ogg", ".wav"]:
+				var path: String = SAMPLE_DIR + key + str(suffix) + str(ext)
+				if not ResourceLoader.exists(path):
+					continue
+				var stream := load(path) as AudioStream
+				if stream == null:
+					continue
+				if _LOOPED_KEYS.has(key):
+					if stream is AudioStreamOggVorbis:
+						(stream as AudioStreamOggVorbis).loop = true
+					elif stream is AudioStreamWAV:
+						var wav := stream as AudioStreamWAV
+						wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+						wav.loop_begin = 0
+						wav.loop_end = int(wav.get_length() * wav.mix_rate)
+				found.append(stream)
+		if not found.is_empty():
+			_variants[key] = found
+			_streams[key] = found[0]
+
+
+func has_sample(sound: String) -> bool:
+	return _variants.has(sound)
+
+
+func _pick_variant(sound: String) -> AudioStream:
+	var list: Array = _variants.get(sound, [])
+	if list.size() <= 1:
+		return _streams[sound]
+	return list[randi() % list.size()]
 
 
 func _make_stream(frames: int, bytes: PackedByteArray) -> AudioStreamWAV:

@@ -125,6 +125,60 @@ func _load_sfx_volume() -> float:
 	return clampf(cfg.get_value("audio", "sfx_volume", 1.0), 0.0, 1.0)
 
 
+# ---------- Graphics quality ----------
+
+## Settings-panel override for the 3D presentation presets: "auto" (platform
+## detect: web -> Standard, desktop -> Fancy) or a preset name. The 3D shell
+## reads this at startup and reacts live via the setting_changed signal;
+## non-3D scenes (standalone 2D, tests) ignore it.
+const GRAPHICS_QUALITY_VALUES: Array[String] = ["auto", "potato", "standard", "fancy"]
+
+
+func get_graphics_quality() -> String:
+	var value := str(_load_value("video", "graphics_quality", "auto"))
+	return value if value in GRAPHICS_QUALITY_VALUES else "auto"
+
+
+func set_graphics_quality(value: String) -> void:
+	if value not in GRAPHICS_QUALITY_VALUES:
+		value = "auto"
+	_save_value("video", "graphics_quality", value)
+	setting_changed.emit(&"graphics_quality")
+
+
+# ---------- Play mode ----------
+
+## Main-menu Play target: "3d" (default) enters the main_3d shell, which mounts
+## the untouched main.tscn sim; "2d" loads main.tscn directly (the legacy 2D
+## presentation). Takes effect on the next Play.
+const PLAY_MODE_VALUES: Array[String] = ["3d", "2d"]
+
+
+func get_play_mode() -> String:
+	var value := str(_load_value("video", "play_mode", "3d"))
+	return value if value in PLAY_MODE_VALUES else "3d"
+
+
+func set_play_mode(value: String) -> void:
+	if value not in PLAY_MODE_VALUES:
+		value = "3d"
+	_save_value("video", "play_mode", value)
+	setting_changed.emit(&"play_mode")
+
+
+## Cosmetic 3D map theme pick ("random" or a MapTheme3D id). Purely visual.
+func get_map_theme() -> String:
+	var value := str(_load_value("video", "map_theme", MapTheme3D.RANDOM_ID))
+	return value if value == MapTheme3D.RANDOM_ID or MapTheme3D.THEMES.has(value) else MapTheme3D.RANDOM_ID
+
+
+func set_map_theme(value: String) -> void:
+	if value != MapTheme3D.RANDOM_ID and not MapTheme3D.THEMES.has(value):
+		value = MapTheme3D.RANDOM_ID
+	_save_value("video", "map_theme", value)
+	setting_changed.emit(&"map_theme")
+
+
 # ---------- Accessibility / gameplay preferences ----------
 
 ## HUD scale, 0.75 (smallest) to 1.5 (largest). 1.0 leaves the 1920x1080
@@ -260,6 +314,23 @@ func _apply_key_binding(action: String, binding: Dictionary) -> void:
 	key.alt_pressed = bool(binding.get("alt", false))
 	key.shift_pressed = bool(binding.get("shift", false))
 	InputMap.action_add_event(action, key)
+
+
+# ─── Endless mode records ───
+
+## Best endless survival time (seconds past the grace period) for a
+## difficulty key (str(GameManager.Difficulty)); 0 when never played.
+func get_endless_best(difficulty_key: String) -> float:
+	return float(_load_value("endless", "best_" + difficulty_key, 0.0))
+
+
+func get_endless_best_wave(difficulty_key: String) -> int:
+	return int(_load_value("endless", "wave_" + difficulty_key, 0))
+
+
+func set_endless_best(difficulty_key: String, seconds: float, wave: int) -> void:
+	_save_value("endless", "best_" + difficulty_key, seconds)
+	_save_value("endless", "wave_" + difficulty_key, wave)
 
 
 func _load_value(section: String, key: String, default: Variant) -> Variant:

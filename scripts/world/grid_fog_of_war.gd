@@ -15,7 +15,7 @@ func _init_vision_maps() -> void:
 		for x in range(grid.X_MIN, grid.X_MAX + 1):
 			var vision_col: Array = []
 			var memory_col: Array = []
-			for y in range(grid.Y_MIN, grid.Y_MAX + 1):
+			for y in range(grid.SURFACE_TOP, grid.Y_MAX + 1):
 				vision_col.append(false)
 				memory_col.append(-1.0)
 			vision_cols.append(vision_col)
@@ -34,10 +34,14 @@ func _update_vision(team: GameManager.Team) -> void:
 	var now: float = GameManager.match_time
 
 	for ix in range(vision.size()):
-		for iy in range(vision[ix].size()):
-			if vision[ix][iy]:
-				memory[ix][iy] = now
-				vision[ix][iy] = false
+		var seen: Array = vision[ix]
+		if not seen.has(true):
+			continue
+		var remembered: Array = memory[ix]
+		for iy in range(seen.size()):
+			if seen[iy]:
+				remembered[iy] = now
+				seen[iy] = false
 
 	for source in _get_vision_sources(team):
 		_reveal_circle(team, source[0], source[1], source[2])
@@ -66,11 +70,83 @@ func _update_vision(team: GameManager.Team) -> void:
 				grid._unit_ghosts.erase(id)
 
 
+## 3D perf: per-cell player fog-state change detection. _update_vision runs
+## every frame and used to notify nobody, so the 3D fog/terrain projections
+## polled fog_state_at on fixed timers and rebuilt whether or not anything
+## changed. This pass diffs the player's per-cell state (visible / remembered
+## / hidden — memory expiry included, since a state can flip on time alone)
+## against the previous frame; on any difference it bumps
+## grid.player_fog_revision and records the cells so chunk-granular consumers
+## (Terrain3D) can dirty only the chunks that actually changed. One O(cells)
+## compare pass, cheap next to the recompute itself. Plain per-column Arrays
+## (not Packed) so aliased element writes land in the stored columns.
+var _prev_player_states: Array = []  # per-column Array[int], -1 = first-pass baseline
+var _prev_reveal_all: bool = false
+
+
+func _detect_player_fog_changes() -> void:
+	var vision: Array = grid._vision_maps[GameManager.Team.PLAYER]
+	var memory: Array = grid._memory_maps[GameManager.Team.PLAYER]
+	var now: float = GameManager.match_time
+	var duration: float = grid._Constants.FOG_MEMORY_DURATION
+	var reveal_all: bool = grid._reveal_all.get(GameManager.Team.PLAYER, false)
+	var changed := reveal_all != _prev_reveal_all
+	_prev_reveal_all = reveal_all
+	var width: int = vision.size()
+	if _prev_player_states.size() != width:
+		_prev_player_states.clear()
+		for ix in range(width):
+			var states: Array = []
+			states.resize(vision[ix].size())
+			states.fill(-1)
+			_prev_player_states.append(states)
+	var dropped: int = 0
+	for ix in range(width):
+		var states: Array = _prev_player_states[ix]
+		var vcol: Array = vision[ix]
+		var mcol: Array = memory[ix]
+		# A column that is dark, was dark, and holds no memory cannot change.
+		if not reveal_all and not vcol.has(true) and states.count(0) == states.size() and mcol.max() < 0.0:
+			continue
+		for iy in range(states.size()):
+			var state := 2
+			if not reveal_all and not vcol[iy]:
+				state = 0
+				var last_seen: float = mcol[iy]
+				var elapsed: float = now - last_seen
+				if last_seen >= 0.0 and elapsed >= 0.0 and elapsed < duration:
+					state = 1
+			if states[iy] != state:
+				# -1 is the never-observed sentinel: count it as a change too,
+				# otherwise the initial vision reveal at match start (the
+				# consumer's assumed all-hidden baseline) would never trigger
+				# a rebuild. Costs one full fog/terrain rebuild per match.
+				changed = true
+				# Capped accumulation: standalone 2D runs have no Terrain3D
+				# draining this, and a big bounded set still maps to "dirty
+				# everything" for the chunk-granular consumer. Past the cap
+				# the excess is dropped — but never silently: the overflow
+				# flag + warning make the burst observable, and Fog3D's
+				# full-refresh fallback guarantees the visuals still catch up.
+				if grid._player_fog_changed_cells.size() < grid.PLAYER_FOG_CHANGE_CAP:
+					grid._player_fog_changed_cells[Vector2i(ix + grid.X_MIN, iy + grid.SURFACE_TOP)] = true
+				else:
+					dropped += 1
+				states[iy] = state
+	if dropped > 0:
+		grid.player_fog_overflow = true
+		var detail: String = "%d cells dropped past the %d-cell cap in one diff pass" % [dropped, grid.PLAYER_FOG_CHANGE_CAP]
+		DebugLog.log_reject("GridWorld", "player_fog_change_accumulate", detail)
+		push_warning("Fog diff overflow: " + detail)
+	if changed:
+		grid.player_fog_revision += 1
+
+
 ## Every vision source for a team as [center_cell, radius_cells, layer_mask]
-## triples: living units (per-type radii), the team's building, and built
-## lanterns. Sentry towers no longer provide vision — only lanterns light the
-## fog. A raging snowstorm (Revamp Phase 5) halves unit and lantern radius;
-## buildings keep their full radius.
+## triples: living units (per-type radii), the team's building, its mine
+## entry (surface only), built lanterns, and built sentry towers (surface only). A raging snowstorm
+## (Revamp Phase 5) scales unit, lantern, and tower radius; buildings keep
+## their full radius.
 func _get_vision_sources(team: GameManager.Team) -> Array:
 	var sources: Array = []
 	for unit in grid.get_tree().get_nodes_in_group("units"):
@@ -82,7 +158,18 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 			sources.append([grid.world_to_grid(unit.global_position), radius, unit.get_vision_layer()])
 	for b in grid.get_tree().get_nodes_in_group("buildings"):
 		if b.get("team") == team:
-			sources.append([grid.world_to_grid(b.global_position), grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_BOTH])
+			var b_cell: Vector2i = grid.world_to_grid(b.global_position)
+			sources.append([b_cell, grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_BOTH])
+			# The base sits mid-band on the wide board; keep its view of the
+			# rock just beneath the front lane (as when it stood at row -2) so
+			# the crew starts with the same underground patch revealed.
+			var under_y: int = maxi(b_cell.y, grid.Y_MIN - 2)
+			if under_y != b_cell.y:
+				sources.append([Vector2i(b_cell.x, under_y), grid._Constants.VISION_BUILDING, GridWorld.VISION_LAYER_UNDERGROUND])
+	for entry in grid.get_tree().get_nodes_in_group("mine_entries"):
+		if entry.get("team") == team:
+			var radius: int = maxi(1, roundi(grid._Constants.VISION_MINE_ENTRY * WeatherManager.get_vision_multiplier()))
+			sources.append([grid.world_to_grid(entry.call("get_surface_position")), radius, GridWorld.VISION_LAYER_SURFACE])
 	for lantern in grid.get_tree().get_nodes_in_group("lanterns"):
 		if lantern.team == team and lantern.is_built():
 			var layer: int = GridWorld.VISION_LAYER_UNDERGROUND if lantern.is_underground_lantern else GridWorld.VISION_LAYER_SURFACE
@@ -92,26 +179,30 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 			if lantern.is_underground_lantern and ResearchManager.has_branch(team, "deep_fortress"):
 				radius_cells += grid._Constants.DEEP_FORTRESS_LANTERN_VISION_BONUS
 			sources.append([grid.world_to_grid(lantern.global_position), maxi(1, roundi(radius_cells * weather_mult)), layer])
+	for tower in grid.get_tree().get_nodes_in_group("towers"):
+		# Built towers lift surface fog within their dedicated vision radius
+		# (TOWER_VISION — shorter than attack range since plan 18, so one tower
+		# cannot light the whole surface band; range research never widens
+		# vision). Under-construction towers reveal nothing, and the surface
+		# layer lock keeps underground cells dark. Storms scale tower vision
+		# with the same global multiplier buildings use.
+		if tower.team == team and tower.is_built():
+			sources.append([grid.world_to_grid(tower.global_position), maxi(1, roundi(tower.vision_radius * WeatherManager.get_vision_multiplier())), GridWorld.VISION_LAYER_SURFACE])
 	return sources
 
 
 func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer_mask: int = GridWorld.VISION_LAYER_BOTH) -> void:
 	var vision: Array = grid._vision_maps[team]
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			if dx * dx + dy * dy > radius * radius:
-				continue
-			var x: int = center.x + dx
-			var y: int = center.y + dy
-			if x < grid.X_MIN or x > grid.X_MAX or y < grid.Y_MIN or y > grid.Y_MAX:
-				continue
-			# Layer-locked sources (lanterns, miners, dragons) only light
-			# their own layer: the surface row, or everything below it.
-			if layer_mask == GridWorld.VISION_LAYER_SURFACE and y != grid.Y_MIN:
-				continue
-			if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND and y <= grid.Y_MIN:
-				continue
-			vision[x - grid.X_MIN][y - grid.Y_MIN] = true
+	# Layer-locked sources (lanterns, built towers, miners, dragons) only light
+	# their own layer: the surface band, or everything below it.
+	var top: int = grid.Y_MIN + 1 if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND else grid.SURFACE_TOP
+	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX
+	for x in range(maxi(center.x - radius, grid.X_MIN), mini(center.x + radius, grid.X_MAX) + 1):
+		var dx := x - center.x
+		var reach := int(sqrt(float(radius * radius - dx * dx)))
+		var column: Array = vision[x - grid.X_MIN]
+		for y in range(maxi(center.y - reach, top), mini(center.y + reach, bottom) + 1):
+			column[y - grid.SURFACE_TOP] = true
 
 
 func _prune_unit_ghosts() -> void:
@@ -122,11 +213,11 @@ func _prune_unit_ghosts() -> void:
 
 
 func _is_cell_visible(team: GameManager.Team, grid_pos: Vector2i) -> bool:
-	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.Y_MIN or grid_pos.y > grid.Y_MAX:
+	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.Y_MAX:
 		return false
 	if grid._reveal_all.get(team, false):
 		return true
-	return grid._vision_maps[team][grid_pos.x - grid.X_MIN][grid_pos.y - grid.Y_MIN]
+	return grid._vision_maps[team][grid_pos.x - grid.X_MIN][grid_pos.y - grid.SURFACE_TOP]
 
 
 ## Debug/test hook: let a team see the whole map (see _reveal_all).
@@ -147,9 +238,9 @@ func is_remembered_by(team: GameManager.Team, world_pos: Vector2) -> bool:
 		return true
 	if grid._reveal_all.get(team, false):
 		return true
-	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.Y_MIN or grid_pos.y > grid.Y_MAX:
+	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.Y_MAX:
 		return false
-	var last_seen: float = grid._memory_maps[team][grid_pos.x - grid.X_MIN][grid_pos.y - grid.Y_MIN]
+	var last_seen: float = grid._memory_maps[team][grid_pos.x - grid.X_MIN][grid_pos.y - grid.SURFACE_TOP]
 	if last_seen < 0.0:
 		return false
 	# Elapsed can go negative when match_time resets (Play Again, test
@@ -164,6 +255,38 @@ func fog_state_at(team: GameManager.Team, grid_pos: Vector2i) -> int:
 	if _is_cell_visible(team, grid_pos):
 		return 2
 	return 1 if is_remembered_by(team, grid.grid_to_world(grid_pos)) else 0
+
+
+## fog_state_at for a whole rectangle in one call, row-major; cells off the map
+## read 0. The 3D projections scan thousands of cells per refresh, where the
+## per-cell call chain dominated the cost.
+func fog_states_rect(team: GameManager.Team, origin: Vector2i, size: Vector2i) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(size.x * size.y)
+	var reveal_all: bool = grid._reveal_all.get(team, false)
+	var vision: Array = grid._vision_maps[team]
+	var memory: Array = grid._memory_maps[team]
+	var now: float = GameManager.match_time
+	var duration: float = grid._Constants.FOG_MEMORY_DURATION
+	var x_min: int = grid.X_MIN
+	var y_min: int = grid.SURFACE_TOP
+	var from_y := maxi(origin.y, y_min)
+	var to_y := mini(origin.y + size.y - 1, grid.Y_MAX)
+	for x in range(maxi(origin.x, x_min), mini(origin.x + size.x - 1, grid.X_MAX) + 1):
+		var seen: Array = vision[x - x_min]
+		var remembered: Array = memory[x - x_min]
+		var dx := x - origin.x
+		for y in range(from_y, to_y + 1):
+			var state := 0
+			if reveal_all or seen[y - y_min]:
+				state = 2
+			else:
+				var last_seen: float = remembered[y - y_min]
+				if last_seen >= 0.0 and now >= last_seen and now - last_seen < duration:
+					state = 1
+			if state != 0:
+				out[(y - origin.y) * size.x + dx] = state
+	return out
 
 
 ## Fog of War overlay from the player's perspective: revealed cells draw
@@ -187,7 +310,7 @@ func _draw_fog() -> void:
 			var remembered: bool = last_seen >= 0.0 and elapsed >= 0.0 and elapsed < grid._Constants.FOG_MEMORY_DURATION
 			var alpha: float = grid._Constants.FOG_MEMORY_ALPHA if remembered else 1.0
 			alpha *= _fog_edge_factor(ix, iy)
-			var rect: Rect2 = Rect2((ix + grid.X_MIN) * grid.CELL_SIZE, (iy + grid.Y_MIN) * grid.CELL_SIZE, grid.CELL_SIZE, grid.CELL_SIZE)
+			var rect: Rect2 = Rect2((ix + grid.X_MIN) * grid.CELL_SIZE, (iy + grid.SURFACE_TOP) * grid.CELL_SIZE, grid.CELL_SIZE, grid.CELL_SIZE)
 			grid.draw_rect(rect, Color(fog_color, alpha), true)
 			if not remembered:
 				_draw_fog_puff(ix, iy, rect)
@@ -197,10 +320,10 @@ func _draw_fog() -> void:
 ## per-cell phase so the fog bank reads as moving weather, not a static
 ## texture grid. Underground puffs are sparser and fainter (cave mist).
 func _draw_fog_puff(ix: int, iy: int, rect: Rect2) -> void:
-	var cell: Vector2i = Vector2i(ix + grid.X_MIN, iy + grid.Y_MIN)
+	var cell: Vector2i = Vector2i(ix + grid.X_MIN, iy + grid.SURFACE_TOP)
 	var phase: float = float(hash(cell) % 1000) / 1000.0 * TAU
 	var t: float = Time.get_ticks_msec() / 1000.0
-	if iy == 0:
+	if grid.is_surface_row(cell.y):
 		# Surface cloud cover: wide, slow-drifting puffs hanging over the row.
 		var drift: Vector2 = Vector2(sin(t * 0.22 + phase) * 14.0, cos(t * 0.16 + phase * 1.7) * 6.0)
 		var size: float = grid.CELL_SIZE * 2.6

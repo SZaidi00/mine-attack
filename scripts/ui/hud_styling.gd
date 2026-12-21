@@ -66,6 +66,23 @@ func _style_stance_buttons() -> void:
 		if btn == hud._kill_button:
 			variant = UIThemeTokens.ButtonVariant.DANGER
 		UIThemeTokens.apply_button_theme(btn, variant)
+	# Research and Build are the two "open a menu" actions: give them the
+	# gold primary look + icons so they read as distinct from the stances.
+	_style_menu_button(hud._research_button, preload("res://frost_mines_assets/icons/tech_deep_delve.png"))
+	_style_menu_button(hud._build_button, preload("res://frost_mines_assets/icons/button_build_tower.png"))
+
+
+func _style_menu_button(btn: Button, icon: Texture2D) -> void:
+	if btn == null:
+		return
+	btn.custom_minimum_size = Vector2(110, 70)
+	btn.add_theme_font_size_override("font_size", 12)
+	UIThemeTokens.apply_button_theme(btn, UIThemeTokens.ButtonVariant.PRIMARY)
+	btn.icon = icon
+	btn.expand_icon = true
+	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	btn.add_theme_constant_override("icon_max_width", 28)
 
 
 func _style_fighter_upgrade_buttons() -> void:
