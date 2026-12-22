@@ -8,6 +8,16 @@ extends Node
 
 const _MIX_RATE: int = 22050
 const _POOL_SIZE: int = 12
+## Fast-forward smoothing. Game speed (Engine.time_scale) multiplies how often
+## the sim triggers sounds but not how long a sample lasts, so at 5x/10x the
+## same pickaxe/sword/bow fires several times per real frame. Repeats of one
+## sound closer than this many REAL milliseconds (x the speed, capped) are
+## dropped instead of stacking or cutting each other off.
+const _MIN_GAP_MSEC: int = 35
+const _GAP_SPEED_CAP: float = 4.0
+## One-shots lose this many dB per doubling of game speed, so a denser stream
+## of hits keeps roughly the loudness it has at 1x.
+const _SPEED_DUCK_DB_PER_DOUBLING: float = 3.0
 
 var _streams: Dictionary = {}
 ## Recorded-sample overrides: sound key -> Array[AudioStream] of variants,
@@ -25,6 +35,8 @@ var _pool_idx: int = 0
 ## mirrored 3D position, heard by the rig's AudioListener3D.
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _pool_3d_idx: int = 0
+var _last_play_msec: Dictionary = {}  # sound key -> last real start (ms)
+var _last_process_usec: int = 0
 const _WORLD_SCALE_3D: float = 0.01
 ## Sim -> 3D world units: the board is ~32 units wide and the camera sits
 ## ~12 units from its focus, so sounds near the view center play near full
@@ -57,10 +69,20 @@ func _ready() -> void:
 	_start_ambience()
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	# Combat intensity decays over ~COMBAT_DECAY_SEC and every music layer
 	# eases toward its (weather-ducked) target. Runs while paused, matching
-	# the ambient loops.
+	# the ambient loops. Real time, not the scaled frame delta: at 10x the
+	# scaled delta made the drums pump in and out ten times too fast, and a
+	# soft pause (time_scale 0) froze every fade.
+	var now := Time.get_ticks_usec()
+	var delta: float = 0.0 if _last_process_usec == 0 else minf((now - _last_process_usec) / 1000000.0, 0.1)
+	_last_process_usec = now
+	_tick_music(delta)
+
+
+## Advances the combat decay and the layer fades by `delta` REAL seconds.
+func _tick_music(delta: float) -> void:
 	_combat_intensity = maxf(0.0, _combat_intensity - delta / _COMBAT_DECAY_SEC)
 	var ease: float = 1.0 - exp(-delta * 5.0)
 	if _drums_player != null:
@@ -126,6 +148,9 @@ func get_hum_target_db() -> float:
 func play(sound: String, world_pos: Vector2 = Vector2.INF, volume_db: float = 0.0) -> void:
 	if not _streams.has(sound):
 		return
+	if not _rate_allows(sound):
+		return
+	volume_db += speed_duck_db()
 	_streams[sound] = _pick_variant(sound)
 	if world_pos == Vector2.INF:
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -137,19 +162,59 @@ func play(sound: String, world_pos: Vector2 = Vector2.INF, volume_db: float = 0.
 		player.play()
 		return
 	if _shell_active():
-		var p3: AudioStreamPlayer3D = _pool_3d[_pool_3d_idx]
-		_pool_3d_idx = (_pool_3d_idx + 1) % _POOL_SIZE
+		var slot3 := _free_voice(_pool_3d, _pool_3d_idx)
+		var p3: AudioStreamPlayer3D = _pool_3d[slot3]
+		_pool_3d_idx = (slot3 + 1) % _POOL_SIZE
 		p3.stream = _streams[sound]
 		p3.volume_db = volume_db
 		p3.global_position = Vector3(world_pos.x * _WORLD_SCALE_3D, 0.25, world_pos.y * _WORLD_SCALE_3D)
 		p3.play()
 		return
-	var pooled: AudioStreamPlayer2D = _pool[_pool_idx]
-	_pool_idx = (_pool_idx + 1) % _POOL_SIZE
+	var slot := _free_voice(_pool, _pool_idx)
+	var pooled: AudioStreamPlayer2D = _pool[slot]
+	_pool_idx = (slot + 1) % _POOL_SIZE
 	pooled.stream = _streams[sound]
 	pooled.volume_db = volume_db
 	pooled.global_position = world_pos
 	pooled.play()
+
+
+## Real-time repeat guard for one sound key; the gap widens with game speed
+## (capped) because fast-forward multiplies the trigger rate.
+func _rate_allows(sound: String) -> bool:
+	var now := Time.get_ticks_msec()
+	var speed := clampf(Engine.time_scale, 1.0, _GAP_SPEED_CAP)
+	var gap := int(_MIN_GAP_MSEC * speed)
+	if now - int(_last_play_msec.get(sound, -100000)) < gap:
+		return false
+	_last_play_msec[sound] = now
+	return true
+
+
+## Loudness compensation for fast-forward (0 at or below 1x).
+func speed_duck_db() -> float:
+	var speed := Engine.time_scale
+	if speed <= 1.0:
+		return 0.0
+	return -_SPEED_DUCK_DB_PER_DOUBLING * log(speed) / log(2.0)
+
+
+## Pool slot to use: the next idle voice from `start`, else the voice that has
+## played longest (the one nearest its end), so a busy pool trims the stalest
+## sound instead of restarting whichever slot round-robin lands on.
+func _free_voice(pool: Array, start: int) -> int:
+	var oldest := start
+	var oldest_pos := -1.0
+	for i in range(pool.size()):
+		var idx := (start + i) % pool.size()
+		var voice = pool[idx]
+		if not voice.playing:
+			return idx
+		var pos: float = voice.get_playback_position()
+		if pos > oldest_pos:
+			oldest_pos = pos
+			oldest = idx
+	return oldest
 
 
 ## True while the 3D shell (main_3d) is the running scene.

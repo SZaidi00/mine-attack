@@ -33,11 +33,11 @@ func test_combat_pulse_raises_intensity() -> void:
 
 func test_intensity_decays_over_time() -> void:
 	AudioManager.combat_pulse(1.0)
-	AudioManager._process(1.0)
+	AudioManager._tick_music(1.0)
 	assert_almost_eq(AudioManager.get_combat_intensity(), 1.0 - 1.0 / DECAY, 0.01,
 		"one second decays one DECAY-th")
 	for i in range(10):
-		AudioManager._process(1.0)
+		AudioManager._tick_music(1.0)
 	assert_almost_eq(AudioManager.get_combat_intensity(), 0.0, 0.001, "decays to zero")
 
 
@@ -80,7 +80,55 @@ func test_layer_volumes_ease_toward_targets() -> void:
 	assert_not_null(AudioManager._drums_player, "combat drum layer is playing")
 	for i in range(30):
 		AudioManager.combat_pulse(1.0)  # pin intensity: the target itself decays
-		AudioManager._process(0.1)
+		AudioManager._tick_music(0.1)
 	var target: float = AudioManager.get_combat_drum_target_db()
 	assert_almost_eq(AudioManager._drums_player.volume_db, target, 1.0,
 		"the drum layer eases to its target volume")
+
+
+# ─── Fast-forward smoothing ───
+
+func test_repeats_of_one_sound_are_spaced_in_real_time() -> void:
+	var saved_scale := Engine.time_scale
+	Engine.time_scale = 1.0
+	AudioManager._last_play_msec.erase("pickaxe")
+	assert_true(AudioManager._rate_allows("pickaxe"), "first swing plays")
+	assert_false(AudioManager._rate_allows("pickaxe"), "an instant repeat is dropped")
+	assert_true(AudioManager._rate_allows("sword"), "other sounds are unaffected")
+	# 80ms ago clears the 1x gap but not the wider fast-forward gap.
+	AudioManager._last_play_msec["pickaxe"] = Time.get_ticks_msec() - 80
+	Engine.time_scale = 4.0
+	assert_false(AudioManager._rate_allows("pickaxe"), "4x spaces repeats further apart")
+	Engine.time_scale = 1.0
+	assert_true(AudioManager._rate_allows("pickaxe"), "1x allows it")
+	Engine.time_scale = saved_scale
+
+
+func test_one_shots_duck_with_game_speed() -> void:
+	var saved_scale := Engine.time_scale
+	Engine.time_scale = 1.0
+	assert_eq(AudioManager.speed_duck_db(), 0.0, "no duck at 1x")
+	Engine.time_scale = 0.3
+	assert_eq(AudioManager.speed_duck_db(), 0.0, "slow-mo is never ducked")
+	Engine.time_scale = 2.0
+	assert_almost_eq(AudioManager.speed_duck_db(), -3.0, 0.01)
+	Engine.time_scale = 10.0
+	assert_almost_eq(AudioManager.speed_duck_db(), -9.97, 0.05)
+	Engine.time_scale = saved_scale
+
+
+func test_voice_pool_prefers_idle_voices() -> void:
+	for voice in AudioManager._pool:
+		voice.stop()
+	assert_eq(AudioManager._free_voice(AudioManager._pool, 5), 5, "an idle voice at the cursor is used")
+
+
+func test_music_fades_ignore_time_scale() -> void:
+	var saved_scale := Engine.time_scale
+	Engine.time_scale = 10.0
+	AudioManager.combat_pulse(1.0)
+	AudioManager._last_process_usec = Time.get_ticks_usec() - 16000
+	AudioManager._process(0.16)  # a 10x frame's scaled delta
+	assert_gt(AudioManager.get_combat_intensity(), 0.98,
+		"one real frame barely decays the combat layer, whatever the game speed")
+	Engine.time_scale = saved_scale
