@@ -594,12 +594,18 @@ func _zoom_toward(screen_pos: Variant, factor: float) -> void:
 	var anchor_before: Variant = _terrain_point_at(screen_pos)
 	_dolly = new_dolly
 	_sync_camera()
-	var anchor_after: Variant = _terrain_point_at(screen_pos)
-	if anchor_before != null and anchor_after != null:
-		_focus.x += anchor_before.x - anchor_after.x
-		_focus.z += anchor_before.z - anchor_after.z
-		_clamp_focus()
-		_sync_camera()
+	if anchor_before != null:
+		for i in range(4):
+			var anchor_after: Variant = _terrain_point_at(screen_pos)
+			if anchor_after == null:
+				break
+			var correction := Vector2(anchor_before.x - anchor_after.x, anchor_before.z - anchor_after.z)
+			if correction.length_squared() < 0.000001:
+				break
+			_focus.x += correction.x
+			_focus.z += correction.y
+			_clamp_focus()
+			_sync_camera()
 
 
 ## Touch drag (PlayerTouch via PlayerController.touch_pan): the ground point
