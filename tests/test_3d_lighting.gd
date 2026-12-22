@@ -65,9 +65,12 @@ func _frames(n: int) -> void:
 ## wait for the overcast steady state before sampling a baseline (a previous
 ## test may have left the sun mid-tween).
 func _settle_overcast(max_frames: int = 150) -> void:
+	var overcast: Dictionary = MapTheme3D.surface_mood(Lighting3D._MOODS.overcast)
 	for i in range(max_frames):
 		await get_tree().process_frame
-		if _lighting.get_mood_name() == "overcast" and absf(_sun.light_energy - float(Lighting3D._MOODS.overcast.sun_energy)) < 0.05:
+		if _lighting.get_mood_name() == "overcast" \
+				and absf(_sun.light_energy - float(overcast["sun_energy"])) < 0.05 \
+				and absf(_env.fog_density - float(overcast["fog_density"])) < 0.001:
 			return
 
 
