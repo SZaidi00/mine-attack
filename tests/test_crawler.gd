@@ -91,6 +91,9 @@ func _spawn_enemy_miner(pos: Vector2, underground: bool = true) -> Node2D:
 	_main.get_node("Units").add_child(unit)
 	if underground:
 		unit.set("is_underground", true)
+	# Keep the combat bait stationary; otherwise its idle mining can move it
+	# away while the crawler is trying to acquire and kill it.
+	unit.set("shelter_in_place", true)
 	autofree(unit)
 	return unit
 
