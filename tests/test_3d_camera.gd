@@ -164,14 +164,19 @@ func test_zoom_clamps_to_the_dolly_range() -> void:
 
 func test_zoom_in_glides_focus_toward_the_cursor_terrain_point() -> void:
 	await _frames(30)
+	# Zoom's iterative ray correction must see one stable camera pose within a
+	# frame, even while the presentation shake is active.
+	_shell.set("_shake", 1.0)
+	_shell.call("_process", 0.0)
 	var vp_size: Vector2 = get_tree().root.get_visible_rect().size
-	# Slightly left/below center: the anchor lands inside the pan clamp box
-	# (the surface bookmark sits on the z clamp edge, so an upward-looking
-	# cursor would push the anchor outside it).
-	var screen_pos := vp_size * Vector2(0.35, 0.6)
+	# Slightly left/below center: enough room remains in both pan axes for the
+	# focus to follow the anchor through the in/out cycle without clamping.
+	var screen_pos := vp_size * Vector2(0.45, 0.6)
 	var anchor: Variant = _shell.call("_terrain_point_at", screen_pos)
 	assert_not_null(anchor, "cursor ray meets the sculpted terrain")
 	if anchor == null:
+		_shell.set("_shake", 0.0)
+		_shell.call("_process", 0.0)
 		return
 	var before: Vector3 = _shell.get("_focus")
 	var before_dolly := float(_shell.get("_dolly"))
@@ -196,6 +201,8 @@ func test_zoom_in_glides_focus_toward_the_cursor_terrain_point() -> void:
 	if restored_anchor != null:
 		assert_lt(Vector2(restored_anchor.x - anchor.x, restored_anchor.z - anchor.z).length(),
 			0.001, "cursor terrain point stays anchored across the in/out cycle")
+	_shell.set("_shake", 0.0)
+	_shell.call("_process", 0.0)
 
 
 func test_keyboard_zoom_anchors_on_the_viewport_center() -> void:

@@ -92,6 +92,8 @@ var _vignette: ZoomVignette
 var _storm_overlay: StormOverlay
 var _storm_readout: StormReadout
 var _shake: float = 0.0
+## Stable for the frame so multi-step camera corrections do not chase new jitter.
+var _frame_shake_offset := Vector3.ZERO
 var _breach_played: bool = false
 ## Endgame cinematic state: the ground point of the first base collapse
 ## (captured from the building's destroyed signal, since the building leaves
@@ -299,6 +301,7 @@ func _process(delta: float) -> void:
 		_step_zoom(delta)
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - 4.0 * delta)
+	_frame_shake_offset = _shake_offset()
 	_sync_camera()
 
 
@@ -308,7 +311,7 @@ func _sync_camera() -> void:
 	# without also backing away from the board.
 	var distance: float = _dolly / cos(deg_to_rad(SURFACE_PITCH_DEGREES))
 	var pitch: float = deg_to_rad(_pitch_degrees)
-	$CameraRig.position = _focus + _shake_offset()
+	$CameraRig.position = _focus + _frame_shake_offset
 	_camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * distance
 	_camera.rotation_degrees = Vector3(-_pitch_degrees, 0.0, 0.0)
 	if _vignette != null:
