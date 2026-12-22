@@ -595,7 +595,7 @@ func _zoom_toward(screen_pos: Variant, factor: float) -> void:
 	_dolly = new_dolly
 	_sync_camera()
 	if anchor_before != null:
-		for i in range(4):
+		for i in range(8):
 			var anchor_after: Variant = _terrain_point_at(screen_pos)
 			if anchor_after == null:
 				break

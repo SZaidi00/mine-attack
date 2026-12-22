@@ -169,3 +169,6 @@ To set a specific version instead of auto-incrementing:
 ```bash
 VERSION_OVERRIDE=v0.2.0 git push origin main
 ```
+
+# For my local
+tools/export_all.sh
