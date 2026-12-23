@@ -88,12 +88,18 @@ func take_snapshot() -> void:
 	_marks.clear()
 	if _grid == null:
 		return
-	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
-		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
-			var pos := Vector2i(x, y)
-			var state: int = _grid.fog_state_at(GameManager.Team.PLAYER, pos)
+	# Perf (mountain valley): one bulk fog read for the whole band (4.5k
+	# cells on the valley board) instead of a fog_state_at() call per cell;
+	# same x-major insertion order as before.
+	var width: int = GridWorld.X_MAX - GridWorld.X_MIN + 1
+	var height: int = GridWorld.Y_MIN - GridWorld.SURFACE_TOP + 1
+	var states := _grid.fog_states_rect(GameManager.Team.PLAYER,
+		Vector2i(GridWorld.X_MIN, GridWorld.SURFACE_TOP), Vector2i(width, height))
+	for ix in range(width):
+		for iy in range(height):
+			var state: int = states[iy * width + ix]
 			if state > 0:
-				_snapshot[pos] = state
+				_snapshot[Vector2i(GridWorld.X_MIN + ix, GridWorld.SURFACE_TOP + iy)] = state
 	var tree := get_tree()
 	if tree == null:
 		return
@@ -157,19 +163,30 @@ func _rebuild() -> void:
 	if _grid == null or _snapshot.is_empty():
 		mesh = null
 		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Perf (mountain valley): packed arrays straight into an ArrayMesh (was a
+	# SurfaceTool with a set_color + add_vertex call per vertex); the same
+	# unindexed vertex stream in the same order.
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var count := (_snapshot.size() + _marks.size()) * 6
+	verts.resize(count)
+	colors.resize(count)
+	var at := 0
 	for pos: Vector2i in _snapshot:
-		_add_quad(st, pos, GHOST_LIFT, ghost_color_for_state(int(_snapshot[pos])))
+		at = _add_quad(verts, colors, at, pos, GHOST_LIFT, ghost_color_for_state(int(_snapshot[pos])))
 	for mark in _marks:
 		var team_color := ArtStyle3D.team_color(int(mark["team"]))
-		_add_quad(st, mark["cell"], MARK_LIFT, Color(team_color.lerp(HOLO_TINT, 0.3), ALPHA_MARK))
-	mesh = st.commit()
-	if mesh != null and mesh.get_surface_count() == 0:
-		mesh = null
+		at = _add_quad(verts, colors, at, mark["cell"], MARK_LIFT, Color(team_color.lerp(HOLO_TINT, 0.3), ALPHA_MARK))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var built := ArrayMesh.new()
+	built.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh = built
 
 
-func _add_quad(st: SurfaceTool, pos: Vector2i, lift: float, color: Color) -> void:
+func _add_quad(verts: PackedVector3Array, colors: PackedColorArray, at: int, pos: Vector2i, lift: float, color: Color) -> int:
 	var center: Vector2 = _grid.grid_to_world(pos, true)
 	var cx := center.x * WORLD_SCALE
 	var cz := center.y * WORLD_SCALE
@@ -178,15 +195,12 @@ func _add_quad(st: SurfaceTool, pos: Vector2i, lift: float, color: Color) -> voi
 	var x1 := cx + half
 	var z0 := cz - half
 	var z1 := cz + half
-	st.set_color(color)
-	st.add_vertex(Vector3(x0, lift, z0))
-	st.set_color(color)
-	st.add_vertex(Vector3(x1, lift, z0))
-	st.set_color(color)
-	st.add_vertex(Vector3(x1, lift, z1))
-	st.set_color(color)
-	st.add_vertex(Vector3(x0, lift, z0))
-	st.set_color(color)
-	st.add_vertex(Vector3(x1, lift, z1))
-	st.set_color(color)
-	st.add_vertex(Vector3(x0, lift, z1))
+	verts[at] = Vector3(x0, lift, z0)
+	verts[at + 1] = Vector3(x1, lift, z0)
+	verts[at + 2] = Vector3(x1, lift, z1)
+	verts[at + 3] = Vector3(x0, lift, z0)
+	verts[at + 4] = Vector3(x1, lift, z1)
+	verts[at + 5] = Vector3(x0, lift, z1)
+	for k in range(6):
+		colors[at + k] = color
+	return at + 6
