@@ -109,6 +109,23 @@ Round valley, crater, three mines, ring tunnel, minimap and camera limits.
 **Done when:** the 5% fairness rule holds on 200 random maps, and every keep can
 reach both others on all of them.
 
+### Performance check, before stage 3 starts
+
+Compare a full 1v1 match (200 units) with a full three-way match (300 units) on
+the round map, at 1× and 10× speed:
+
+- time per frame for the simulation, average and worst 1%;
+- time per frame for the 3D view, and draw calls, on a real graphics card
+  (`tools/capture/run_bench.sh`);
+- match loading time.
+
+**Done when** the three-way match costs at most 1.5 times the 1v1 match per
+frame, in line with the extra units, and adds no new stutters over 50 ms. The first
+things to look at if it does not: research bonuses recalculated for every unit
+on every frame, and AI searches that compare every unit with every other.
+
+Repeat it at the end of stage 3, with the real AI playing.
+
 ### 3. The AI and balance
 
 **Done when**, over at least 60 AI matches:
@@ -125,8 +142,8 @@ Third side on the scoreboard, minimap, end screen and faction picker.
 
 ## Risks
 
-- **Speed.** Up to 50% more units, a third fog map, and a larger grid for finding
-  paths. Measure at the end of stage 2, before building on it.
+- **Speed.** Up to 300 units instead of 200, a third fog map, and a larger grid
+  for finding paths. See the performance check below.
 - **Stage 1 touches 84 of the 173 script files.** It should be merged before other
   large changes start, or both sides will conflict constantly.
 - **Balance has to be measured twice.** A faction that is fair in 1v1 may not be
