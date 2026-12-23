@@ -280,10 +280,11 @@ func _pick_splash_target(max_dist: float) -> Unit:
 	var best_score: float = -INF
 	var best_d2: float = INF
 	var max_d2: float = max_dist * max_dist
+	var my_x: float = unit.global_position.x
 	for u in Unit.foes(unit.get_tree(), unit.team):
 		if u._state == Unit.State.DEAD:
 			continue
-		if not u.data.is_fighter:
+		if not u.data.is_fighter or absf(u.global_position.x - my_x) > max_dist:
 			continue
 		var d2: float = unit.combat_distance_squared_to(u)
 		if d2 > max_d2:
@@ -296,16 +297,7 @@ func _pick_splash_target(max_dist: float) -> Unit:
 		# Midfield rule: no auto-engaging surface targets on the enemy half.
 		if not u.is_underground and _is_enemy_half(u.global_position):
 			continue
-		var score: float = 1.0
-		var aoe_d2: float = unit.data.aoe_radius * unit.data.aoe_radius
-		var u_pos: Vector2 = u.global_position
-		for other: Unit in UnitCrowd.near(unit.get_tree(), u_pos, unit.data.aoe_radius):
-			if other == u or other.team == unit.team or other._state == Unit.State.DEAD:
-				continue
-			if other.is_underground != u.is_underground:
-				continue
-			if other.global_position.distance_squared_to(u_pos) <= aoe_d2:
-				score += 1.0
+		var score: float = UnitCrowd.targets_around(u, unit.team, unit.data.aoe_radius)
 		if score > best_score or (score == best_score and d2 < best_d2):
 			best_score = score
 			best_d2 = d2

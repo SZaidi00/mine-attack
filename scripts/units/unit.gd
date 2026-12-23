@@ -100,6 +100,7 @@ var _movement_offset: Vector2 = Vector2.ZERO
 var _rally_active: bool = false
 var _rally_point: Vector2 = Vector2.ZERO
 var _rally_scan_timer: float = 0.0
+static var _made: int = 0
 # Attack-move (Q + click): move toward the point while engaging any enemy in
 # auto-attack range — surface or underground. Cancelled by _clear_target, so
 # any explicit order ends the attack-move.
@@ -287,6 +288,9 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	# An army ordered in one go must not look for targets in one frame.
+	_made += 1
+	_rally_scan_timer = 0.25 * float(_made % 16) / 16.0
 	if data == null:
 		data = preload("res://scripts/resources/units/swordsman.tres")
 	# Undead are factionless by design: no faction abilities or stat bonuses
@@ -957,11 +961,16 @@ func _nearest_friendly_tower() -> Node2D:
 	return best
 
 
+## The nearest keep that is not ours.
 func _get_enemy_building() -> Node2D:
-	for b in get_tree().get_nodes_in_group("buildings"):
-		if b.get("team") != team:
-			return b
-	return null
+	var best: Node2D = null
+	var best_d: float = INF
+	for b: Node2D in get_tree().get_nodes_in_group("buildings"):
+		var d: float = global_position.distance_squared_to(b.global_position)
+		if b.get("team") != team and d < best_d:
+			best_d = d
+			best = b
+	return best
 
 
 func _add_hover_area() -> void:

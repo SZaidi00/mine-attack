@@ -118,3 +118,27 @@ func test_clip_to_layer_trims_the_trapezoid_to_the_viewed_band() -> void:
 	assert_almost_eq(mine[0].y, ts, 0.01, "underground view starts at row 1")
 	assert_almost_eq(mine[0].x, lerpf(-1000.0, -500.0, t), 0.01)
 	assert_almost_eq(mine[2].y, 10.0 * ts, 0.01, "inside the mine nothing is trimmed")
+
+
+func test_repainting_only_changes_gives_the_same_picture_as_a_full_repaint() -> void:
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	_minimap.set_process(false)
+	grid.set_process(false)
+	_minimap._pixels.clear()
+	_minimap._bake_everything()
+	var before: PackedByteArray = _minimap._pixels.duplicate()
+	grid.set_reveal_all(PLAYER, true)
+	grid.cell_destroyed.emit(Vector2i(0, 5))
+	_minimap._on_redraw_timer()
+	assert_eq(_minimap._pixels, before, "the work is left to the next frames")
+	for _frame in range(500):
+		_minimap._process(0.0)
+	assert_true(_minimap._pending_rows.is_empty())
+	var painted: PackedByteArray = _minimap._pixels.duplicate()
+	assert_ne(painted, before)
+	_minimap._pixels.clear()
+	_minimap._bake_everything()
+	assert_eq(painted, _minimap._pixels)
+	grid.set_reveal_all(PLAYER, false)
+	grid.set_process(true)
+	_minimap.set_process(true)

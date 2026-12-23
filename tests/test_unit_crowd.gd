@@ -128,3 +128,13 @@ func test_skipped_poses_still_move_the_body_and_health_bar() -> void:
 	assert_almost_eq(proxy._unposed_time, 0.016, 0.0001, "the skipped time is owed to the next pose")
 	proxy.sync_from_entity(false, 0.0, 0.016)
 	assert_eq(proxy._unposed_time, 0.0)
+
+
+func test_targets_around_counts_what_a_blast_would_hit() -> void:
+	var first: Unit = _spawn(ENEMY, SPOT)
+	_spawn(ENEMY, SPOT + Vector2(20, 0))
+	_spawn(ENEMY, SPOT + Vector2(200, 0))
+	_spawn(PLAYER, SPOT + Vector2(0, 10))
+	UnitCrowd._counts.clear()
+	assert_eq(UnitCrowd.targets_around(first, PLAYER, 50.0), 2, "not the far one, not the shooter's own")
+	assert_eq(UnitCrowd.targets_around(first, PLAYER, 300.0), 3, "another radius is another answer")
