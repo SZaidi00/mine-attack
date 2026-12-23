@@ -171,6 +171,11 @@ func _impact() -> void:
 
 	if not is_fireball:
 		return
+	# Dragon breath sets the forest alight, whoever's half it stands on.
+	if is_dragon_flame:
+		var grid := get_node_or_null("/root/Main/World/GridWorld") as GridWorld
+		if grid != null:
+			grid.forest.ignite_at(pos, aoe_radius)
 	# Splash also damages buildings within the same area.
 	for building in get_tree().get_nodes_in_group("buildings"):
 		if building.get("team") == team or building == struck_structure:

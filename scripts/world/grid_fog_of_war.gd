@@ -240,6 +240,9 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 		# with the same global multiplier buildings use.
 		if tower.team == team and tower.is_built():
 			sources.append([grid.world_to_grid(tower.global_position), maxi(1, roundi(tower.vision_radius * WeatherManager.get_vision_multiplier())), GridWorld.VISION_LAYER_SURFACE])
+	for camp in grid.get_tree().get_nodes_in_group("lumber_camps"):
+		if camp.team == team and camp.is_built():
+			sources.append([camp.get_cell(), maxi(1, roundi(camp.vision_radius * WeatherManager.get_vision_multiplier())), GridWorld.VISION_LAYER_SURFACE])
 	for wall in grid.get_tree().get_nodes_in_group("walls"):
 		# Built walls hold a small brazier: a really small surface radius.
 		if wall.team == team and wall.is_built():

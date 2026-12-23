@@ -17,7 +17,7 @@ signal notice(text: String)
 
 const _PROJECTILE_SCENE: PackedScene = preload("res://scenes/projectile.tscn")
 const NO_CELL := Vector2i(-9999, -9999)
-const _STRUCTURE_GROUPS: Array[StringName] = [&"buildings", &"towers", &"walls", &"lanterns"]
+const _STRUCTURE_GROUPS: Array[StringName] = [&"buildings", &"towers", &"walls", &"lanterns", &"lumber_camps"]
 ## Aim help: how far off the crosshair (radians) a shot or a swing still
 ## counts. Melee is generous; ranged only forgives a body's width.
 const MELEE_CONE: float = 0.85
@@ -210,7 +210,8 @@ func primary() -> bool:
 		_strike(target)
 		return true
 	if is_miner():
-		return _dig()
+		var tree: Vector2i = aim_tree()
+		return _chop(tree) if tree != NO_CELL else _dig()
 	cooldown = float(stats.cooldown)
 	struck.emit(&"air", null)
 	return true
@@ -431,6 +432,43 @@ func aim_cell() -> Vector2i:
 	return NO_CELL
 
 
+## The tree in front of the miner on the surface, or NO_CELL.
+func aim_tree(reach: float = Constants.FP_MINE_REACH_PX) -> Vector2i:
+	if not is_alive() or not is_miner() or unit.is_underground:
+		return NO_CELL
+	var d: float = 0.0
+	while d <= reach:
+		var cell: Vector2i = unit._grid.world_to_grid(unit.global_position + facing * d)
+		if unit._grid.forest.has_tree(cell):
+			return cell
+		d += 6.0
+	return NO_CELL
+
+
+## Gold and wood share the pack.
+func pack_load() -> int:
+	return unit.carried_coin + unit.carried_timber
+
+
+func _chop(cell: Vector2i) -> bool:
+	cooldown = 1.0 / Constants.FP_SWINGS_PER_SEC
+	var problem: String = ""
+	if unit._grid.forest.is_burning(cell):
+		problem = "Too hot. Wait until the fire is out"
+	elif pack_load() >= unit.data.carry_capacity:
+		bag_full.emit()
+		problem = "Your pack is full. Take it to the keep"
+	if problem != "":
+		_say(problem)
+		struck.emit(&"air", null)
+		return true
+	var room: int = unit.data.carry_capacity - pack_load()
+	unit.carried_timber += unit._grid.forest.chop(cell, mini(room, Constants.FP_CHOP_WOOD[unit.data.miner_level]))
+	AudioManager.play("pickaxe", unit.global_position, -10.0)
+	struck.emit(&"wood", null)
+	return true
+
+
 ## Why a cell cannot be dug ("" when it can).
 func dig_problem(cell_pos: Vector2i) -> String:
 	var cell: GridWorld.Cell = unit._grid.get_cell(cell_pos)
@@ -456,7 +494,7 @@ func _dig() -> bool:
 		_say(problem)
 		struck.emit(&"air", null)
 		return true
-	if unit.carried_coin >= unit.data.carry_capacity:
+	if pack_load() >= unit.data.carry_capacity:
 		bag_full.emit()
 		# Keep digging for the tunnel, but the gold would be lost: refuse ore.
 		var cell: GridWorld.Cell = unit._grid.get_cell(target)
@@ -466,7 +504,7 @@ func _dig() -> bool:
 			return true
 	var coin: int = unit._grid.damage_cell(target, unit.data.mining_damage, unit.data.miner_level)
 	AudioManager.play("pickaxe", unit.global_position, -8.0)
-	unit.carried_coin = mini(unit.data.carry_capacity, unit.carried_coin + coin)
+	unit.carried_coin = mini(unit.data.carry_capacity - unit.carried_timber, unit.carried_coin + coin)
 	unit._mine_hit_flash = 0.08
 	struck.emit(&"rock", null)
 	return true

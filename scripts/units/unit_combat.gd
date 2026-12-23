@@ -298,7 +298,8 @@ func _process_attack(delta: float) -> void:
 		target_alive = true
 	elif unit._target_building != null and is_instance_valid(unit._target_building) \
 			and (unit._target_building.is_in_group("buildings") or unit._target_building.is_in_group("lanterns") \
-			or unit._target_building.is_in_group("towers") or unit._target_building.is_in_group("walls")):
+			or unit._target_building.is_in_group("towers") or unit._target_building.is_in_group("walls") \
+			or unit._target_building.is_in_group("lumber_camps")):
 		# Measure range to the closest point on the building's body rect, not
 		# its center, so melee units engage at the edge of the footprint.
 		var rect: Rect2 = unit._target_building.call("get_bounds_rect")

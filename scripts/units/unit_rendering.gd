@@ -168,8 +168,10 @@ func draw() -> void:
 
 	# Cargo readout above miners: carried / capacity, shown while hauling and
 	# whenever the miner is hovered or selected.
-	if unit.data.is_miner and (unit.carried_coin > 0 or unit.selected or unit.hovered):
+	if unit.data.is_miner and (unit.carried_coin > 0 or unit.carried_timber > 0 or unit.selected or unit.hovered):
 		var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.data.carry_capacity]
+		if unit.job == Unit.Job.TIMBER:
+			cargo_text = "%d/%d" % [unit.carried_timber, unit._lumber.capacity()]
 		var font: Font = ThemeDB.fallback_font
 		var text_pos := Vector2(-20, body_top - 12)
 		unit.draw_string(font, text_pos + Vector2(1, 1), cargo_text, HORIZONTAL_ALIGNMENT_CENTER, 40, 10, Color(0, 0, 0, 0.8))
@@ -201,9 +203,9 @@ func _draw_pickaxe(draw_body: bool = true) -> void:
 	var lunge: Vector2 = Vector2.ZERO
 	var striking: bool = false
 
-	if unit._state == Unit.State.MINE:
+	if unit._state == Unit.State.MINE or unit._state == Unit.State.CHOP:
 		# Time the swing to the mining rate so the strike lands on each hit.
-		var period: float = 1.0 / max(0.1, unit.data.mining_swings_per_sec)
+		var period: float = 1.0 / max(0.1, unit.data.mining_swings_per_sec if unit._state == Unit.State.MINE else Constants.LOGGER_SWINGS_PER_SEC)
 		var t: float = clamp(1.0 - (unit._mine_timer / period), 0.0, 1.0)
 		# Aim the pickaxe toward the target cell.
 		var aim_angle: float = unit._mine_target_angle - unit.global_rotation

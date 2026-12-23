@@ -273,7 +273,7 @@ func can_be_repaired() -> bool:
 
 
 ## Engineer repair: restores up to amount HP, clamped to max. Returns the HP
-## actually applied so the engineer only charges coin for real repairs.
+## actually applied so the engineer only charges for real repairs.
 func repair(amount: int) -> int:
 	var applied: int = mini(amount, max_hp - hp)
 	if applied <= 0:
@@ -285,14 +285,14 @@ func repair(amount: int) -> int:
 
 
 ## Player-initiated demolition: refunds 25% of the total cost directly as
-## coin and removes the tower (no salvage pickup).
+## timber and removes the tower (no salvage pickup).
 func demolish() -> void:
 	remove_from_group("towers")
 	destroyed.emit(self)
 	AudioManager.play("blast", global_position, -6.0)
 	var refund: int = roundi(total_cost * _Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
 	if refund > 0 and team == GameManager.Team.PLAYER:
-		EconomyManager.add_coin(team, refund)
+		EconomyManager.add_timber(team, refund)
 	queue_free()
 
 

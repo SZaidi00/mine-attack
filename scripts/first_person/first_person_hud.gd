@@ -356,8 +356,11 @@ func _update_vitals(b: AvatarController) -> void:
 	_stamina_bar.modulate.a = 0.25 if b.stamina >= Constants.FP_STAMINA_SEC else 0.9
 	_pack_bar.get_parent().visible = b.is_miner()
 	if b.is_miner():
-		_pack_bar.value = float(unit.carried_coin) / maxf(1.0, float(unit.data.carry_capacity))
-		_pack_label.text = "%d / %d gold" % [unit.carried_coin, unit.data.carry_capacity]
+		_pack_bar.value = float(b.pack_load()) / maxf(1.0, float(unit.data.carry_capacity))
+		var load_text: String = "%d gold" % unit.carried_coin
+		if unit.carried_timber > 0:
+			load_text = "%d wood" % unit.carried_timber if unit.carried_coin == 0 else "%d gold, %d wood" % [unit.carried_coin, unit.carried_timber]
+		_pack_label.text = "%s / %d" % [load_text, unit.data.carry_capacity]
 	var ready: String = "ready" if b.alt_cooldown <= 0.0 else "%.0fs" % ceilf(b.alt_cooldown)
 	if float(b.stats.alt_cooldown) <= 0.0:
 		ready = "hold"
@@ -410,13 +413,16 @@ func _target_text(b: AvatarController) -> String:
 	var cell: Vector2i = b.aim_cell()
 	if cell != AvatarController.NO_CELL:
 		return rock_text(b, cell)
+	var tree: Vector2i = b.aim_tree()
+	if tree != AvatarController.NO_CELL:
+		return "Burning tree" if b.unit._grid.forest.is_burning(tree) else "Pine  %d wood" % b.unit._grid.forest.wood_at(tree)
 	var target := b.find_target(float(b.stats.range), AvatarController.RANGED_CONE if b.is_ranged() else AvatarController.MELEE_CONE)
 	if target is Unit:
 		return "%s  %d" % [String((target as Unit).data.unit_name).capitalize(), (target as Unit).hp]
 	if target != null:
 		if target.is_in_group("buildings"):
 			return "Enemy keep"
-		return "Enemy tower" if target.is_in_group("towers") else ("Enemy wall" if target.is_in_group("walls") else "Enemy lantern")
+		return "Enemy tower" if target.is_in_group("towers") else ("Enemy wall" if target.is_in_group("walls") else ("Enemy lumber camp" if target.is_in_group("lumber_camps") else "Enemy lantern"))
 	return ""
 
 
@@ -445,13 +451,15 @@ func goal_text() -> String:
 			return "Follow the front marker and fight. Kills pay coin"
 		return ""
 	var unit := b.unit
-	var full: bool = unit.carried_coin >= unit.data.carry_capacity
+	var full: bool = b.pack_load() >= unit.data.carry_capacity
 	if unit.is_underground:
 		if full:
 			return "Pack full. Climb out and take it to the keep"
 		return "Hold left mouse on the rock. Gold shines" if director.mined == 0 and unit.carried_coin < 10 else ""
 	if unit.carried_coin > 0:
 		return "Carry the gold to your keep"
+	if unit.carried_timber > 0:
+		return "Pack full. Take the wood to a lumber camp or your keep" if full else ""
 	var cheapest: String = cheapest_unowned()
 	if cheapest != "" and director.purse >= FirstPersonDirector.class_price(cheapest):
 		return "You can afford the %s. Press E at your keep" % Constants.FP_CLASSES[cheapest].name

@@ -151,6 +151,7 @@ const GridMining = preload("res://scripts/world/grid_mining.gd")
 const GridCaves = preload("res://scripts/world/grid_caves.gd")
 const GridAmbience = preload("res://scripts/world/grid_ambience.gd")
 const GridEvents = preload("res://scripts/world/grid_events.gd")
+const GridForest = preload("res://scripts/world/grid_forest.gd")
 
 var _cells: Dictionary = {}  # Vector2i -> Cell
 var _astar: AStarGrid2D = AStarGrid2D.new()
@@ -230,6 +231,9 @@ var _mining: GridMining
 var _ambience: GridAmbience
 var _events: GridEvents
 var _caves: GridCaves
+## Choppable trees on the surface (public: camps, loggers, the AI and the 3D
+## view all read it).
+var forest: GridForest
 
 
 func _init() -> void:
@@ -241,6 +245,7 @@ func _init() -> void:
 	_ambience = GridAmbience.new(self)
 	_events = GridEvents.new(self)
 	_caves = GridCaves.new(self)
+	forest = GridForest.new(self)
 
 
 ## Seed chain: a user-pinned seed wins; debug builds honor DEBUG_SEED (test
@@ -263,6 +268,7 @@ func _ready() -> void:
 	_resolve_map_seed()
 	_map_gen._generate_map()
 	_map_gen._init_astar()
+	forest.generate()
 	_fog._init_vision_maps()
 	if not cell_mined.is_connected(_caves.on_cell_mined):
 		cell_mined.connect(_caves.on_cell_mined)
@@ -285,6 +291,7 @@ func _process(delta: float) -> void:
 		if Probe3D.enabled:
 			Probe3D.add("sim_fog_recompute", (Time.get_ticks_usec() - probe_start) / 1000.0)
 		_events._process_events(delta)
+		forest.process(delta)
 		queue_redraw()
 	var expired: Array[Vector2i] = []
 	for pos in _cell_flash.keys():
@@ -404,8 +411,9 @@ func carve_shaft(x: int, y_from: int = 1, y_to: int = 6) -> void:
 	_map_gen.carve_shaft(x, y_from, y_to)
 
 
-func find_path(from_world: Vector2, to_world: Vector2, team: int = -1) -> PackedVector2Array:
-	return _path.find_path(from_world, to_world, team)
+## flying: trees don't block the query (dragons and pigeons pass over them).
+func find_path(from_world: Vector2, to_world: Vector2, team: int = -1, flying: bool = false) -> PackedVector2Array:
+	return _path.find_path(from_world, to_world, team, flying)
 
 
 ## Underground-only path (crawlers): the surface row is sealed for the query.

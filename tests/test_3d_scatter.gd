@@ -273,7 +273,8 @@ func test_authored_regions_use_their_prop_families() -> void:
 	await _frames(45)
 	var map: MapDefinition = _main.get("map_definition")
 	for region in map.surface_regions:
-		var expected: Array = ["foliage_pine_tall", "foliage_pine_broad", "foliage_pine_slim", "pack_dead_tree_3", "pack_dead_tree_5"] if region.recipe == "trees" else ["prop_boulder", "pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3"]
+		# Pinewood regions get undergrowth: their pines come from the sim.
+		var expected: Array = ["prop_stump", "pack_grass_wispy", "foliage_shrub", "foliage_log"] if region.recipe == "trees" else ["prop_boulder", "pack_rock_medium_1", "pack_rock_medium_2", "pack_rock_medium_3"]
 		var count := 0
 		for chunk in detail_as_terrain_detail().scatter_log.values():
 			for kind in chunk:
@@ -282,6 +283,47 @@ func test_authored_regions_use_their_prop_families() -> void:
 						count += 1
 						assert_true(expected.has(kind), "%s uses only %s props, found %s" % [region.id, region.recipe, kind])
 		assert_gt(count, 0, "%s contains seeded prop instances" % region.id)
+
+
+func _forest_transforms() -> Dictionary:
+	var found: Dictionary = {}  # cell -> [prop kind, ...]
+	for chunk: Dictionary in detail_as_terrain_detail().forest_log.values():
+		for kind: String in chunk:
+			for xf: Transform3D in chunk[kind]:
+				var cell := _cell_of(xf)
+				if not found.has(cell):
+					found[cell] = []
+				found[cell].append(kind)
+	return found
+
+
+## What you see is what you can chop: one pine per sim tree, in fog as well,
+## a stump where one fell, and no pines anywhere else.
+func test_pines_stand_exactly_where_the_sim_has_trees() -> void:
+	await _boot(7)
+	await _frames(45)
+	var forest: GridForest = _grid().forest
+	assert_gt(forest.trees.size(), 0, "precondition: the map has forests")
+	var drawn := _forest_transforms()
+	assert_eq(drawn.size(), forest.trees.size(), "every tree is drawn, seen or not")
+	for cell: Vector2i in drawn:
+		assert_true(forest.has_tree(cell) and drawn[cell].size() == 1 and str(drawn[cell][0]).begins_with("foliage_pine"),
+			"one pine at %s" % cell)
+	for chunk: Dictionary in detail_as_terrain_detail().scatter_log.values():
+		for kind: String in chunk:
+			assert_false(kind.begins_with("foliage_pine"), "scatter never plants a pine")
+	var felled: Vector2i = forest.trees.keys()[0]
+	forest.chop(felled, Constants.FOREST_TREE_WOOD)
+	await _frames(45)
+	assert_eq(_forest_transforms().get(felled), ["prop_stump"], "a felled tree leaves a stump")
+
+
+func test_potato_still_draws_the_forest() -> void:
+	await _boot(7)
+	ArtStyle3D.apply_quality(ArtStyle3D.Quality.POTATO)
+	_terrain().force_full_rebuild()
+	await _frames(45)
+	assert_eq(_forest_transforms().size(), _grid().forest.trees.size(), "trees block, so every quality shows them")
 
 
 func test_unauthored_cells_keep_legacy_scatter() -> void:

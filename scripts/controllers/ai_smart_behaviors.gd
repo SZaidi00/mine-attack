@@ -421,7 +421,7 @@ func _run_bait() -> void:
 			continue
 		if unit.data.is_fighter:
 			total += 1
-		elif unit.data.is_miner and not unit.is_underground:
+		elif unit.data.is_miner and not unit.is_underground and unit.job != Unit.Job.TIMBER:
 			if candidate == null or unit.carried_coin < candidate.carried_coin:
 				candidate = unit
 	if total < ai._combat._wave_threshold(target_building) + 2 or candidate == null:

@@ -114,6 +114,10 @@ func _places(b: AvatarController) -> Array:
 		out.append(["Keep", home.call("get_deposit_point"), Tokens.COLOR_PLAYER.lightened(0.25)])
 	if entry != null and b.is_miner():
 		out.append(["Mine", entry.call("get_ladder_top"), Tokens.COLOR_TEXT_GOLD])
+	if b.unit.carried_timber > 0:
+		for camp in LumberCamp.of_team(director.get_tree(), GameManager.Team.PLAYER):
+			if camp.is_built():
+				out.append(["Lumber camp", camp.global_position, Tokens.COLOR_TEXT_GOLD])
 	var foe := director.keep(GameManager.Team.ENEMY)
 	if foe != null:
 		out.append(["Enemy keep", foe.global_position, Tokens.COLOR_ENEMY.lightened(0.25)])

@@ -87,7 +87,7 @@ func _apply_impact_damage() -> void:
 				+ ResearchManager.get_stat_bonus(unit.team, "volcano_damage_reduction")
 			var reduced: int = maxi(1, roundi(impact_damage * maxf(0.0, 1.0 - reduction)))
 			unit.take_damage(reduced, null, true)
-	for group in ["towers", "lanterns", "walls"]:
+	for group in ["towers", "lanterns", "walls", "lumber_camps"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if _is_protected_structure(node):
 				continue

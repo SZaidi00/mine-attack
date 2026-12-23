@@ -97,9 +97,9 @@ func test_ai_miner_goes_straight_to_work() -> void:
 func test_commander_puts_a_waiting_miner_to_work() -> void:
 	var miner: Unit = _train(_enemy_base)
 	miner.stop()
-	miner.has_mine_job = false
+	miner.job = Unit.Job.NONE
 	_main.get_node("AIController")._mining._run_mining()
-	assert_true(miner.has_mine_job)
+	assert_eq(miner.job, Unit.Job.MINE)
 
 
 func test_rally_on_the_mine_sends_new_miners_to_dig() -> void:
@@ -115,7 +115,7 @@ func test_rally_on_a_rock_starts_there() -> void:
 	_pc._commands.set_rally_at(_grid.grid_to_world(rock))
 	var miner: Unit = _train(_base)
 	assert_eq(miner._pending_mine_cell, rock)
-	assert_true(miner.has_mine_job)
+	assert_eq(miner.job, Unit.Job.MINE)
 
 
 func test_enemy_mine_is_refused() -> void:
@@ -150,7 +150,7 @@ func test_clicking_the_base_clears_both() -> void:
 func test_working_miner_goes_back_after_a_deposit() -> void:
 	var miner: Unit = _train(_base)
 	miner.enter_mine()
-	assert_true(miner.has_mine_job)
+	assert_eq(miner.job, Unit.Job.MINE)
 	# Back on the surface with nothing in hand, as after a deposit.
 	miner.stop()
 	await wait_seconds(0.2)
@@ -161,9 +161,9 @@ func test_moving_a_miner_takes_it_off_the_job() -> void:
 	var miner: Unit = _train(_base)
 	miner.enter_mine()
 	miner.station_at(_ground())
-	assert_false(miner.has_mine_job)
+	assert_eq(miner.job, Unit.Job.NONE)
 	miner.mine_cell(_rock())
-	assert_true(miner.has_mine_job)
+	assert_eq(miner.job, Unit.Job.MINE)
 
 
 func test_selecting_the_base_and_its_rally_order() -> void:

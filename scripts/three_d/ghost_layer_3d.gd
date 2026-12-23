@@ -33,7 +33,7 @@ const HOLO_DEEP := ArtStyle3D.PALETTE.deep_ice
 ## hidden mechanic has no business on a memory hologram. Ladders live
 ## underground; the mine entries mark the shafts.
 const STRUCTURE_GROUPS: Array[StringName] = [
-	&"buildings", &"towers", &"walls", &"lanterns", &"mine_entries",
+	&"buildings", &"towers", &"walls", &"lanterns", &"lumber_camps", &"mine_entries",
 ]
 
 var _grid: GridWorld

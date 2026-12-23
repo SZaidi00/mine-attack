@@ -16,6 +16,8 @@ var _off_hand: Node3D
 var _glow: MeshInstance3D
 var _class_id: String = ""
 var _swing: float = 0.0
+var _axe_head: Node3D
+var _pick_head: Node3D
 var _ability: float = 0.0
 var _sparks: GPUParticles3D
 var _sway: Vector2 = Vector2.ZERO
@@ -58,10 +60,17 @@ func build(class_id: String) -> void:
 	match class_id:
 		"miner":
 			_cyl(_tool, 0.0032, 0.105, wood, Vector3(0.0, 0.03, -0.006), Vector3(-0.2, 0.0, 0.0))
+			_axe_head = Node3D.new()
+			_axe_head.visible = false
+			_tool.add_child(_axe_head)
+			_box(_axe_head, Vector3(0.007, 0.018, 0.024), steel, Vector3(0.0, 0.074, -0.028))
+			_box(_axe_head, Vector3(0.0035, 0.03, 0.009), steel.lightened(0.25), Vector3(0.0, 0.073, -0.043))
+			_pick_head = Node3D.new()
+			_tool.add_child(_pick_head)
 			for part: Array in [[-0.012, 0.024], [0.012, 0.024], [-0.032, 0.026], [0.032, 0.026]]:
 				var tip: bool = absf(part[0]) > 0.02
 				var lean: float = signf(part[0]) * (0.5 if tip else 0.18)
-				_box(_tool, Vector3(0.006 if tip else 0.009, 0.006 if tip else 0.01, part[1]), steel.lightened(0.1 if tip else 0.0),
+				_box(_pick_head, Vector3(0.006 if tip else 0.009, 0.006 if tip else 0.01, part[1]), steel.lightened(0.1 if tip else 0.0),
 					Vector3(0.0, 0.082 - (0.0045 if tip else 0.0), part[0] - 0.012), Vector3(lean, 0.0, 0.0))
 		"swordsman":
 			_box(_tool, Vector3(0.0075, 0.1, 0.002), steel.lightened(0.15), Vector3(0.0, 0.062, -0.004))
@@ -132,6 +141,9 @@ func update(b: AvatarController, delta: float, bob: float) -> void:
 	var arc: float = sin(pow(1.0 - _swing, 0.6) * PI) if _swing > 0.0 else 0.0
 	match _class_id:
 		"miner":
+			# Near a tree the pick becomes an axe.
+			_axe_head.visible = b.aim_tree(GridWorld.CELL_SIZE * 3.0) != AvatarController.NO_CELL
+			_pick_head.visible = not _axe_head.visible
 			_tool.rotation = Vector3(0.25 - arc * 1.35, 0.0, 0.1 + arc * 0.35)
 			_prop.position = REST + Vector3(-arc * 0.03, arc * 0.012, -arc * 0.03)
 		"swordsman":

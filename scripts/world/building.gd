@@ -21,7 +21,7 @@ signal spawn_point_changed(has_point: bool)
 signal miner_rally_changed(kind: MinerRally)
 
 ## Where newly trained miners go. NONE: they wait beside the base.
-enum MinerRally { NONE, MINE, POINT }
+enum MinerRally { NONE, MINE, POINT, TIMBER }
 
 @export var team: GameManager.Team = GameManager.Team.PLAYER
 @export var max_hp: int = _Constants.PLAYER_BUILDING_HP
@@ -341,6 +341,18 @@ func set_miner_rally_point(world_pos: Vector2) -> void:
 	_set_miner_rally(MinerRally.POINT, world_pos, NO_CELL)
 
 
+## New miners go and chop around this tree (it needs a lumber camp in range).
+func set_miner_rally_timber(cell: Vector2i) -> void:
+	_set_miner_rally(MinerRally.TIMBER, _grid.grid_to_world(cell), cell)
+
+
+## A lumber camp of this team is gone: new miners must not be sent to trees
+## nobody may chop.
+func on_camp_lost() -> void:
+	if _miner_rally == MinerRally.TIMBER and LumberCamp.covering(get_tree(), team, _miner_rally_cell) == null:
+		clear_miner_rally()
+
+
 func clear_miner_rally() -> void:
 	if _miner_rally != MinerRally.NONE:
 		_set_miner_rally(MinerRally.NONE, Vector2.ZERO, NO_CELL)
@@ -372,7 +384,7 @@ func _dispatch_new_miner(unit: Node2D) -> void:
 	if GameManager.is_ai_team(team):
 		unit.call("climb_down_ladder")
 		return
-	unit.set("has_mine_job", false)
+	unit.set("job", Unit.Job.NONE)
 	match _miner_rally:
 		MinerRally.MINE:
 			if _miner_rally_cell != NO_CELL and _grid.is_solid(_miner_rally_cell):
@@ -381,6 +393,12 @@ func _dispatch_new_miner(unit: Node2D) -> void:
 				unit.call("climb_down_ladder")
 		MinerRally.POINT:
 			unit.call("station_at", _miner_rally_point)
+		MinerRally.TIMBER:
+			# The flagged tree may be long gone: the crew works around it.
+			unit._lumber.anchor = _miner_rally_cell
+			var tree: Vector2i = unit._lumber.find_tree()
+			if tree != UnitLumber.NO_CELL:
+				unit.call("chop_tree", tree)
 
 
 ## 3D shell markers, rebuilt on every set/clear/selection and freed with the
@@ -504,6 +522,7 @@ func deposit(unit: Node2D) -> void:
 	var unit_data = unit.get("data")
 	if unit_data == null or not unit_data.is_miner:
 		return
+	LumberCamp.bank_timber(unit, team, get_deposit_point())
 	var carried: int = unit.get("carried_coin")
 	if carried > 0:
 		# AI difficulty scales deposit income (rates, never rules); players 1.0.

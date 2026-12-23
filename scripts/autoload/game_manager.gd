@@ -50,13 +50,13 @@ const DIFFICULTY_MODIFIERS: Dictionary = {
 #                        smaller armies, boom/turtle mass longer).
 #   miner_delta:         shifts the miner training quota (boom expands first).
 #   tower_first:         turtle openers build towers before lantern upgrades.
-#   tower_save:          rush openers never save for a tower (army first);
-#                        towers still come organically from surplus.
+#   logger_share:        part of the crew that chops timber. Rushers want
+#                        gold for bodies, turtles want walls and towers.
 const AI_OPENERS: Dictionary = {
-	"balanced": { "wave_threshold_mult": 1.0, "miner_delta": 0, "tower_first": false },
-	"rush": { "wave_threshold_mult": 0.7, "miner_delta": -1, "tower_first": false, "tower_save": false },
-	"boom": { "wave_threshold_mult": 1.2, "miner_delta": 2, "tower_first": false },
-	"turtle": { "wave_threshold_mult": 1.3, "miner_delta": 0, "tower_first": true },
+	"balanced": { "wave_threshold_mult": 1.0, "miner_delta": 0, "tower_first": false, "logger_share": 0.28 },
+	"rush": { "wave_threshold_mult": 0.7, "miner_delta": -1, "tower_first": false, "logger_share": 0.18 },
+	"boom": { "wave_threshold_mult": 1.2, "miner_delta": 2, "tower_first": false, "logger_share": 0.25 },
+	"turtle": { "wave_threshold_mult": 1.3, "miner_delta": 0, "tower_first": true, "logger_share": 0.38 },
 }
 const _AI_OPENER_WEIGHTS: Dictionary = {
 	"": { "balanced": 25, "rush": 25, "boom": 25, "turtle": 25 },

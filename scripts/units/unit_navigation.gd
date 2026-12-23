@@ -118,7 +118,7 @@ func _repath(target_world: Vector2) -> void:
 	if unit.data != null and unit.data.is_crawler and unit.is_underground:
 		unit._path = unit._grid.find_path_underground(unit.global_position, target_world, unit.team)
 	else:
-		unit._path = unit._grid.find_path(unit.global_position, target_world, unit.team)
+		unit._path = unit._grid.find_path(unit.global_position, target_world, unit.team, unit.get_flight_altitude() > 0.0)
 	unit._path_index = 0
 	# Skip the first point if it is the current cell or if moving to it would
 	# send us backward relative to the overall target direction (can happen when
@@ -166,7 +166,8 @@ func _line_open(a: Vector2, b: Vector2) -> bool:
 		# Base footprints and other A*-solid cells (own walls excepted).
 		var cell: Vector2i = unit._grid.world_to_grid(p)
 		if unit._grid._astar.is_in_boundsv(cell) and unit._grid._astar.is_point_solid(cell) \
-				and unit._grid._wall_sealed_cells.get(cell, -1) != unit.team:
+				and unit._grid._wall_sealed_cells.get(cell, -1) != unit.team \
+				and not unit._grid.forest.has_tree(cell):
 			return false
 	return true
 
@@ -218,9 +219,11 @@ func _building_stand_point(building: Node2D) -> Vector2:
 
 ## Cheap point walkability for kiting (no A*): the surface band is open ground;
 ## underground only EMPTY cells can be stood on. Built wall segments block
-## their cell either way.
+## their cell either way; trees block everyone on foot.
 func _is_walkable_point(world_pos: Vector2) -> bool:
 	if _is_wall_at(world_pos):
+		return false
+	if unit.get_flight_altitude() <= 0.0 and unit._grid.forest.has_tree(unit._grid.world_to_grid(world_pos)):
 		return false
 	if world_pos.y <= GridWorld.CELL_SIZE:
 		return world_pos.y >= GridWorld.SURFACE_TOP * GridWorld.CELL_SIZE \

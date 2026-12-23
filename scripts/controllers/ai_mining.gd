@@ -17,8 +17,10 @@ func _run_mining() -> void:
 		# position until the awareness module releases them.
 		if unit.shelter_in_place:
 			continue
+		if unit.job == Unit.Job.TIMBER:
+			continue  # AILumber's worker
 		# A commander never leaves a miner waiting for an order.
-		unit.has_mine_job = true
+		unit.job = Unit.Job.MINE
 		if _is_busy(unit):
 			continue
 		if unit.carried_coin >= unit.data.carry_capacity:

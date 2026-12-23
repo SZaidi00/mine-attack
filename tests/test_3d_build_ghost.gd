@@ -144,6 +144,7 @@ func _find_tower_proxy() -> StructureProxy3D:
 func test_unbuilt_tower_proxy_grows_out_of_the_ground() -> void:
 	var pc: PlayerController = _pc()
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	var cell := _find_valid_tower_cell(pc)
 	assert_true(cell.x > -100, "precondition: a valid tower cell exists")
 	if cell.x <= -100:

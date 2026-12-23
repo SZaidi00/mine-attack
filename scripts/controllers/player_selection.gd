@@ -193,7 +193,7 @@ func _enemy_unit_at(world_pos: Vector2) -> Unit:
 
 ## Enemy structure near the click point (Fog of War: only while visible).
 func _enemy_structure_at(world_pos: Vector2) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls"]:
+	for group: String in ["lanterns", "towers", "walls", "lumber_camps"]:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if structure.team == GameManager.Team.PLAYER:
 				continue
@@ -206,7 +206,7 @@ func _enemy_structure_at(world_pos: Vector2) -> Node2D:
 
 ## Own placeable structure near the click point (lanterns/towers/walls/traps).
 func _own_structure_at(world_pos: Vector2) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls", "traps"]:
+	for group: String in ["lanterns", "towers", "walls", "traps", "lumber_camps"]:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if structure.team != GameManager.Team.PLAYER:
 				continue
@@ -266,7 +266,7 @@ func _filter_crawlers(units: Array) -> Array:
 ## (traps excluded — engineers only fix walls/towers/lanterns), or the team's
 ## building picked against its full body rect.
 func _friendly_structure_at(world_pos: Vector2) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls"]:
+	for group: String in ["lanterns", "towers", "walls", "lumber_camps"]:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if structure.team != GameManager.Team.PLAYER:
 				continue

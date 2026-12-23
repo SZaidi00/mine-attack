@@ -28,6 +28,7 @@ func before_each() -> void:
 	EconomyManager.reset()
 	GameManager.game_active = true
 	EconomyManager.add_coin(PLAYER, 5000)
+	EconomyManager.add_timber(PLAYER, 5000)
 	_pc.cancel_build_mode()
 
 
@@ -64,7 +65,7 @@ func test_wall_rejects_mine_entry_mouth() -> void:
 
 func test_ghost_affordability_follows_coin() -> void:
 	assert_true(_pc._build_placement._can_afford("wall"))
-	EconomyManager.spend_coin(PLAYER, EconomyManager.get_coin(PLAYER))
+	EconomyManager.spend_timber(PLAYER, EconomyManager.get_timber(PLAYER))
 	assert_false(_pc._build_placement._can_afford("wall"))
 	assert_true(_pc._build_placement._can_afford("lantern"), "lantern pricing is checked on click")
 

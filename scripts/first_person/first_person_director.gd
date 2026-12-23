@@ -94,8 +94,11 @@ func _process(delta: float) -> void:
 		return
 	if avatar != null:
 		avatar.tick(delta)
-		if avatar.is_alive() and avatar.is_miner() and avatar.unit.carried_coin > 0 and near_keep(Constants.FP_DEPOSIT_RADIUS):
-			_deposit()
+		if avatar.is_alive() and avatar.is_miner() and avatar.pack_load() > 0:
+			if near_keep(Constants.FP_DEPOSIT_RADIUS):
+				_deposit()
+			elif avatar.unit.carried_timber > 0 and near_camp():
+				_deposit_timber()
 	if respawn_left > 0.0:
 		respawn_left -= delta
 		if respawn_left <= 0.0:
@@ -202,9 +205,32 @@ func _spend(amount: int, reason: String) -> bool:
 	return true
 
 
+## Own lumber camp close enough to drop wood at (the camp takes no gold).
+func near_camp() -> bool:
+	if avatar.unit.is_underground:
+		return false
+	for camp in LumberCamp.of_team(get_tree(), GameManager.Team.PLAYER):
+		if camp.is_built() and camp.global_position.distance_to(avatar.unit.global_position) <= Constants.FP_DEPOSIT_RADIUS:
+			return true
+	return false
+
+
+func _deposit_timber() -> void:
+	var wood: int = avatar.unit.carried_timber
+	avatar.unit.carried_timber = 0
+	_miner_deaths_in_a_row = 0
+	EconomyManager.add_timber(GameManager.Team.PLAYER, roundi(wood * Constants.FP_DEPOSIT_TITHE))
+	AudioManager.play("coin", avatar.unit.global_position, -2.0)
+	earn(maxi(1, roundi(wood * Constants.FP_TIMBER_PAY)), "Timber delivered")
+
+
 ## Hand the pack in at the keep: all of it goes to the purse, and the
 ## commander's treasury gets a tithe on top.
 func _deposit() -> void:
+	if avatar.unit.carried_timber > 0:
+		_deposit_timber()
+	if avatar.unit.carried_coin <= 0:
+		return
 	var amount: int = avatar.unit.carried_coin
 	avatar.unit.carried_coin = 0
 	mined += amount
@@ -250,7 +276,7 @@ func choose_class(id: String) -> bool:
 	var old: Unit = avatar.unit
 	var health: float = 1.0 if fresh else float(old.hp) / maxf(1.0, float(old.data.max_hp))
 	var at: Vector2 = old.global_position
-	if avatar.is_miner() and old.carried_coin > 0:
+	if avatar.is_miner() and avatar.pack_load() > 0:
 		_deposit()
 	_bank_controller()
 	_retire(old)

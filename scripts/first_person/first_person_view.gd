@@ -332,7 +332,7 @@ func _on_avatar_changed(b: AvatarController) -> void:
 
 func _on_struck(kind: StringName, target: Node2D) -> void:
 	hud.on_struck(kind, target)
-	if kind == &"rock":
+	if kind == &"rock" or kind == &"wood":
 		hands.spark(body())
 
 

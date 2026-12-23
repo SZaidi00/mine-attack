@@ -129,7 +129,7 @@ func _wave_structure_assignments(free_count: int) -> Dictionary:
 	var home: Node2D = _get_building()
 	# Towers first (they shoot back), then walls (they block), then lanterns
 	# (vision); nearest-to-our-base first within each group.
-	for group: String in ["towers", "walls", "lanterns"]:
+	for group: String in ["towers", "walls", "lanterns", "lumber_camps"]:
 		var found: Array = []
 		for s in ai.get_tree().get_nodes_in_group(group):
 			if s.get("team") == ai.team or not s.is_built():

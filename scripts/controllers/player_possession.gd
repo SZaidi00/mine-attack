@@ -180,7 +180,7 @@ func nearest_enemy(reach: float) -> Node2D:
 	var best: Node2D = null
 	var best_d := reach
 	var grid: GridWorld = unit._grid
-	for group in ["enemy", "buildings", "towers", "walls", "lanterns"]:
+	for group in ["enemy", "buildings", "towers", "walls", "lanterns", "lumber_camps"]:
 		for node in unit.get_tree().get_nodes_in_group(group):
 			if not (node is Node2D) or not is_instance_valid(node) or node == unit:
 				continue

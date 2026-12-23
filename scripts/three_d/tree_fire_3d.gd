@@ -1,10 +1,13 @@
 ## Batch-2 tree fire: dragon breath sets the board's trees alight.
 ##
-## Presentation only — the sim has no trees. ProjectileProxies3D emits
-## `flame_landed` where a dragon flame bursts; every scattered tree within the
-## blast catches fire: it burns with flames, smoke and a flickering light, the
-## crown chars black, the blaze may jump to a neighboring grove, and after
-## REGROW_START seconds the charred tree slowly greens back to life.
+## Forest trees burn in the sim (GridForest: half the wood is lost, the fire may
+## jump); this layer only shows it. on_forest_ignited follows the sim's
+## signal, and a tree that survived its fire stays charred until it is felled.
+##
+## Shrubs are plain decoration, so their fire lives here alone:
+## ProjectileProxies3D emits `flame_landed` where a dragon flame bursts, the
+## brush within the blast burns, may pass it on to more brush, and greens back
+## after REGROW_START seconds.
 ##
 ## Trees are MultiMesh instances owned by TerrainDetail3D; burn state is keyed
 ## by cell (scatter is deterministic per cell), so a chunk rebuild — fog
@@ -27,7 +30,8 @@ const CHAR_COLOR := Color(0.2, 0.16, 0.13)
 const EMBER_COLOR := Color(0.55, 0.16, 0.05)
 
 var detail: TerrainDetail3D
-## Vector2i cell -> {"age": float, "gen": int, "spread": bool, "fx": Node3D}
+## Vector2i cell -> {"age": float, "gen": int, "spread": bool, "fx": Node3D,
+## "forest": bool, "scar": already charred by an earlier fire}
 var burns: Dictionary = {}
 var _fx_pool: Array[Node3D] = []
 var _surface_view := true
@@ -38,7 +42,25 @@ func set_underground_view(underground: bool) -> void:
 	_surface_view = not underground
 
 
-## Set every tree within radius of a world point alight. Returns how many
+func on_forest_ignited(cell: Vector2i) -> void:
+	var scar: bool = burns.has(cell)
+	if scar:
+		_release_fx(burns[cell])
+	burns[cell] = {"age": 0.0, "gen": 0, "spread": true, "fx": null, "forest": true, "scar": scar}
+	_apply_cell(cell, 0.0)
+
+
+func on_forest_felled(cell: Vector2i) -> void:
+	if burns.has(cell):
+		_release_fx(burns[cell])
+		burns.erase(cell)
+
+
+func _is_forest(cell: Vector2i) -> bool:
+	return detail._grid != null and detail._grid.forest.has_tree(cell)
+
+
+## Set all brush within radius of a world point alight. Returns how many
 ## cells caught fire (already-burning or still-regrowing groves don't).
 func ignite_at(at: Vector3, radius: float) -> int:
 	if detail == null:
@@ -65,11 +87,11 @@ func ignite_at(at: Vector3, radius: float) -> int:
 
 
 func ignite_cell(cell: Vector2i, generation: int) -> bool:
-	if detail == null or not detail.tree_slots.has(cell):
+	if detail == null or not detail.tree_slots.has(cell) or _is_forest(cell):
 		return false
 	if burns.has(cell):
 		return false
-	burns[cell] = {"age": 0.0, "gen": generation, "spread": false, "fx": null}
+	burns[cell] = {"age": 0.0, "gen": generation, "spread": false, "fx": null, "forest": false, "scar": false}
 	_apply_cell(cell, 0.0)
 	return true
 
@@ -81,7 +103,7 @@ func state_of(cell: Vector2i) -> String:
 	var age: float = burns[cell]["age"]
 	if age < BURN_TIME:
 		return "burning"
-	if age < REGROW_START:
+	if age < REGROW_START or burns[cell]["forest"]:
 		return "charred"
 	return "regrowing"
 
@@ -99,6 +121,11 @@ func advance(delta: float) -> void:
 	for cell: Vector2i in burns:
 		var burn: Dictionary = burns[cell]
 		var age: float = burn["age"] + delta
+		if burn["forest"]:
+			# Settled husks need no more updates; reapply_chunk redraws them.
+			if burn["age"] >= SMOKE_TIME:
+				continue
+			age = minf(age, SMOKE_TIME)
 		burn["age"] = age
 		if not burn["spread"] and age >= SPREAD_AT:
 			burn["spread"] = true
@@ -143,6 +170,8 @@ func _apply_cell(cell: Vector2i, age: float) -> void:
 	if not detail.tree_slots.has(cell):
 		return
 	var look := look_at_age(age)
+	if burns.has(cell) and burns[cell]["scar"]:
+		look = look_at_age(BURN_TIME)
 	var burning := age < BURN_TIME
 	for slot: Array in detail.tree_slots[cell]:
 		var mm := detail.slot_multimesh(slot)
@@ -157,7 +186,7 @@ func _apply_cell(cell: Vector2i, age: float) -> void:
 		var xf := Transform3D(base.basis * Basis.from_scale(Vector3(1.0, look.y, 1.0)), base.origin)
 		mm.set_instance_transform(index, xf)
 		if mm.use_colors:
-			var tint := TerrainDetail3D.tree_tint(base.origin)
+			var tint := detail.slot_tint(slot, cell)
 			var charred := tint.lerp(CHAR_COLOR, look.x)
 			if burning:
 				# Glowing embers in the crown while the fire is live.

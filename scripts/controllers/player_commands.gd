@@ -107,6 +107,18 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
 		return
 
+	# 3b. A tree (or an own lumber camp) clicked with miners selected -> chop.
+	var tree: Vector2i = pc.workers.tree_target(world_pos) if not miners.is_empty() else UnitLumber.NO_CELL
+	if tree != UnitLumber.NO_CELL:
+		if not pc.workers.has_camp_for(tree):
+			_reject_needs_camp(world_pos)
+			return
+		DebugLog.log_command("PlayerController", "chop_tree", "cell=%s miners=%d" % [str(tree), miners.size()])
+		for u in miners:
+			_issue_or_queue(u, {"type": "chop_tree", "cell": tree}, shift_queued)
+		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
+		return
+
 	# 4. Diggable cell clicked with miners selected -> mine it.
 	var cell: GridWorld.Cell = pc._grid.get_cell(grid_pos)
 	var diggable: bool = cell != null and GridMining._is_diggable_type(cell.type)
@@ -124,7 +136,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		for u in pc._selected_units:
 			if u.data.is_miner and u.carried_coin > 0:
 				u.deposit_coin()
-				u.has_mine_job = true  # then back down
+				u.job = Unit.Job.MINE  # then back down
 			elif u.is_underground:
 				u.exit_mine()
 			else:
@@ -171,6 +183,8 @@ func _issue_or_queue(u: Unit, order: Dictionary, shift_queued: bool) -> void:
 			u.attack_building(order["target"])
 		"mine_cell":
 			u.mine_cell(order["cell"])
+		"chop_tree":
+			u.chop_tree(order["cell"])
 
 
 ## Per-fighter destinations for a group move / attack-move order. The
@@ -277,6 +291,11 @@ func _spawn_attack_telegraph(attackers: Array, target: Vector2) -> void:
 	Telegraph3D.spawn_attack(pc.get_tree(), centroid, target)
 
 
+func _reject_needs_camp(at: Vector2) -> void:
+	_reject_command("chop_tree", "needs a lumber camp", at)
+	pc.notify("This forest needs a lumber camp in range", "TIMBER")
+
+
 func _reject_command(action: String, reason: String, at: Vector2) -> void:
 	DebugLog.log_reject("PlayerController", action, reason)
 	var popup: Node2D = pc._REJECT_POPUP.instantiate()
@@ -369,7 +388,8 @@ func _set_spawn_point(screen_pos: Vector2) -> void:
 
 
 ## Point the base's new units somewhere. What was clicked decides who it is
-## for: the own mine or rock inside it sends miners to work, open ground is the
+## for: the own mine, rock inside it, a forest or a lumber camp sends miners to
+## work, open ground is the
 ## army's muster point (with Shift: the miners'), and the base itself clears
 ## both.
 func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
@@ -386,6 +406,7 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 		return
 	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
 	var cell: GridWorld.Cell = pc._grid.get_cell(grid_pos)
+	var tree: Vector2i = pc.workers.tree_target(world_pos)
 	if entry != null and entry.get("team") == GameManager.Team.PLAYER:
 		building.call("set_miner_rally_mine")
 	elif entry != null:
@@ -397,6 +418,11 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 			_reject_command("rally_point", "nothing to dig there", world_pos)
 			return
 		building.call("set_miner_rally_mine", grid_pos)
+	elif tree != UnitLumber.NO_CELL:
+		if not pc.workers.has_camp_for(tree):
+			_reject_needs_camp(world_pos)
+			return
+		building.call("set_miner_rally_timber", tree)
 	elif not pc._grid.is_walkable(grid_pos):
 		_reject_command("rally_point", "blocked ground", world_pos)
 		return

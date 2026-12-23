@@ -1,8 +1,8 @@
 extends GutTest
 
-# Batch 2: dragon breath sets the board's scattered trees alight
-# (TreeFire3D, presentation only) — they burn, char, and after ~60s slowly
-# regrow. Trees are TerrainDetail3D MultiMesh instances tracked per cell.
+# Fire on the 3D board (TreeFire3D). Forest trees burn in the sim and the layer
+# only follows: they char and stay charred until felled. Shrubs are decoration:
+# they burn, char and green back after about a minute.
 
 var _shell: Node
 var _main: Node
@@ -57,10 +57,30 @@ func after_each() -> void:
 			_detail.fire.advance(TreeFire3D.REGROW_END + 1.0)
 
 
+## A cell with burnable brush and no tree.
 func _first_tree_cell() -> Vector2i:
 	for cell: Vector2i in _detail.tree_slots:
-		return cell
+		if not _forest().has_tree(cell):
+			return cell
 	return Vector2i(-9999, -9999)
+
+
+func _forest() -> GridForest:
+	return (_main.get_node("World/GridWorld") as GridWorld).forest
+
+
+func test_forest_fire_follows_the_sim() -> void:
+	var cell: Vector2i = _forest().trees.keys()[0]
+	assert_eq(_detail.fire.ignite_at(_detail.slot_base(_detail.tree_slots[cell][0]).origin, 0.05), 0,
+		"the visual layer never lights a tree on its own")
+	assert_true(_forest().ignite(cell))
+	assert_eq(_detail.fire.state_of(cell), "burning", "the sim's fire shows")
+	_detail.fire.advance(TreeFire3D.BURN_TIME + 1.0)
+	_detail.fire.advance(TreeFire3D.REGROW_END * 2.0)
+	assert_eq(_detail.fire.state_of(cell), "charred", "a burned tree stays charred")
+	_forest().burning.erase(cell)
+	_forest().chop(cell, Constants.FOREST_TREE_WOOD)
+	assert_eq(_detail.fire.state_of(cell), "", "felling it ends the burn state")
 
 
 func test_revealed_board_registers_burnable_trees() -> void:

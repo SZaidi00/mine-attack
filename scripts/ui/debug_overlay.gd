@@ -84,6 +84,8 @@ func _on_draw_control_draw() -> void:
 		# Cargo label for miners.
 		if unit.data.is_miner:
 			var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.data.carry_capacity]
+			if unit.carried_timber > 0:
+				cargo_text += " +%d wood" % unit.carried_timber
 			_draw_control.draw_string(font, screen_pos + Vector2(0, 48), cargo_text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color.GOLD)
 
 		# Target line.

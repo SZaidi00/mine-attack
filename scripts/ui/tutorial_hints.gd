@@ -143,6 +143,12 @@ func _build_hints() -> void:
 			"condition": _cond_first_deposit,
 		},
 		{
+			"id": "lumber_camp",
+			"title": "Timber builds your defenses",
+			"body": "Towers, walls and lanterns cost timber. Build a Lumber Camp (150 gold, Build menu) beside a forest, then select miners and right-click a tree. The Gold / Timber panel moves workers between the two jobs.",
+			"condition": _cond_lumber_camp,
+		},
+		{
 			"id": "train_army",
 			"title": "Don't forget an army",
 			"body": "The enemy won't wait forever. Train fighters (keys 2–5) and set their stance with the bottom-row buttons: Attack chases, Defend holds your half, Garrison guards the base.",
@@ -208,6 +214,11 @@ func _cond_first_miner() -> bool:
 
 func _cond_first_deposit() -> bool:
 	return EconomyManager.get_coin_mined(GameManager.Team.PLAYER) > 0
+
+
+func _cond_lumber_camp() -> bool:
+	return GameManager.match_time > 45.0 and EconomyManager.can_afford(GameManager.Team.PLAYER, Constants.LUMBER_CAMP_COST) \
+		and LumberCamp.of_team(get_tree(), GameManager.Team.PLAYER).is_empty()
 
 
 func _cond_train_army() -> bool:

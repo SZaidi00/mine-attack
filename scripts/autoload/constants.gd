@@ -65,6 +65,50 @@ const MINING_STATS: Dictionary = {
 	3: { "damage": 10, "swings": 5.0 },  # 50 dps
 }
 
+# ─── TIMBER ───
+# Second resource (step two of the field economy). Miners chop trees inside
+# the range of a lumber camp; timber pays for towers, walls, lanterns and
+# engineer repairs. Prices kept their old numbers, so one timber is worth
+# about one gold.
+const STARTING_TIMBER: int = 200
+# Per miner level: wood cut per second and wood carried per trip.
+const LOGGER_STATS: Dictionary = {
+	1: { "chop_per_sec": 1.0, "carry": 20 },
+	2: { "chop_per_sec": 1.4, "carry": 28 },
+	3: { "chop_per_sec": 1.8, "carry": 36 },
+}
+const LOGGER_SWINGS_PER_SEC: float = 1.6
+# Forest generation (GridForest): trees per side, in exactly equal numbers.
+# Home grove near the keep, side forest behind the lines, big middle forest.
+const FOREST_TREE_WOOD: int = 90
+const FOREST_GROVES: Array[Dictionary] = [
+	{ "id": "home", "trees": 14 },
+	{ "id": "side", "trees": 26 },
+	{ "id": "middle", "trees": 40 },
+]
+# Rows kept free of trees along the front road, so armies always have a lane.
+const FOREST_OPEN_FRONT_ROWS: int = 5
+# Dragon fire: how long a tree burns, what it loses, how the blaze spreads.
+const FOREST_BURN_TIME: float = 8.0
+const FOREST_BURN_LOSS: float = 0.5
+const FOREST_BURN_FELL_BELOW: int = 25  # less wood than this left = it falls
+const FOREST_SPREAD_AT: float = 2.5
+const FOREST_SPREAD_CHANCE: float = 0.32
+const FOREST_SPREAD_GENERATIONS: int = 2
+const FOREST_MIN_IGNITE_RADIUS: float = 40.0
+# Endless mode only: a felled tree grows back after this long.
+const FOREST_REGROW_SEC: float = 150.0
+
+# ─── LUMBER CAMP ───
+# Costs gold, never timber, so a side can always get back into the wood.
+const LUMBER_CAMP_COST: int = 150
+const LUMBER_CAMP_HP: int = 350
+const LUMBER_CAMP_BUILD_TIME: float = 8.0
+const LUMBER_CAMP_RANGE_CELLS: int = 8
+const LUMBER_CAMP_VISION: int = 4
+const LUMBER_CAMP_MAX_COUNT: int = 3
+const LUMBER_CAMP_MIN_DISTANCE: int = 5  # cells between own camps
+
 # How far an idle miner scans for dropped coin pickups (killed-miner cargo).
 const MINER_COIN_SCAN_RANGE_CELLS: int = 8
 
@@ -146,6 +190,8 @@ const FOG_MEMORY_ALPHA: float = 0.7
 # the half-map width so a single lantern (even T3) cannot light the entire
 # side; players must place several lanterns and/or upgrade them to maintain
 # coverage. Max count is raised so a lighting network is affordable.
+# Lantern, tower and wall prices are in TIMBER; traps, camps, units and
+# research cost gold.
 const LANTERN_T1_COST: int = 200
 const LANTERN_T2_COST: int = 600
 const LANTERN_T3_COST: int = 1000
@@ -213,12 +259,12 @@ const PIGEON_LINGER_HOME_TIME: float = 5.0
 # Engineers repair friendly STRUCTURES only (walls, towers, lanterns, and the
 # team's main building) — never units (units regen out of combat via
 # UNIT_REGEN_*). The channel restores ENGINEER_REPAIR_HP_PER_SEC and charges
-# ENGINEER_REPAIR_COIN_PER_HP from the team's wallet as each point lands;
+# ENGINEER_REPAIR_TIMBER_PER_HP from the team's timber as each point lands;
 # repair pauses (idle in place) when the team cannot afford the next point.
 # A structure damaged within the last ENGINEER_REPAIR_LOCKOUT_SEC cannot be
 # repaired, so a live siege can never be out-repaired.
 const ENGINEER_REPAIR_HP_PER_SEC: float = 15.0
-const ENGINEER_REPAIR_COIN_PER_HP: float = 0.5
+const ENGINEER_REPAIR_TIMBER_PER_HP: float = 0.5
 const ENGINEER_REPAIR_LOCKOUT_SEC: float = 3.0
 
 # ─── DYNAMIC TERRAIN & EVENTS (Revamp Phase 4) ───
@@ -1065,19 +1111,27 @@ const ENEMY_MINER_RESCAN_INTERVAL: float = 2.0
 # faction reveal lands) around the old ~1:20 mark.
 const ENEMY_SCOUT_TIME: float = 48.0
 const ENEMY_SCOUT_RETRY_DELAY: float = 30.0
-# AI lantern placement (Phase 8): decision cadence, plus coin buffers for
-# second-and-later lanterns and upgrades (the first lantern is a save-goal
-# purchase at cost — the economy's build order in ai_economy holds fighter
-# spending until the wallet covers it). Surplus buys add a 60% partial bank
-# on the miner-upgrade reserve; upgrades keep the full-reserve rule.
+# AI lantern placement (Phase 8): decision cadence, plus timber left over
+# after second-and-later lanterns and upgrades. The first lantern and the
+# first tower are bought at cost, before any second lantern.
 const ENEMY_LANTERN_INTERVAL: float = 5.0
-const ENEMY_LANTERN_BUFFER: int = 150
-const ENEMY_LANTERN_UPGRADE_BUFFER: int = 400
-# AI tower placement: same save-goal rule as lanterns (first tower at cost,
-# later towers add this buffer + the partial bank). Turtle openers build
-# towers first; other openers wait for a lantern and the L2 economy. Towers
-# also unlock AI pigeon scouts (autonomous patrol).
-const ENEMY_TOWER_BUFFER: int = 400
+const ENEMY_LANTERN_BUFFER: int = 50
+const ENEMY_LANTERN_UPGRADE_BUFFER: int = 100
+# AI tower placement: first tower at cost, later ones leave this much timber
+# for repairs. Turtle openers build towers first; the others want a lantern
+# before that. Towers also unlock AI pigeon scouts (autonomous patrol).
+const ENEMY_TOWER_BUFFER: int = 100
+# Timber economy (AILumber): the first camp goes up once this many miners are
+# at work; another when the wood in reach drops below LOW_WOOD.
+const ENEMY_CAMP_MIN_MINERS: int = 4
+const ENEMY_CAMP_LOW_WOOD: int = 300
+# Camp site score: wood in range (capped) minus walking and raid risk.
+const ENEMY_CAMP_WOOD_CAP: int = 1500
+const ENEMY_CAMP_DISTANCE_COST: float = 25.0
+const ENEMY_CAMP_EXPOSURE_COST: float = 12.0
+# Above this stock everyone digs gold (the crew share is per opener, see
+# GameManager.AI_OPENERS).
+const ENEMY_TIMBER_PLENTY: int = 900
 # Miner upgrades are only bought once this many miners are alive: upgrading a
 # skeleton crew is a trap (the old AI blew its 500g starting wallet on the L2
 # upgrade at 0:00 with 2 miners and stayed broke for minutes). Matches the
@@ -1340,6 +1394,11 @@ const FP_PICK_PRICE: Array[int] = [0, 0, 150, 350]
 const FP_MINE_REACH_PX: float = 42.0
 const FP_SWINGS_PER_SEC: float = 2.4
 const FP_PROSPECT_RADIUS: int = 6
+# Chopping by hand: wood per swing by pick level, and the coins the player is
+# paid per piece. Easier than mining, so it pays less; the commander gets the
+# timber (FP_DEPOSIT_TITHE of it).
+const FP_CHOP_WOOD: Array[int] = [0, 2, 3, 4]
+const FP_TIMBER_PAY: float = 0.6
 # Share of every deposit that the friendly commander gets on top (the player
 # keeps the full amount).
 const FP_DEPOSIT_TITHE: float = 0.75

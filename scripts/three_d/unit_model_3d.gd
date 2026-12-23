@@ -61,6 +61,7 @@ var _arm_r: Node3D = null
 var _leg_l: Node3D = null
 var _leg_r: Node3D = null
 var _tool: Node3D = null
+var _logger_kit: LoggerKit3D = null
 var _wing_l: Node3D = null
 var _wing_r: Node3D = null
 var _tail: Node3D = null
@@ -151,9 +152,24 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitModel3D:
 				var pivot := clip_pivots[pivot_name] as Node3D
 				m._clip_base_rotations[pivot] = pivot.quaternion
 	m._collect_meshes()
+	if m._kind == &"miner":
+		m._add_logger_kit()
 	if m._undead:
 		m._apply_undead_tint()
 	return m
+
+
+func _add_logger_kit() -> void:
+	var pick: Node3D = find_child("pickaxe", true, false) as Node3D
+	if pick != null:
+		_logger_kit = LoggerKit3D.create(_body, pick.get_parent(), [pick], pick.transform, model_height)
+	elif _tool != null:
+		var parts: Array[Node3D] = []
+		for part in _tool.get_children():
+			if part is Node3D:
+				parts.append(part)
+		_logger_kit = LoggerKit3D.create(_body, _tool, parts,
+			Transform3D(Basis.from_euler(Vector3(0.0, PI * 0.5, 0.0)).scaled(Vector3.ONE * 0.17), Vector3(0.0, -0.1, -0.05)), model_height)
 
 
 static func _resolve_kind(data: UnitData) -> StringName:
@@ -498,6 +514,8 @@ func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> v
 		_advance_death(delta)
 		return
 	var state: int = int(unit.get("_state"))
+	if _logger_kit != null:
+		_logger_kit.sync(unit)
 	if state == Unit.State.DEAD:
 		_dead = true
 		_play_clip(UnitAnimationClips.DEATH)
@@ -514,7 +532,7 @@ func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> v
 		_last_dir = (pos - _last_pos) / moved
 		_last_pos = pos
 		_target_yaw = atan2(-_last_dir.x, -_last_dir.y)
-	elif state == Unit.State.MINE and not traveling:
+	elif (state == Unit.State.MINE or state == Unit.State.CHOP) and not traveling:
 		var angle := float(unit.get("_mine_target_angle"))
 		_target_yaw = atan2(-cos(angle), -sin(angle))
 	elif state == Unit.State.ATTACK or (state == Unit.State.REPAIR and not traveling):
@@ -527,7 +545,7 @@ func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> v
 	if _flyer:
 		_animate_flight(unit, delta, state)
 	var use_clips := _animation_player != null
-	if MOVE_STATES.has(state) or (traveling and [Unit.State.MINE, Unit.State.REPAIR, Unit.State.DEPOSIT].has(state)):
+	if MOVE_STATES.has(state) or (traveling and [Unit.State.MINE, Unit.State.CHOP, Unit.State.REPAIR, Unit.State.DEPOSIT].has(state)):
 		_last_attack_timer = -1.0
 		_walk_phase += moved * 0.11
 		if use_clips:
@@ -546,13 +564,13 @@ func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> v
 			_animation_player.speed_scale = duration / cooldown
 		_last_attack_timer = attack_timer
 		_animate_attack(unit, not use_clips)
-	elif state == Unit.State.MINE and use_clips and _animation_player.has_animation(MINE_CLIP):
+	elif (state == Unit.State.MINE or state == Unit.State.CHOP) and use_clips and _animation_player.has_animation(MINE_CLIP):
 		_last_attack_timer = -1.0
 		_play_clip(MINE_CLIP)
-		var period := 1.0 / maxf(float(unit.data.mining_swings_per_sec), 0.1)
+		var period := _swing_period(unit)
 		_animation_player.speed_scale = _animation_player.get_animation(MINE_CLIP).length / period
 		_animate_mine(unit)
-	elif state == Unit.State.MINE:
+	elif state == Unit.State.MINE or state == Unit.State.CHOP:
 		_last_attack_timer = -1.0
 		_stop_clips()
 		_animate_mine(unit)
@@ -609,9 +627,9 @@ func _repair_active(unit: Node2D) -> bool:
 	if not target.call("can_be_repaired"):
 		return false
 	var repair: Variant = unit.get("_repair")
-	if repair != null and repair.get("_coin_owed") != null:
-		var due := float(repair.get("_coin_owed")) + Constants.ENGINEER_REPAIR_COIN_PER_HP
-		return EconomyManager.get_coin(int(unit.get("team"))) >= ceili(due)
+	if repair != null and repair.get("_timber_owed") != null:
+		var due := float(repair.get("_timber_owed")) + Constants.ENGINEER_REPAIR_TIMBER_PER_HP
+		return EconomyManager.get_timber(int(unit.get("team"))) >= ceili(due)
 	return true
 
 
@@ -697,8 +715,14 @@ func _animate_attack(unit: Node2D, animate_pivots := true) -> void:
 	_body.position.y = _body_base_y
 
 
+static func _swing_period(unit: Node2D) -> float:
+	if int(unit.get("_state")) == Unit.State.CHOP:
+		return 1.0 / Constants.LOGGER_SWINGS_PER_SEC
+	return 1.0 / maxf(float(unit.data.mining_swings_per_sec), 0.1)
+
+
 func _animate_mine(unit: Node2D) -> void:
-	var period := 1.0 / maxf(float(unit.data.mining_swings_per_sec), 0.1)
+	var period := _swing_period(unit)
 	var phase := 1.0 - clampf(float(unit.get("_mine_timer")) / period, 0.0, 1.0)
 	var swing := sin(phase * PI)
 	# Aim the rig at the cell being dug.

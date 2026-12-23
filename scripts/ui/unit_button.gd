@@ -127,8 +127,9 @@ func _on_pressed() -> void:
 		_shake()
 
 
-func _on_economy_changed(_team: GameManager.Team) -> void:
-	_update_state()
+func _on_economy_changed(team: GameManager.Team) -> void:
+	if team == GameManager.Team.PLAYER:
+		_update_state()
 
 
 func _on_queue_changed(_entries: Array) -> void:

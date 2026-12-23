@@ -55,7 +55,7 @@ func _add_if_walkable(cells: Array[Vector2i], grid_pos: Vector2i) -> void:
 		cells.append(grid_pos)
 
 
-func find_path(from_world: Vector2, to_world: Vector2, team: int = -1) -> PackedVector2Array:
+func find_path(from_world: Vector2, to_world: Vector2, team: int = -1, flying: bool = false) -> PackedVector2Array:
 	# Units and targets can drift above the surface band (spawn jitter,
 	# separation nudges, per-unit target offsets). Snap back to the band's top
 	# row instead of failing the path.
@@ -72,10 +72,18 @@ func find_path(from_world: Vector2, to_world: Vector2, team: int = -1) -> Packed
 	var lifted: Array = []
 	if team >= 0:
 		for pos in grid._wall_sealed_cells:
-			if grid._wall_sealed_cells[pos] == team:
+			if grid._wall_sealed_cells[pos] == team and not grid.forest.has_tree(pos):
 				grid._astar.set_point_solid(pos, false)
 				lifted.append(pos)
+	var lifted_trees: Array[Vector2i] = []
+	if flying:
+		for pos: Vector2i in grid.forest.trees:
+			if grid._wall_sealed_cells.get(pos, team) == team:
+				grid._astar.set_point_solid(pos, false)
+				lifted_trees.append(pos)
 	var world_path: PackedVector2Array = _compute_path(start, end)
+	for pos in lifted_trees:
+		grid._astar.set_point_solid(pos, true)
 	for pos in lifted:
 		grid._astar.set_point_solid(pos, true)
 	return world_path
@@ -132,5 +140,5 @@ func unseal_wall_cell(pos: Vector2i) -> void:
 	if not grid._wall_sealed_cells.has(pos):
 		return
 	grid._wall_sealed_cells.erase(pos)
-	if grid._astar.is_in_boundsv(pos):
+	if grid._astar.is_in_boundsv(pos) and not grid.forest.has_tree(pos):
 		grid._astar.set_point_solid(pos, false)

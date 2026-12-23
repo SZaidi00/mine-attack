@@ -51,9 +51,7 @@ func after_all() -> void:
 
 
 func after_each() -> void:
-	for group in ["towers", "walls", "lanterns"]:
-		for s in get_tree().get_nodes_in_group(group):
-			s.free()
+	MatchFixture.free_structures(get_tree())
 
 
 func _accent_color(proxy: StructureProxy3D) -> Color:

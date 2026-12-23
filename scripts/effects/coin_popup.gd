@@ -7,17 +7,25 @@ const RISE_SPEED: float = 30.0
 const LIFETIME: float = 1.2
 
 var _timer: float = LIFETIME
+var _tint: Color = Color.GOLD
 
 
 func _ready() -> void:
 	horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	modulate = Color.GOLD
-	_add_sparkle_icon()
+	modulate = _tint
+	if _tint == Color.GOLD:
+		_add_sparkle_icon()
 
 
 func setup(amount: int) -> void:
 	text = "+" + str(amount)
+
+
+## Wood handed in at a camp or the keep: same popup, brown and labelled.
+func setup_timber(amount: int) -> void:
+	text = "+%d timber" % amount
+	_tint = Color(0.87, 0.68, 0.42)
 
 
 func _add_sparkle_icon() -> void:

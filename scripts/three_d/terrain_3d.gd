@@ -149,6 +149,10 @@ func setup(grid: GridWorld, map_definition: MapDefinition = null) -> void:
 		WeatherManager.snowstorm_ended.connect(_on_snowstorm_ended)
 	_grid.cell_destroyed.connect(_on_cell_destroyed)
 	_grid.cells_revealed.connect(_on_cells_revealed)
+	_grid.forest.tree_felled.connect(_on_tree_felled)
+	_grid.forest.tree_regrown.connect(_mark_cell_dirty)
+	if detail != null:
+		_grid.forest.tree_ignited.connect(detail.fire.on_forest_ignited)
 	_grid.wall_hp_changed.connect(_on_wall_hp_changed)
 	_grid.lava_risen.connect(_on_world_changed)
 	_grid.lava_receded.connect(_on_world_changed)
@@ -325,6 +329,12 @@ func _mark_cell_dirty(pos: Vector2i) -> void:
 	for dy in [-1, 1]:
 		for dx in [-1, 1]:
 			_dirty[_chunk_key_for(pos + Vector2i(dx, dy))] = true
+
+
+func _on_tree_felled(cell: Vector2i) -> void:
+	if detail != null:
+		detail.fire.on_forest_felled(cell)
+	_mark_cell_dirty(cell)
 
 
 func _on_cells_revealed(cells: Array) -> void:

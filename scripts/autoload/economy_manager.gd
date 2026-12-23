@@ -3,6 +3,7 @@ extends Node
 const _Constants = preload("res://scripts/autoload/constants.gd")
 
 signal coin_changed(team: GameManager.Team)
+signal timber_changed(team: GameManager.Team)
 signal population_changed(team: GameManager.Team)
 signal miner_level_changed(team: GameManager.Team)
 signal fighter_level_changed(team: GameManager.Team, unit_id: String)
@@ -12,6 +13,9 @@ var _coin: Dictionary = {
 	GameManager.Team.PLAYER: _Constants.STARTING_COIN,
 	GameManager.Team.ENEMY: _Constants.STARTING_COIN,
 }
+
+var _timber: Dictionary = _both(_Constants.STARTING_TIMBER)
+var _timber_cut: Dictionary = _both(0)
 
 var _population: Dictionary = {
 	GameManager.Team.PLAYER: 0,
@@ -24,6 +28,10 @@ var _miner_level: Dictionary = {
 }
 
 var _fighter_levels: Dictionary = _fresh_fighter_levels()
+
+
+static func _both(amount: int) -> Dictionary:
+	return {GameManager.Team.PLAYER: amount, GameManager.Team.ENEMY: amount}
 
 
 func _fresh_fighter_levels() -> Dictionary:
@@ -104,6 +112,8 @@ func reset() -> void:
 		GameManager.Team.PLAYER: FactionManager.get_starting_coin(GameManager.Team.PLAYER),
 		GameManager.Team.ENEMY: FactionManager.get_starting_coin(GameManager.Team.ENEMY),
 	}
+	_timber = _both(_Constants.STARTING_TIMBER)
+	_timber_cut = _both(0)
 	_population = {
 		GameManager.Team.PLAYER: 0,
 		GameManager.Team.ENEMY: 0,
@@ -125,6 +135,8 @@ func reset() -> void:
 	_baseline_elapsed = 0.0
 	coin_changed.emit(GameManager.Team.PLAYER)
 	coin_changed.emit(GameManager.Team.ENEMY)
+	timber_changed.emit(GameManager.Team.PLAYER)
+	timber_changed.emit(GameManager.Team.ENEMY)
 	population_changed.emit(GameManager.Team.PLAYER)
 	population_changed.emit(GameManager.Team.ENEMY)
 	miner_level_changed.emit(GameManager.Team.PLAYER)
@@ -152,6 +164,36 @@ func get_coin(team: GameManager.Team) -> int:
 
 func can_afford(team: GameManager.Team, amount: int) -> bool:
 	return _coin[team] >= amount
+
+
+func add_timber(team: GameManager.Team, amount: int) -> void:
+	_timber[team] += amount
+	timber_changed.emit(team)
+
+
+func spend_timber(team: GameManager.Team, amount: int) -> bool:
+	if _timber[team] < amount:
+		return false
+	_timber[team] -= amount
+	timber_changed.emit(team)
+	return true
+
+
+func get_timber(team: GameManager.Team) -> int:
+	return _timber[team]
+
+
+func can_afford_timber(team: GameManager.Team, amount: int) -> bool:
+	return _timber[team] >= amount
+
+
+## Running total of wood delivered (match stats and the war simulation).
+func record_timber_cut(team: GameManager.Team, amount: int) -> void:
+	_timber_cut[team] += amount
+
+
+func get_timber_cut(team: GameManager.Team) -> int:
+	return _timber_cut[team]
 
 
 func add_population(team: GameManager.Team, amount: int) -> void:

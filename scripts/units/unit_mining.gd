@@ -77,7 +77,9 @@ func _handle_idle_miner() -> void:
 	elif _seek_nearby_coin_pickup():
 		pass
 	elif not unit.is_underground:
-		if unit.has_mine_job:
+		if unit.job == Unit.Job.MINE and unit.carried_timber > 0:
+			unit._lumber.deliver()  # a former logger hands its wood in first
+		elif unit.job == Unit.Job.MINE:
 			unit._commands.climb_down_ladder()
 	elif unit._pending_mine_cell != Vector2i(-9999, -9999):
 		unit._commands.mine_cell(unit._pending_mine_cell)

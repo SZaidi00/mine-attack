@@ -90,7 +90,7 @@ func _damage_structures(damage: int) -> void:
 	# Volcano fires scorch structures; crystal-forge fires do not.
 	if not damage_all_teams:
 		return
-	for group in ["towers", "lanterns", "walls"]:
+	for group in ["towers", "lanterns", "walls", "lumber_camps"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if _is_protected_structure(node):
 				continue

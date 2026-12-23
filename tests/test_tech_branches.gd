@@ -45,14 +45,7 @@ func before_each() -> void:
 	GameManager.reset()
 	GameManager.game_active = true
 	# Structures placed by a test must not leak into the next.
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
-	for wall in get_tree().get_nodes_in_group("walls"):
-		wall.free()
-	for trap in get_tree().get_nodes_in_group("traps"):
-		trap.free()
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
+	MatchFixture.free_structures(get_tree())
 	# Settle any forced cave-in so later tests see clean terrain.
 	if _grid._events._cavein_restore_left > 0.0:
 		_grid._events._cavein_restore_left = 0.0
@@ -212,10 +205,11 @@ func test_siege_master_swordsman_bonus_damage_vs_building() -> void:
 
 func test_siege_master_halves_tower_cost() -> void:
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	ResearchManager._levels[PLAYER]["siege_master"] = 1
-	var before: int = EconomyManager.get_coin(PLAYER)
+	var before: int = EconomyManager.get_timber(PLAYER)
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0))))
-	assert_eq(before - EconomyManager.get_coin(PLAYER), roundi(300 * Constants.SIEGE_MASTER_TOWER_COST_MULT), "towers cost half with siege_master")
+	assert_eq(before - EconomyManager.get_timber(PLAYER), roundi(300 * Constants.SIEGE_MASTER_TOWER_COST_MULT), "towers cost half with siege_master")
 	var tower: Node2D = get_tree().get_nodes_in_group("towers")[0]
 	assert_eq(tower.total_cost, roundi(300 * Constants.SIEGE_MASTER_TOWER_COST_MULT))
 
@@ -250,6 +244,7 @@ func test_guerrilla_trap_placement_rules_and_cost() -> void:
 	assert_false(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, 0))), "traps require the guerrilla branch")
 	ResearchManager._levels[PLAYER]["guerrilla"] = 1
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	var before: int = EconomyManager.get_coin(PLAYER)
 	assert_true(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, 0))))
 	assert_eq(before - EconomyManager.get_coin(PLAYER), Constants.TRAP_COST)
@@ -264,6 +259,7 @@ func test_guerrilla_trap_placement_rules_and_cost() -> void:
 func test_trap_triggers_on_enemy_and_is_consumed() -> void:
 	ResearchManager._levels[PLAYER]["guerrilla"] = 1
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	assert_true(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, 0))))
 	var trap: Node2D = get_tree().get_nodes_in_group("traps")[0]
 	var enemy: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, trap.global_position)
@@ -402,6 +398,7 @@ func test_fortification_buffs_tower_hp_and_build_speed() -> void:
 
 func test_stone_masonry_buffs_walls() -> void:
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-20, 0))), "baseline wall places")
 	var wall: Node2D = get_tree().get_nodes_in_group("walls")[0]
 	var base_hp: int = wall.max_hp
@@ -409,6 +406,7 @@ func test_stone_masonry_buffs_walls() -> void:
 	ResearchManager.research_changed.emit(PLAYER)
 	assert_eq(wall.max_hp, roundi(base_hp * (1.0 + Constants.STONE_MASONRY_WALL_HP_MULT)), "stone_masonry adds +30% wall HP on top of fortification")
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-22, 0))), "second wall places")
 	var wall2: Node2D = get_tree().get_nodes_in_group("walls")[1]
 	var expected_cost: int = roundi(Constants.PLACED_WALL_COST * (1.0 - Constants.STONE_MASONRY_WALL_COST_MULT))
@@ -417,6 +415,7 @@ func test_stone_masonry_buffs_walls() -> void:
 
 func test_sentry_network_extends_tower_range_and_max_count() -> void:
 	EconomyManager.add_coin(PLAYER, 3000)
+	EconomyManager.add_timber(PLAYER, 3000)
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0))), "tower 1 places")
 	var tower: Node2D = get_tree().get_nodes_in_group("towers")[0]
 	var base_range: float = tower.attack_range
@@ -443,6 +442,7 @@ func test_broodmother_discounts_dragon_cost_and_train_time() -> void:
 	ResearchManager._levels[PLAYER]["dragon_mastery"] = 1
 	ResearchManager._levels[PLAYER]["broodmother"] = 1
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	var building: Node2D = _building_for(PLAYER)
 	building.call("queue_unit", "dragon")
 	var entry: Dictionary = building.call("get_queue")[0]
@@ -500,11 +500,13 @@ func test_total_war_raises_fighter_damage_and_structure_counts() -> void:
 	swordsman.call("_apply_research_bonuses")
 	assert_almost_eq(swordsman.get("data").damage_per_hit, base_dmg * (1.0 + Constants.TOTAL_WAR_FIGHTER_DMG_MULT), 0.001)
 	EconomyManager.add_coin(PLAYER, 3000)
+	EconomyManager.add_timber(PLAYER, 3000)
 	# Default max is 2; Total War grants +1 tower and +1 wall.
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0))), "tower 1")
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-22, 0))), "tower 2")
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-32, 0))), "tower 3 with total_war bonus")
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-24, 0))), "wall 1")
 	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-26, 0))), "wall 2")
 	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-28, 0))), "wall 3 with total_war bonus")
@@ -512,6 +514,7 @@ func test_total_war_raises_fighter_damage_and_structure_counts() -> void:
 
 func test_deep_fortress_extends_underground_lantern_vision() -> void:
 	EconomyManager.add_coin(PLAYER, 1000)
+	EconomyManager.add_timber(PLAYER, 1000)
 	var source_cell: Vector2i = _main.get("map_definition").player_mine_cell * Vector2i(1, 0) + Vector2i(0, 3)
 	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(source_cell)), "underground lantern places")
 	var lantern: Node2D = get_tree().get_nodes_in_group("lanterns")[0]

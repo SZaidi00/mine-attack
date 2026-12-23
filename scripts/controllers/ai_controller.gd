@@ -5,6 +5,7 @@ const _Constants = preload("res://scripts/autoload/constants.gd")
 
 const AIEconomy = preload("res://scripts/controllers/ai_economy.gd")
 const AIMining = preload("res://scripts/controllers/ai_mining.gd")
+const AILumber = preload("res://scripts/controllers/ai_lumber.gd")
 const AICombat = preload("res://scripts/controllers/ai_combat.gd")
 const AISmartBehaviors = preload("res://scripts/controllers/ai_smart_behaviors.gd")
 const AIAwareness = preload("res://scripts/controllers/ai_awareness.gd")
@@ -81,6 +82,7 @@ var _base_threatened: bool = false
 
 var _economy: AIEconomy
 var _mining: AIMining
+var _lumber: AILumber
 var _combat: AICombat
 var _smart: AISmartBehaviors
 var _awareness: AIAwareness
@@ -95,6 +97,7 @@ var _pickets: AIPickets
 func _init() -> void:
 	_economy = AIEconomy.new(self)
 	_mining = AIMining.new(self)
+	_lumber = AILumber.new(self)
 	_combat = AICombat.new(self)
 	_smart = AISmartBehaviors.new(self)
 	_awareness = AIAwareness.new(self)
@@ -136,7 +139,9 @@ func _ready() -> void:
 ## _run_economy itself (re-entrancy), and the queue shouldn't mutate mid-emit.
 ## The flag collapses repeat signals into one queued tick, and the tree check
 ## keeps a tick queued before a scene switch from running on a torn-down scene.
-func _on_economy_signal(_signal_team: int) -> void:
+func _on_economy_signal(signal_team: int) -> void:
+	if signal_team != team:
+		return
 	if GameManager.game_active and not _economy_tick_queued:
 		_economy_tick_queued = true
 		call_deferred("_run_economy")
@@ -156,6 +161,7 @@ func _process(delta: float) -> void:
 	_mining_tick += delta
 	if _mining_tick >= _mining_interval:
 		_mining_tick = 0.0
+		_lumber._run_lumber()
 		_mining._run_mining()
 
 	# Endless mode grace period: economy and mining only — no waves, raids,

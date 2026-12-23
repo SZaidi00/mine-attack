@@ -70,6 +70,7 @@ var _selection: PlayerSelection
 var _commands: PlayerCommands
 var _camera_helper: PlayerCamera
 var _build_placement: PlayerBuildPlacement
+var workers: PlayerWorkers
 ## "Play as a unit" (V): direct control of one selected unit.
 var possession: PlayerPossession
 ## Phone/tablet gestures (tap / drag-pan / pinch / long-press box select).
@@ -83,6 +84,7 @@ func _init() -> void:
 	_commands = PlayerCommands.new(self)
 	_camera_helper = PlayerCamera.new(self)
 	_build_placement = PlayerBuildPlacement.new(self)
+	workers = PlayerWorkers.new(self)
 
 
 func _ready() -> void:
@@ -417,6 +419,13 @@ func cycle_formation() -> void:
 	_cycle_formation()
 
 
+## HUD toast from the input layer: says why an order was turned down.
+func notify(title: String, eyebrow: String = "") -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", title, eyebrow)
+
+
 func is_base_selected() -> bool:
 	return is_instance_valid(_selected_base)
 
@@ -424,7 +433,7 @@ func is_base_selected() -> bool:
 ## Miners standing on the surface with no work order.
 func idle_miners() -> Array:
 	return _selection._filter_miners(get_tree().get_nodes_in_group("player")).filter(func(u: Unit) -> bool:
-		return u._state == Unit.State.IDLE and not u.is_underground and not u.has_mine_job and not u.possessed)
+		return u._state == Unit.State.IDLE and not u.is_underground and u.job == Unit.Job.NONE and not u.possessed)
 
 
 ## HUD "Idle miners" button / I: select them all and look at them.

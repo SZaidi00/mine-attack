@@ -37,13 +37,18 @@ const PROP_KEYS: Array[String] = [
 	"foliage_pine_slim",
 ]
 const ROCK_KINDS: Array[int] = [0, 4, 5, 6]
-## Repeats are weights: snow pines dominate, bare trees break them up.
-const TREE_KINDS: Array[int] = [11, 12, 14, 11, 12, 14, 11, 7, 8]
 ## The generated crate (index 3) is no longer scattered: its merged surfaces
 ## shade black under the board's lighting and a crate reads as litter in a
 ## wild snowfield anyway. Stumps take its weight.
 const LOW_KINDS: Array[int] = [2, 2, 9, 9, 10, 10, 10, 13]
+## Standing pines are never scattered: one is drawn exactly where the sim has
+## a tree (GridForest), so every pine on the board blocks and can be felled.
 const PINE_KINDS: Array[int] = [11, 12, 14]
+const STUMP_KIND: int = 2
+const FOREST_SCALE: float = 1.3
+const SALT_FOREST := 560
+## How dark a tree stands in unseen / remembered / visible snow.
+const FOG_TINT: Array[float] = [0.3, 0.6, 1.0]
 ## Kinds dragon breath can set alight (TreeFire3D) and, of those, the
 ## vertex-colored procedural ones that take per-instance tint/char colors.
 const BURNABLE_KINDS: Array[int] = [7, 8, 10, 11, 12, 14]
@@ -116,8 +121,11 @@ var scatter_log: Dictionary = {}
 ## region tests interpret as surface props; MultiMesh data itself has no
 ## reliable headless read-back, so the arrays are stored alongside.
 var underground_log: Dictionary = {}
-## Burnable tree instances of the current rebuild: cell -> Array of
-## [chunk key, prop kind index, instance index]; chunk -> its cells.
+## Forest manifest, same shape as scatter_log: the sim's trees and stumps.
+var forest_log: Dictionary = {}
+## Burnable instances of the current rebuild: cell -> Array of
+## [chunk key, prop kind index, instance index, is a forest tree]; chunk ->
+## its cells.
 var tree_slots: Dictionary = {}
 var _chunk_cells: Dictionary = {}
 var fire: TreeFire3D
@@ -151,6 +159,7 @@ func setup(grid: GridWorld, definition: MapDefinition = null) -> void:
 ## ground (when given) lifts surface drifts onto the R3 dune field.
 func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: bool, snow_level: float, ground: HeightField3D = null) -> void:
 	scatter_log.erase(key)
+	forest_log.erase(key)
 	underground_log.erase(key)
 	for cell: Vector2i in _chunk_cells.get(key, []):
 		tree_slots.erase(cell)
@@ -167,11 +176,15 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 		holder.name = "Detail_%d_%d" % [key.x, key.y]
 		add_child(holder)
 		_containers[key] = holder
-	if not ArtStyle3D.detail_enabled():
-		return
-	# Decorations only exist on visible cells, so dark chunks end here.
 	var fog := _grid.fog_states_rect(GameManager.Team.PLAYER, Vector2i(x_start, y_start), Vector2i(CHUNK_COLS, CHUNK_ROWS))
-	if not fog.has(2):
+	# Trees are terrain: they block, so they show on every quality tier and in
+	# the dark, unlike the decorations below.
+	if not underground_view:
+		_add_forest(key, x_start, y_start, holder, fog, ground)
+	# Decorations only exist on visible cells, so dark chunks end here.
+	if not ArtStyle3D.detail_enabled() or not fog.has(2):
+		if fire != null and _chunk_cells.has(key):
+			fire.reapply_chunk(key)
 		return
 	var crystals_xf: Array[Transform3D] = []
 	var crystals_col: Array[Color] = []
@@ -212,7 +225,7 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 						_add_embers(pos, cx, cz, embers_xf, embers_col)
 			elif cell.type == GridWorld.CellType.SURFACE_GROUND:
 				_add_drift(pos, cx, cz, snow_level, drifts_xf, drifts_col, ground)
-				if scatter_enabled:
+				if scatter_enabled and not _grid.forest.trees.has(pos) and not _grid.forest.stumps.has(pos):
 					var scatter_start := Time.get_ticks_usec() if Probe3D.enabled else 0
 					var before: Array[int] = []
 					for k in BURNABLE_KINDS:
@@ -259,7 +272,66 @@ func _record_tree_slots(key: Vector2i, pos: Vector2i, prop_xfs: Array, before: A
 				if not _chunk_cells.has(key):
 					_chunk_cells[key] = []
 				(_chunk_cells[key] as Array).append(pos)
-			(tree_slots[pos] as Array).append([key, kind, index])
+			(tree_slots[pos] as Array).append([key, kind, index, false])
+
+
+func _add_forest(key: Vector2i, x_start: int, y_start: int, holder: Node3D, fog: PackedByteArray, ground: HeightField3D) -> void:
+	var forest: GridForest = _grid.forest
+	var xfs: Dictionary = {}  # kind -> Array[Transform3D]
+	var shades: Dictionary = {}  # kind -> Array[float]
+	for dy in range(CHUNK_ROWS):
+		for dx in range(CHUNK_COLS):
+			var pos := Vector2i(x_start + dx, y_start + dy)
+			var standing: bool = forest.trees.has(pos)
+			if not standing and not forest.stumps.has(pos):
+				continue
+			var pick: float = ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_FOREST))
+			var kind: int = PINE_KINDS[mini(int(pick * PINE_KINDS.size()), PINE_KINDS.size() - 1)] if standing else STUMP_KIND
+			var source := _prop_source(PROP_KEYS[kind])
+			if source.is_empty():
+				continue
+			var center: Vector2 = _grid.grid_to_world(pos, true) * WORLD_SCALE
+			var wx := center.x + (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_FOREST + 1)) - 0.5) * 0.12
+			var wz := center.y + (ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_FOREST + 2)) - 0.5) * 0.12
+			var s := lerpf(0.85, 1.15, ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_FOREST + 3))) * (FOREST_SCALE if standing else 1.0)
+			var yaw := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_FOREST + 4)) * TAU
+			var place := Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)).scaled(Vector3(s, s, s)),
+				Vector3(wx, 0.0 if ground == null else ground.height_at(wx, wz), wz))
+			if not xfs.has(kind):
+				xfs[kind] = [] as Array[Transform3D]
+				shades[kind] = [] as Array[float]
+			if standing:
+				if not tree_slots.has(pos):
+					tree_slots[pos] = []
+					if not _chunk_cells.has(key):
+						_chunk_cells[key] = []
+					(_chunk_cells[key] as Array).append(pos)
+				(tree_slots[pos] as Array).append([key, kind, (xfs[kind] as Array).size(), true])
+			(xfs[kind] as Array[Transform3D]).append(place * (source["norm"] as Transform3D))
+			(shades[kind] as Array[float]).append(FOG_TINT[fog[dy * CHUNK_COLS + dx]])
+	if xfs.is_empty():
+		return
+	var log: Dictionary = {}
+	for kind: int in xfs:
+		var mmi := _make_prop_multimesh(PROP_KEYS[kind], xfs[kind])
+		mmi.name = "Forest_" + PROP_KEYS[kind]
+		if mmi.multimesh.use_colors:
+			for i in range(mmi.multimesh.instance_count):
+				mmi.multimesh.set_instance_color(i, shaded_tint((xfs[kind][i] as Transform3D).origin, shades[kind][i]))
+		holder.add_child(mmi)
+		log[PROP_KEYS[kind]] = xfs[kind]
+	forest_log[key] = log
+
+
+static func shaded_tint(origin: Vector3, shade: float) -> Color:
+	var tint := tree_tint(origin)
+	return Color(tint.r * shade, tint.g * shade, tint.b * shade)
+
+
+## Color of a tree slot before any fire, dimmed by the fog on its cell.
+func slot_tint(slot: Array, cell: Vector2i) -> Color:
+	var shade: float = FOG_TINT[_grid.fog_state_at(GameManager.Team.PLAYER, cell)] if slot[3] else 1.0
+	return shaded_tint(slot_base(slot).origin, shade)
 
 
 func chunk_cells(key: Vector2i) -> Array:
@@ -268,7 +340,7 @@ func chunk_cells(key: Vector2i) -> Array:
 
 ## The unmodified instance transform a tree slot was scattered with.
 func slot_base(slot: Array) -> Transform3D:
-	var log: Dictionary = scatter_log.get(slot[0], {})
+	var log: Dictionary = (forest_log if slot[3] else scatter_log).get(slot[0], {})
 	var xfs: Array = log.get(PROP_KEYS[int(slot[1])], [])
 	var index: int = slot[2]
 	return xfs[index] if index < xfs.size() else Transform3D.IDENTITY
@@ -278,7 +350,7 @@ func slot_multimesh(slot: Array) -> MultiMesh:
 	var holder: Node3D = _containers.get(slot[0])
 	if holder == null:
 		return null
-	var node := holder.get_node_or_null("Prop_" + PROP_KEYS[int(slot[1])]) as MultiMeshInstance3D
+	var node := holder.get_node_or_null(("Forest_" if slot[3] else "Prop_") + PROP_KEYS[int(slot[1])]) as MultiMeshInstance3D
 	return node.multimesh if node != null else null
 
 
@@ -553,8 +625,8 @@ func _add_prop(pos: Vector2i, cx: float, cz: float, ground: HeightField3D, xfs: 
 	var band := ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_BAND))
 	var kind := _pick_kind(pos, band, cluster, str(region.get("recipe", "")))
 	_place_prop(pos, cx, cz, ground, kind, 0, 1.0, 0.18, xfs)
-	# Companions from the same family turn single props into little groves,
-	# rock piles and tufts.
+	# Companions from the same family turn single props into rock piles and
+	# tufts.
 	var family := _family_of(kind)
 	var extra := int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_COMPANION)) * (COMPANIONS_MAX + 1))
 	for index in range(1, extra + 1):
@@ -582,8 +654,6 @@ func _place_prop(pos: Vector2i, cx: float, cz: float, ground: HeightField3D, kin
 
 
 func _family_of(kind: int) -> Array[int]:
-	if TREE_KINDS.has(kind):
-		return PINE_KINDS
 	if ROCK_KINDS.has(kind):
 		return ROCK_KINDS
 	return TUFT_KINDS
@@ -601,16 +671,12 @@ func _prop_density(pos: Vector2i, cluster: float) -> float:
 func _pick_kind(pos: Vector2i, band: float, cluster: float, recipe: String = "") -> int:
 	var choices := ROCK_KINDS
 	match recipe:
-		"trees":
-			choices = TREE_KINDS
 		"rocks":
 			choices = ROCK_KINDS
-		"low":
-			choices = LOW_KINDS
+		"trees", "low":
+			choices = LOW_KINDS  # undergrowth; the trees come from the sim
 		_:
-			if abs(pos.x) > 10 and cluster > -0.1 and pos.y < -1 and band < 0.5:
-				choices = TREE_KINDS
-			elif band >= 0.45:
+			if band >= 0.45 or (abs(pos.x) > 10 and cluster > -0.1 and pos.y < -1):
 				choices = LOW_KINDS
 	var index := mini(int(ArtStyle3D.cell_hash(pos, _scatter_salt(SALT_KIND + 17)) * choices.size()), choices.size() - 1)
 	return choices[index]

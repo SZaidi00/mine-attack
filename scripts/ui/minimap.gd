@@ -20,6 +20,7 @@ const _DIRT_BY_LAYER: Dictionary = {
 	2: GameManager.COLOR_DIRT_2,
 	3: GameManager.COLOR_DIRT_2,
 }
+const _COLOR_FOREST := Color(0.2, 0.42, 0.3)
 const _COLOR_ORE: Color = Color("#D9A52E")
 const _COLOR_FRESH_ORE: Color = Color("#FFD34D")
 const _COLOR_LAVA: Color = Color("#D94E12")
@@ -146,6 +147,8 @@ func _draw_terrain() -> void:
 				pixels.encode_u32(index * 4, _unknown_abgr)
 				continue
 			var base := _cell_color(cell, colorblind)
+			if _grid.forest.trees.has(Vector2i(x + GridWorld.X_MIN, y + _y_top)):
+				base = _COLOR_FOREST
 			if not palette.has(base):
 				palette[base] = _FOG_TINTS.map(func(tint: Color) -> int: return base.blend(tint).to_abgr32())
 			pixels.encode_u32(index * 4, palette[base][fog[index]])
@@ -211,6 +214,9 @@ func _draw_entities() -> void:
 		if not is_entity_shown(b, false):
 			continue
 		_draw_dot(world_to_map(b.global_position), b.get("team"), 4.0)
+	for camp in get_tree().get_nodes_in_group("lumber_camps"):
+		if is_entity_shown(camp, false):
+			_draw_dot(world_to_map(camp.global_position), camp.get("team"), 3.0)
 	for unit in get_tree().get_nodes_in_group("units"):
 		if not (unit is Node2D):
 			continue

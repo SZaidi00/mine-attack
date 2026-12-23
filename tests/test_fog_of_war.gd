@@ -43,6 +43,7 @@ func before_each() -> void:
 	GameManager.reset()
 	_grid.set_reveal_all(PLAYER, false)
 	_grid.set_reveal_all(ENEMY, false)
+	EconomyManager.add_timber(PLAYER, Constants.TOWER_COST)
 	# Fog maps persist in the scene across tests; wipe them so one test's
 	# revealed cells can't leak into the next as stale "remembered" tiles
 	# (match_time resets to 0 each test, so old memories would never expire).
@@ -54,10 +55,7 @@ func before_each() -> void:
 func after_each() -> void:
 	# Lanterns persist in the scene across tests; reset the slate so max-count
 	# and distance rules start clean for every test.
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
+	MatchFixture.free_structures(get_tree())
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 
 
@@ -204,9 +202,9 @@ func test_attack_lock_drops_when_target_enters_fog() -> void:
 # ─── Surface lanterns ───
 
 func test_surface_lantern_placement_spends_coin_and_spawns() -> void:
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var before: int = EconomyManager.get_timber(PLAYER)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))))
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before - Constants.LANTERN_T1_COST, "T1 lantern costs 200g")
+	assert_eq(EconomyManager.get_timber(PLAYER), before - Constants.LANTERN_T1_COST, "T1 lantern costs 200 timber")
 	var lanterns: Array = get_tree().get_nodes_in_group("lanterns")
 	assert_eq(lanterns.size(), 1, "lantern must spawn")
 	assert_false(lanterns[0].is_built(), "lantern starts under construction")
@@ -221,6 +219,7 @@ func test_surface_lantern_placement_rejects_invalid_cells() -> void:
 
 func test_lantern_min_distance_and_max_count() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))))
 	assert_false(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-21, 0))), "too close to another lantern")
 	for i in range(1, Constants.LANTERN_MAX_COUNT):
@@ -241,12 +240,13 @@ func test_built_lantern_is_a_vision_source() -> void:
 
 func test_lantern_upgrade_in_place() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	var lantern: Node2D = _place_built_lantern("lantern", Vector2i(-20, 0))
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var before: int = EconomyManager.get_timber(PLAYER)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))), "placing on an own lantern upgrades it")
 	assert_eq(lantern.tier, 2, "upgrade must raise the tier")
 	assert_eq(lantern.vision_radius, Constants.LANTERN_T2_VISION, "T2 sees %d cells" % Constants.LANTERN_T2_VISION)
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before - Constants.LANTERN_T2_COST, "upgrade costs 600g")
+	assert_eq(EconomyManager.get_timber(PLAYER), before - Constants.LANTERN_T2_COST, "upgrade costs 600 timber")
 	assert_false(lantern.is_built(), "upgraded lantern rebuilds before providing vision")
 
 
@@ -282,6 +282,7 @@ func test_underground_lantern_placement_rules() -> void:
 
 func test_underground_lantern_max_count() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	var mine_x: int = _main.get("map_definition").player_mine_cell.x
 	var other_x: int = mine_x + 5
 	_grid.carve_shaft(other_x)  # second dug corridor for more valid cells

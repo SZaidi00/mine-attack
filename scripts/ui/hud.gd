@@ -142,6 +142,7 @@ func _ready() -> void:
 	_styling._style_upgrade_button()
 	_styling._style_fighter_upgrade_buttons()
 	_styling._style_stance_buttons()
+	_add_timber_label()
 	_style_top_bar()
 	_style_game_over_buttons()
 	_stance_buttons = {
@@ -186,6 +187,7 @@ func _ready() -> void:
 		_speed_buttons[speed].pressed.connect(func(): AudioManager.play("click"))
 
 	EconomyManager.coin_changed.connect(_on_economy_changed)
+	EconomyManager.timber_changed.connect(_on_economy_changed)
 	EconomyManager.population_changed.connect(_on_economy_changed)
 	EconomyManager.miner_level_changed.connect(_on_economy_changed)
 
@@ -259,7 +261,20 @@ func _apply_ui_scale() -> void:
 	_ui_scale = s
 
 
+var _timber_label: Label = null
+
+
+func _add_timber_label() -> void:
+	_timber_label = Label.new()
+	_timber_label.name = "TimberLabel"
+	_timber_label.tooltip_text = "Timber: pays for towers, walls, lanterns and repairs"
+	_timber_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_coin_label.add_sibling(_timber_label)
+
+
 func _style_top_bar() -> void:
+	_timber_label.add_theme_color_override("font_color", Color(0.87, 0.68, 0.42))
+	_timber_label.add_theme_font_size_override("font_size", 16)
 	# Resource readouts.
 	_coin_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
 	_coin_label.add_theme_font_size_override("font_size", 16)
@@ -283,7 +298,7 @@ func _style_top_bar() -> void:
 	_selection_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_DIM)
 	_selection_label.add_theme_font_size_override("font_size", 13)
 
-	var display_labels: Array[Label] = [_coin_label, _miner_level_label, _unit_count_label, _player_hp_label, _enemy_hp_label]
+	var display_labels: Array[Label] = [_coin_label, _timber_label, _miner_level_label, _unit_count_label, _player_hp_label, _enemy_hp_label]
 	display_labels.append_array(_unit_count_labels.values())
 	for label: Label in display_labels:
 		UIThemeTokens.apply_display_font(label)
@@ -455,6 +470,7 @@ func _toggle_soft_pause() -> void:
 
 func _add_stat_icons() -> void:
 	_add_icon_before_label(_coin_label, _ICON_COIN)
+	_add_icon_before_label(_timber_label, HUDMenus.timber_icon())
 	_add_icon_before_label(_miner_level_label, _ICON_MINER)
 	_add_icon_before_label(_unit_count_label, _ICON_SWORDSMAN)
 	_add_icon_before_label(_player_hp_label, _ICON_HP)
@@ -553,6 +569,7 @@ func _on_economy_changed(team: GameManager.Team) -> void:
 	if team != GameManager.Team.PLAYER:
 		return
 	_coin_label.text = "%d" % EconomyManager.get_coin(team)
+	_timber_label.text = "%d" % EconomyManager.get_timber(team)
 	_miner_level_label.text = "L%d" % EconomyManager.get_miner_level(team)
 	_unit_count_label.text = "%d/%d" % [EconomyManager.get_population(team), _Constants.MAX_UNITS]
 
@@ -1051,6 +1068,7 @@ func _build_endless_pill() -> void:
 ## Workers, under the top bar: how many miners are waiting for an order
 ## (click or I selects them), and what a right-click does while the base is
 ## selected.
+var _job_panel: JobPanel = null
 var _idle_miner_button: Button = null
 var _base_hint: Label = null
 
@@ -1061,13 +1079,15 @@ func _build_worker_row() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.position = Vector2(12, 104)
 	column.add_theme_constant_override("separation", 6)
+	_job_panel = JobPanel.create(self)
+	column.add_child(_job_panel)
 	_idle_miner_button = Button.new()
 	_idle_miner_button.icon = _ICON_MINER
 	_idle_miner_button.expand_icon = true
 	_idle_miner_button.custom_minimum_size = Vector2(176, 40)
 	_idle_miner_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_idle_miner_button.focus_mode = Control.FOCUS_NONE
-	_idle_miner_button.tooltip_text = "Miners waiting for an order. Click (or press I) to select them, then right-click your mine."
+	_idle_miner_button.tooltip_text = "Miners waiting for an order. Click (or press I) to select them, then right-click your mine or a forest."
 	UIThemeTokens.apply_button_theme(_idle_miner_button, UIThemeTokens.ButtonVariant.PRIMARY)
 	_idle_miner_button.visible = false
 	_idle_miner_button.pressed.connect(func() -> void:
@@ -1092,6 +1112,9 @@ func _update_worker_row(pc: PlayerController) -> void:
 	if _idle_miner_button == null or pc == null:
 		return
 	var playing: bool = GameManager.game_active and not GameManager.is_ai_team(GameManager.Team.PLAYER)
+	_job_panel.visible = playing
+	if playing:
+		_job_panel.refresh(pc)
 	var waiting: int = pc.idle_miners().size() if playing else 0
 	_idle_miner_button.visible = waiting > 0
 	if waiting > 0:
@@ -1107,9 +1130,9 @@ func _update_worker_row(pc: PlayerController) -> void:
 
 func _base_rally_text(base: Node2D) -> String:
 	var verb: String = "Tap" if PlatformInfo.touch_controls_enabled() else "Right-click"
-	var miners: String = ["wait at the base", "go to the mine", "wait at the green flag"][base.call("get_miner_rally")]
+	var miners: String = ["wait at the base", "go to the mine", "wait at the green flag", "chop timber"][base.call("get_miner_rally")]
 	var army: String = "gathers at the gold flag" if base.call("has_spawn_point") else "waits at the base"
-	return "New miners %s\nNew army %s\n\n%s your mine: send new miners to dig\n%s open ground: gather the army there" % [miners, army, verb, verb] \
+	return "New miners %s\nNew army %s\n\n%s your mine: send new miners to dig\n%s a forest by your lumber camp: send them to chop\n%s open ground: gather the army there" % [miners, army, verb, verb, verb] \
 		+ ("" if PlatformInfo.touch_controls_enabled() else "\nShift + right-click ground: miners wait there\nRight-click your base: clear both")
 
 
@@ -1213,6 +1236,12 @@ func _wire_production_toasts() -> void:
 func _on_node_added_toast_wiring(node: Node) -> void:
 	if node is Lantern:
 		_wire_lantern_toast(node)
+	elif node is LumberCamp and (node as LumberCamp).team == GameManager.Team.PLAYER:
+		node.construction_complete.connect(func(_camp: LumberCamp) -> void:
+			show_toast("Lumber camp ready. Send miners to its trees", "STRUCTURE"))
+		node.destroyed.connect(func(camp: LumberCamp) -> void:
+			if camp.hp <= 0:
+				show_toast("Lumber camp lost. Its loggers have stopped", "TIMBER"))
 
 
 func _wire_lantern_toast(lantern: Lantern) -> void:

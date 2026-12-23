@@ -35,7 +35,7 @@ const REMEMBERED_COLOR := Color(0.3, 0.3, 0.32)
 ## scale entirely (their rail endpoints are exact world positions).
 const PROXY_SCALE: float = 1.08
 
-enum _Kind { GENERIC, BUILDING, TOWER, LANTERN, WALL, TRAP, MINE_ENTRY, LADDER }
+enum _Kind { GENERIC, BUILDING, TOWER, LANTERN, WALL, TRAP, MINE_ENTRY, LADDER, LUMBER_CAMP }
 
 const _DAMAGE_TILTS: Array[float] = [0.0, 0.07, 0.17]
 const _DAMAGE_DARKEN: Array[float] = [0.0, 0.25, 0.45]
@@ -164,6 +164,10 @@ static func create(s: Node2D, grid: GridWorld) -> StructureProxy3D:
 		p._kind = _Kind.TRAP
 		p._underground_structure = grid.world_to_grid(s.global_position).y >= 1
 		p._build_trap()
+	elif s.is_in_group("lumber_camps"):
+		p._kind = _Kind.LUMBER_CAMP
+		LumberCampModel3D.build(p, p._team)
+		p._build_tower_range_disc()
 	elif s.is_in_group("mine_entries"):
 		p._kind = _Kind.MINE_ENTRY
 		MinePortalModel3D.build(p, p._team)
@@ -778,7 +782,8 @@ func refresh(underground_view: bool) -> void:
 		# between reconciles; the radius always matches Tower.attack_range.
 		_range_disc.visible = built and entity.get("selected") == true
 		if _range_disc.visible:
-			_range_disc.set_radius(float(entity.get("attack_range")) * WORLD_SCALE)
+			_range_disc.set_radius(CELL * (Constants.LUMBER_CAMP_RANGE_CELLS + 0.5) if _kind == _Kind.LUMBER_CAMP \
+				else float(entity.get("attack_range")) * WORLD_SCALE)
 	if _wall_brazier != null:
 		# Same rule as a lantern: no flame until built, dark when remembered.
 		_wall_brazier.visible = built and not remembered

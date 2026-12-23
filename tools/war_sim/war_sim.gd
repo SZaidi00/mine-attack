@@ -11,6 +11,8 @@ extends Node
 ##   --cap <sec>         give up after this many match seconds ("timeout": true)
 ##   --player            a scripted player (PlayerBot) takes part
 ##   --miner-only        that player never leaves the mine (income measurement)
+##   --factions <a:b>    pin factions, e.g. brute:arcane (friendly:enemy)
+##   --openers <a:b>     pin openers, e.g. rush:turtle
 ##   --no-clock          freeze the war clock at level 0 (the "before" picture)
 ##
 ## tools/war_sim/run.sh spreads seeds over several processes.
@@ -19,6 +21,8 @@ var _seeds: Array[int] = []
 var _difficulty: int = 1
 var _cap: float = 1800.0
 var _clock: bool = true
+var _factions: PackedStringArray = []
+var _openers: PackedStringArray = []
 var _player: bool = false
 var _miner_only: bool = false
 var _bot: PlayerBot = null
@@ -29,6 +33,10 @@ var _t0: float = 0.0
 var _peak: Array[int] = [0, 0]
 var _phase_hp: Dictionary = {}
 var _finishing: bool = false
+## Per side: structures ever built by kind, and the match second of the first
+## of each milestone.
+var _built: Array[Dictionary] = [{}, {}]
+var _first: Array[Dictionary] = [{}, {}]
 
 
 func _ready() -> void:
@@ -51,6 +59,12 @@ func _ready() -> void:
 			"--miner-only":
 				_player = true
 				_miner_only = true
+			"--factions":
+				i += 1
+				_factions = args[i].split(":")
+			"--openers":
+				i += 1
+				_openers = args[i].split(":")
 			"--no-clock":
 				_clock = false
 		i += 1
@@ -66,6 +80,8 @@ func _next() -> void:
 	seed(_seed)
 	_peak = [0, 0]
 	_phase_hp = {}
+	_built = [{}, {}]
+	_first = [{}, {}]
 	_finishing = false
 	GameManager.set_first_person_mode(true)
 	GameManager.set_endless_mode(false)
@@ -76,6 +92,9 @@ func _next() -> void:
 	GameManager.set_map_seed(_seed)
 	FactionManager.set_player_faction(["arcane", "brute", "industrial"][randi() % 3])
 	FactionManager.pick_random_enemy_faction()
+	if _factions.size() == 2:
+		FactionManager.set_player_faction(_factions[0])
+		FactionManager.enemy_faction_id = _factions[1]
 	GameManager.reset()
 	FactionManager.reset()
 	EconomyManager.reset()
@@ -83,6 +102,9 @@ func _next() -> void:
 	WeatherManager.reset()
 	AIBeliefSystem.reset()
 	GameManager.roll_ai_opener()
+	if _openers.size() == 2:
+		GameManager.friendly_opener = _openers[0]
+		GameManager.ai_opener = _openers[1]
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.set("visible", false)  # nothing to draw for
 	get_tree().root.add_child(_main)
@@ -110,10 +132,35 @@ func _process(_delta: float) -> void:
 	if Engine.get_process_frames() % 30 == 0:
 		for t in [0, 1]:
 			_peak[t] = maxi(_peak[t], _fighters(t))
+			_track(t)
 		if not _phase_hp.has(GameManager.war_level):
 			_phase_hp[GameManager.war_level] = [_hp(0), _hp(1)]
 	if GameManager.match_time - _t0 >= _cap:
 		_finish("none", true)
+
+
+func _track(t: int) -> void:
+	var now: int = int(GameManager.match_time - _t0)
+	for group in ["lumber_camps", "lanterns", "towers", "walls"]:
+		for s in get_tree().get_nodes_in_group(group):
+			if s.get("team") == t:
+				if not _built[t].has(group):
+					_built[t][group] = {}
+					_first[t][group] = now
+				_built[t][group][s.get_instance_id()] = true
+	for level in [2, 3]:
+		if EconomyManager.get_miner_level(t) >= level and not _first[t].has("L%d" % level):
+			_first[t]["L%d" % level] = now
+	var foe: Node2D = _base(1 - t)
+	if foe != null and int(foe.get("_hp")) < int(foe.get("max_hp")) and not _first[t].has("hit_keep"):
+		_first[t]["hit_keep"] = now
+
+
+func _built_counts(t: int) -> Dictionary:
+	var out: Dictionary = {}
+	for group: String in _built[t]:
+		out[group] = _built[t][group].size()
+	return out
 
 
 func _on_game_over(winner: GameManager.Team) -> void:
@@ -138,6 +185,8 @@ func _finish(winner: String, timeout: bool) -> void:
 		"openers": [GameManager.friendly_opener, GameManager.ai_opener],
 		"lost": [MatchStats.get_units_lost(0), MatchStats.get_units_lost(1)],
 		"peak": _peak, "mined": [EconomyManager.get_coin_mined(0), EconomyManager.get_coin_mined(1)],
+		"timber": [EconomyManager.get_timber_cut(0), EconomyManager.get_timber_cut(1)],
+		"built": [_built_counts(0), _built_counts(1)], "first": _first,
 		"wall_ms": Time.get_ticks_msec() - _began,
 	}))
 	_teardown.call_deferred()
@@ -149,11 +198,16 @@ func _teardown() -> void:
 	_next.call_deferred()
 
 
-func _hp(team: int) -> int:
+func _base(team: int) -> Node2D:
 	for b in get_tree().get_nodes_in_group("buildings"):
 		if b.get("team") == team:
-			return int(b.get("_hp"))
-	return 0
+			return b
+	return null
+
+
+func _hp(team: int) -> int:
+	var base := _base(team)
+	return 0 if base == null else int(base.get("_hp"))
 
 
 func _fighters(team: int) -> int:

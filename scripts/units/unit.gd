@@ -3,7 +3,7 @@ extends Node2D
 
 signal died(unit)
 
-enum State { IDLE, MOVE, ATTACK, MINE, DEPOSIT, ENTER_MINE, EXIT_MINE, CLIMB_UP, CLIMB_DOWN, DEAD, REPAIR }
+enum State { IDLE, MOVE, ATTACK, MINE, DEPOSIT, ENTER_MINE, EXIT_MINE, CLIMB_UP, CLIMB_DOWN, DEAD, REPAIR, CHOP }
 
 const _COIN_PICKUP_SCENE: PackedScene = preload("res://scenes/effects/coin_pickup.tscn")
 const _REJECT_POPUP_SCENE: PackedScene = preload("res://scenes/effects/reject_popup.tscn")
@@ -19,6 +19,7 @@ const UnitVisionTargeting = preload("res://scripts/units/unit_vision_targeting.g
 const UnitRendering = preload("res://scripts/units/unit_rendering.gd")
 const UnitIdle = preload("res://scripts/units/unit_idle.gd")
 const UnitRepair = preload("res://scripts/units/unit_repair.gd")
+const UnitLumber = preload("res://scripts/units/unit_lumber.gd")
 const UnitNecromancy = preload("res://scripts/units/unit_necromancy.gd")
 const UnitPigeon = preload("res://scripts/units/unit_pigeon.gd")
 
@@ -27,10 +28,13 @@ const UnitPigeon = preload("res://scripts/units/unit_pigeon.gd")
 
 var hp: int = 0
 var carried_coin: int = 0
-## Miners only: true once sent to work. A miner with the job climbs down and
-## keeps finding ore by itself; without it, it waits where it stands. The
-## player's miners spawn without one (building.gd); AI-run miners always have it.
-var has_mine_job: bool = true
+var carried_timber: int = 0
+## Miners only: what they do by themselves. MINE climbs down and keeps finding
+## ore, TIMBER keeps chopping around a lumber camp (UnitLumber), NONE waits
+## where it stands. The player's miners spawn with NONE (building.gd); AI-run
+## miners always have work.
+enum Job { NONE, MINE, TIMBER }
+var job: Job = Job.MINE
 var is_underground: bool = false
 var selected: bool = false
 var hovered: bool = false
@@ -56,6 +60,8 @@ var _target_unit = null
 var _target_building: Node2D = null
 # Engineer repair channel target (a friendly structure; see unit_repair.gd).
 var _repair_target: Node2D = null
+# Where a loaded logger is heading (camp or keep); null means the keep.
+var _deposit_target: Node2D = null
 var _target_cell: Vector2i = Vector2i(-9999, -9999)
 var _target_position: Vector2 = Vector2.ZERO
 var _attack_timer: float = 0.0
@@ -217,6 +223,7 @@ var _vision: UnitVisionTargeting
 var _rendering: UnitRendering
 var _idle: UnitIdle
 var _repair: UnitRepair
+var _lumber: UnitLumber
 var _necromancy: UnitNecromancy
 var _pigeon: UnitPigeon
 
@@ -299,6 +306,7 @@ func _init_helpers() -> void:
 	_rendering = UnitRendering.new(self)
 	_idle = UnitIdle.new(self)
 	_repair = UnitRepair.new(self)
+	_lumber = UnitLumber.new(self)
 	_necromancy = UnitNecromancy.new(self)
 	_pigeon = UnitPigeon.new(self)
 
@@ -420,7 +428,10 @@ func _process(delta: float) -> void:
 			if _exhausted_retry_timer <= 0.0:
 				_mine_exhausted = false
 		if _state == State.IDLE and not shelter_in_place and not possessed:
-			_mining._handle_idle_miner()
+			if job == Job.TIMBER:
+				_lumber.handle_idle(delta)
+			else:
+				_mining._handle_idle_miner()
 	elif data.is_fighter:
 		_apply_fighter_upgrade()
 		# Swarm (Industrial): swordsmen move faster in groups of 3+.
@@ -477,6 +488,8 @@ func _process(delta: float) -> void:
 			_combat._process_attack(delta)
 		State.MINE:
 			_mining._process_mine(delta)
+		State.CHOP:
+			_lumber.process_chop(delta)
 		State.DEPOSIT:
 			_commands._process_deposit(delta)
 		State.ENTER_MINE:
@@ -518,6 +531,10 @@ func attack_building(target: Node2D) -> void:
 
 func mine_cell(grid_pos: Vector2i) -> void:
 	_commands.mine_cell(grid_pos)
+
+
+func chop_tree(grid_pos: Vector2i) -> bool:
+	return _lumber.chop_tree(grid_pos)
 
 
 func deposit_coin() -> void:
@@ -747,6 +764,7 @@ func _clear_target() -> void:
 	_target_unit = null
 	_target_building = null
 	_repair_target = null
+	_deposit_target = null
 	_target_cell = Vector2i(-9999, -9999)
 	_pending_mine_cell = Vector2i(-9999, -9999)
 	_target_position = Vector2.ZERO
@@ -838,7 +856,7 @@ func _spawn_undead_from(corpse: Corpse) -> void:
 func _deferred_enter_mine_check() -> void:
 	if data == null or not data.is_miner:
 		return
-	if has_mine_job and not is_underground and _state == State.IDLE:
+	if job == Job.MINE and not is_underground and _state == State.IDLE:
 		climb_down_ladder()
 
 
