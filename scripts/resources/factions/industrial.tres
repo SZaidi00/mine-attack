@@ -10,13 +10,13 @@ faction_name = "Industrial"
 description = "Superior economy and production. Weak units, strong attrition."
 icon = ExtResource("2")
 menu_color = Color(0.984, 0.749, 0.141, 1)
-highlights = Array[String](["Cheap fighters: 90/140/230g, +200g and +1 miner at start", "Miners: +10% mining, +10% ore gold", "Swarm: swordsmen +15% speed in groups of 3+"])
+highlights = Array[String](["Cheap fighters: 90/140/230g, +200g and +1 miner at start", "Miners: +15% mining, +10% ore gold", "Swarm: swordsmen +15% speed in groups of 3+"])
 swordsman_hp_mult = 0.85
 swordsman_dmg_mult = 0.9
 archer_hp_mult = 0.9
 archer_dmg_mult = 0.95
 dragon_hp_mult = 0.9
-miner_mining_mult = 1.1
+miner_mining_mult = 1.15
 miner_ore_yield_mult = 1.1
 cost_overrides = {
 "archer": 140,
