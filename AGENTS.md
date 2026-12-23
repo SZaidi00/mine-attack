@@ -499,6 +499,7 @@ First-person mode (main-menu "First Person" button → `GameManager.first_person
 - `ladder.gd` — ladder visuals/positioning.
 - `corpse.gd` — raisable corpse marker (Necromancy): spawned where a surface swordsman/archer/dragon dies, self-expires after `NECRO_CORPSE_DURATION`, code-drawn with a necromantic shimmer; group `corpses`.
 - `structure.gd` — `Structure`, the base of towers, walls, lanterns and lumber camps: hit points, build timer, repair, demolish and salvage. A subclass names its group in `_group()` and its currency in `pays_in_timber()`. Loop over `Structure.GROUPS` (or `PLACEABLE_GROUPS`, which adds traps) instead of listing groups. Prices and limits with research applied come from `FactionManager.get_structure_cost(team, kind)` / `get_structure_limit(team, kind)`.
+- `placement_rules.gd` — `PlacementRules.error(grid, team, kind, cell)`: the one place that decides where a side may build. The player's ghost and clicks and the AI commanders all use it.
 - `lantern.gd` / `tower.gd` / `wall_segment.gd` / `trap.gd` — placeable structures; a selected tower shows its attack range as a gold disc. Walls track chain links to 4-adjacent same-team walls (`_connections`, refreshed group-wide on spawn/destroy) that drive the post-and-rails look (plan 16).
 
 ### `scripts/units/`

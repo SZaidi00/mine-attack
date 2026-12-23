@@ -81,7 +81,7 @@ func _pick_camp_cell() -> Vector2i:
 			if tried.has(cell) or (cell.x + cell.y) % 2 != 0:
 				continue
 			tried[cell] = true
-			if not _camp_cell_valid(cell, camps):
+			if not ai._awareness.may_build("lumber_camp", cell):
 				continue
 			var wood: int = 0
 			for near in forest.trees_in_range(cell, _Constants.LUMBER_CAMP_RANGE_CELLS):
@@ -98,15 +98,6 @@ func _pick_camp_cell() -> Vector2i:
 				best_score = score
 				best = cell
 	return best
-
-
-func _camp_cell_valid(cell: Vector2i, camps: Array[LumberCamp]) -> bool:
-	if not ai._awareness._tower_cell_valid(cell):
-		return false
-	for camp in camps:
-		if Vector2(camp.get_cell() - cell).length() < _Constants.LUMBER_CAMP_MIN_DISTANCE:
-			return false
-	return true
 
 
 ## How many miners should be chopping right now.

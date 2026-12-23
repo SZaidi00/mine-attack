@@ -145,7 +145,7 @@ func _run_lantern_placement() -> bool:
 		return false
 	var lanterns: Array = _own_surface_lanterns()
 	# Timber: the first tower comes before a second lantern.
-	var reserve: int = FactionManager.get_structure_cost(ai.team, "tower") if _own_tower_count() == 0 and _tower_allowed() else 0
+	var reserve: int = FactionManager.get_structure_cost(ai.team, "tower") if PlacementRules.count(ai._grid, ai.team, "towers") == 0 and _tower_allowed() else 0
 	var timber: int = EconomyManager.get_timber(ai.team)
 	if lanterns.size() < _Constants.LANTERN_MAX_COUNT:
 		var cost: int = Lantern.cost_for(false, 1)
@@ -187,8 +187,7 @@ func _run_lantern_placement() -> bool:
 # ─── Tower placement ───
 
 ## Static defense: the AI builds towers guarding its base and mine entrance,
-## mirroring the player-side placement rules (_tower_placement_error in
-## player_build_placement.gd) on the AI's half of the map. Turtle openers
+## under the same PlacementRules as the player. Turtle openers
 ## build immediately; other openers wait for a lantern and the L2 economy
 ## (mirroring the save-goal build order in ai_economy). The first tower is a
 ## save-goal purchase (cost only); later towers are surplus buys. Towers also
@@ -199,7 +198,7 @@ func _run_tower_placement() -> bool:
 	if building == null:
 		return false
 	var max_count: int = FactionManager.get_structure_limit(ai.team, "tower")
-	var count: int = _own_tower_count()
+	var count: int = PlacementRules.count(ai._grid, ai.team, "towers")
 	if count >= max_count:
 		return false
 	if not _tower_allowed():
@@ -231,6 +230,14 @@ func _tower_allowed() -> bool:
 	return bool(GameManager.get_ai_opener_data(ai.team).tower_first) or not _own_surface_lanterns().is_empty()
 
 
+## The shared rules, plus room to walk around the keep and the shaft and no
+## upgrade of a standing lantern (that is a separate decision).
+func may_build(kind: String, cell: Vector2i) -> bool:
+	return PlacementRules.error(ai._grid, ai.team, kind, cell) == "" \
+		and PlacementRules.structure_at(ai._grid, cell) == null \
+		and PlacementRules.base_error(ai._grid, cell, _Constants.TOWER_MIN_BUILDING_DISTANCE) == ""
+
+
 ## Best surface cell for the next tower: minimizes the worst-case distance to
 ## the base and the mine entrance (a tower between them covers both), with a
 ## small bonus toward the map center so the defense meets waves earlier.
@@ -246,39 +253,12 @@ func _pick_tower_cell(building: Node2D) -> Vector2i:
 	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
 		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			var cell := Vector2i(x, y)
-			if not _tower_cell_valid(cell):
-				continue
 			var score: float = maxf(cell.distance_to(base_cell), cell.distance_to(mine_cell)) \
 				- team_dir * cell.x * 0.05
-			if score < best_score:
+			if score < best_score and may_build("tower", cell):
 				best_score = score
 				best = cell
 	return best
-
-
-## Mirrors the player-side tower rules (_tower_placement_error), flipped to
-## the AI's half: surface band, own half, unoccupied, 2 cells clear of any
-## building or mine entry.
-func _tower_cell_valid(cell: Vector2i) -> bool:
-	if not ai._grid.is_surface_row(cell.y):
-		return false
-	if ai._grid.is_mountain(cell) or ai._grid.forest.has_tree(cell):
-		return false
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
-	if cell.x * team_dir < 2:
-		return false  # own half only (center wall columns are neutral)
-	for group: StringName in Structure.PLACEABLE_GROUPS:
-		for structure in ai.get_tree().get_nodes_in_group(group):
-			if ai._grid.world_to_grid(structure.global_position) == cell:
-				return false
-	for b in ai.get_tree().get_nodes_in_group("buildings"):
-		if b.get_footprint_cell_rect().grow(_Constants.TOWER_MIN_BUILDING_DISTANCE).has_point(cell):
-			return false
-	for entry in ai.get_tree().get_nodes_in_group("mine_entries"):
-		var entry_cell: Vector2i = ai._grid.world_to_grid(entry.global_position)
-		if Vector2(entry_cell - cell).length() < _Constants.TOWER_MIN_BUILDING_DISTANCE:
-			return false
-	return true
 
 
 ## Best surface cell for the next lantern: minimizes the worst-case distance
@@ -296,38 +276,12 @@ func _pick_lantern_cell(building: Node2D) -> Vector2i:
 	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
 		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			var cell := Vector2i(x, y)
-			if not _lantern_cell_valid(cell, base_cell, mine_cell):
-				continue
 			var score: float = maxf(cell.distance_to(base_cell), cell.distance_to(mine_cell)) \
 				- team_dir * cell.x * 0.1
-			if score < best_score:
+			if score < best_score and may_build("lantern", cell):
 				best_score = score
 				best = cell
 	return best
-
-
-## Mirrors the player-side placement rules (_lantern_placement_error in
-## player_build_placement.gd), flipped to the AI's half of the map.
-func _lantern_cell_valid(cell: Vector2i, base_cell: Vector2i, mine_cell: Vector2i) -> bool:
-	if not ai._grid.is_surface_row(cell.y):
-		return false
-	if ai._grid.is_mountain(cell) or ai._grid.forest.has_tree(cell):
-		return false
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
-	if cell.x * team_dir < 2:
-		return false  # own half only (center wall columns are neutral)
-	# Keep clear of the building sprite and the mine entry.
-	if cell.distance_to(base_cell) < 2.0 or cell.distance_to(mine_cell) < 1.5:
-		return false
-	for lantern: Lantern in _own_surface_lanterns():
-		var other: Vector2i = ai._grid.world_to_grid(lantern.global_position)
-		if other == cell or Vector2(other - cell).length() < _Constants.LANTERN_MIN_DISTANCE:
-			return false
-	for group in ["towers", "walls", "lumber_camps"]:
-		for structure in ai.get_tree().get_nodes_in_group(group):
-			if ai._grid.world_to_grid(structure.global_position) == cell:
-				return false
-	return true
 
 
 func _own_surface_lanterns() -> Array:
@@ -336,14 +290,6 @@ func _own_surface_lanterns() -> Array:
 		if lantern.team == ai.team and not lantern.is_underground_lantern:
 			result.append(lantern)
 	return result
-
-
-func _own_tower_count() -> int:
-	var n: int = 0
-	for tower in ai.get_tree().get_nodes_in_group("towers"):
-		if tower.team == ai.team:
-			n += 1
-	return n
 
 
 func _get_mine_entry() -> Node2D:

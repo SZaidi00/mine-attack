@@ -67,7 +67,9 @@ func test_ghost_affordability_follows_coin() -> void:
 	assert_true(_pc._build_placement._can_afford("wall"))
 	EconomyManager.spend_timber(PLAYER, EconomyManager.get_timber(PLAYER))
 	assert_false(_pc._build_placement._can_afford("wall"))
-	assert_true(_pc._build_placement._can_afford("lantern"), "lantern pricing is checked on click")
+	assert_false(_pc._build_placement._can_afford("lantern"))
+	EconomyManager.add_timber(PLAYER, Lantern.cost_for(false, 1))
+	assert_true(_pc._build_placement._can_afford("lantern"))
 
 
 func test_shift_click_keeps_build_mode() -> void:
@@ -135,3 +137,34 @@ func test_hover_hint_names_the_invalid_reason() -> void:
 	assert_eq(bp._hint.get_text(), "own half of the map only")
 	bp._hint.show_at("", Vector2.ZERO, true)
 	assert_eq(bp._hint.get_text(), "", "valid cells hide the hint")
+
+
+# ─── One rule set for both sides ───
+
+func test_a_lantern_does_not_go_on_top_of_a_tower() -> void:
+	var grid: GridWorld = _pc._grid
+	var cell: Vector2i = _player_entry_cell() + Vector2i(3, -3)
+	assert_eq(PlacementRules.error(grid, GameManager.Team.PLAYER, "lantern", cell), "", "precondition: free cell")
+	var tower: Tower = load("res://scenes/tower.tscn").instantiate()
+	tower.team = GameManager.Team.PLAYER
+	tower.global_position = grid.grid_to_world(cell)
+	_main.get_node("Structures").add_child(tower)
+	assert_eq(PlacementRules.error(grid, GameManager.Team.PLAYER, "lantern", cell), "cell is occupied")
+	tower.free()
+
+
+func test_the_ai_never_builds_into_its_keep_or_over_the_shaft() -> void:
+	var awareness: AIAwareness = _main.get_node("AIController")._awareness
+	for kind: String in ["lantern", "tower"]:
+		var checked: int = 0
+		for building in get_tree().get_nodes_in_group("buildings"):
+			if building.team != GameManager.Team.ENEMY:
+				continue
+			var keep: Rect2i = building.get_footprint_cell_rect()
+			for x in range(keep.position.x, keep.end.x):
+				for y in range(keep.position.y, keep.end.y):
+					checked += 1
+					assert_false(awareness.may_build(kind, Vector2i(x, y)), "%s in the keep at %d,%d" % [kind, x, y])
+			var spot: Vector2i = awareness._pick_lantern_cell(building) if kind == "lantern" else awareness._pick_tower_cell(building)
+			assert_true(awareness.may_build(kind, spot), "%s: the picked spot is legal" % kind)
+		assert_gt(checked, 10)
