@@ -62,6 +62,10 @@ var _chunk_x_starts: Array[int] = []
 var _chunk_y_starts: Array[int] = []
 var _dirty: Dictionary = {}  # Vector2i chunk coord -> true
 var _dirty_all := false
+## Chunks whose mesh was rebuilt but whose decorations (TerrainDetail3D) are
+## still to do: incremental batches split the two halves of a chunk rebuild
+## across frames so neither lands as one long frame (see _process).
+var _detail_pending: Dictionary = {}  # Vector2i chunk coord -> true
 ## Per view (false = surface, true = underground): chunk key -> [mesh, glow
 ## mesh] as last built in that view; see set_underground_view().
 var _view_meshes: Dictionary = {false: {}, true: {}}
@@ -419,21 +423,35 @@ func _process(delta: float) -> void:
 		if _accum < REBUILD_INTERVAL:
 			return
 		_accum = 0.0
-	elif _dirty.is_empty():
+	elif _dirty.is_empty() and _detail_pending.is_empty():
 		return
 	var started := Time.get_ticks_usec()
 	var full := _dirty_all
 	if _dirty_all:
 		_dirty_all = false
 		_dirty.clear()
+		_detail_pending.clear()
 		for key in _chunks:
 			_rebuild_chunk(key)
 	else:
-		for key in _dirty.keys():
-			_dirty.erase(key)
-			_rebuild_chunk(key)
+		# Perf (mountain valley): a surface chunk is ~3 ms of mesh plus ~2.6 ms
+		# of decorations, and the budget is only checked between steps, so a
+		# whole chunk always landed as one 5-6 ms frame. Incremental batches
+		# now do the mesh in one step and the decorations in a later one,
+		# finishing pending decorations first so props trail their ground by
+		# at most a frame or two.
+		for key in _detail_pending.keys():
+			_detail_pending.erase(key)
+			_rebuild_detail(key)
 			if Time.get_ticks_usec() - started >= REBUILD_BUDGET_USEC:
 				break
+		if Time.get_ticks_usec() - started < REBUILD_BUDGET_USEC:
+			for key in _dirty.keys():
+				_dirty.erase(key)
+				_rebuild_mesh(key)
+				_detail_pending[key] = true
+				if Time.get_ticks_usec() - started >= REBUILD_BUDGET_USEC:
+					break
 	if Probe3D.enabled:
 		var ms := (Time.get_ticks_usec() - started) / 1000.0
 		Probe3D.add("terrain_rebuild", ms)
@@ -444,15 +462,24 @@ func _process(delta: float) -> void:
 
 
 func _rebuild_chunk(key: Vector2i) -> void:
+	_rebuild_mesh(key)
+	_rebuild_detail(key)
+
+
+func _rebuild_mesh(key: Vector2i) -> void:
 	var x_start: int = _chunk_x_starts[key.x]
 	var y_start: int = _chunk_y_starts[key.y]
 	if _underground_view:
 		_rebuild_rock_chunk(key, x_start, y_start)
 	else:
 		_rebuild_surface_chunk(key, x_start, y_start)
-	detail.rebuild_chunk(key, x_start, y_start, _underground_view, _snow_level, height_field)
 	_view_meshes[_underground_view][key] = [
 		(_chunks[key] as MeshInstance3D).mesh, (_glow_chunks[key] as MeshInstance3D).mesh]
+
+
+func _rebuild_detail(key: Vector2i) -> void:
+	detail.rebuild_chunk(key, _chunk_x_starts[key.x], _chunk_y_starts[key.y],
+		_underground_view, _snow_level, height_field)
 
 
 func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:

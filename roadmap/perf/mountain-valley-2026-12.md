@@ -191,6 +191,26 @@ time, and +17% draw calls. Each chunk rebuild still lands in a single frame (5�
 2 ms budget). Splitting the mesh and scatter work across frames is the next step if
 2×/3× still feels rough on the Mac.
 
+### Follow-up fix: chunk mesh and props in separate frames
+
+Incremental terrain batches now build a chunk's mesh in one step and its decorations
+(TerrainDetail3D) in a later one. Pending decorations finish first, so props trail their
+ground by a frame or two. Whole-board builds (load, first underground visit, quality
+switch) still do both in one go. Two runs each, against the structure-change fix above:
+
+| Run | avg before → after | p95 before → after | >33 ms before → after | terrain ms per rebuild frame before → after |
+|---|---:|---:|---:|---:|
+| Stress 1× | 17.88 / 17.80 → 17.86 / 17.86 | 26.85 / 26.72 → 26.48 / 26.65 | 6, 7 → 3, 4 | — |
+| Stress 2× | 20.26 / 19.73 → 19.34 / 19.13 | 29.59 / 29.50 → 28.67 / 28.75 | 18, 14 → 14, 19 | 12.6 / 14.5 → **7.6 / 7.8** |
+| Stress 3× | 21.30 / 23.06 → 22.16 / 22.33 | 31.41 / 34.50 → 32.55 / 33.49 | 33, 82 → 43, 65 | 10.3 / 8.4 → **5.0 / 5.3** |
+
+The terrain work in a rebuild frame drops by 40–50%. The whole-frame numbers move
+within run-to-run noise on this PC. 2× avg/p95 are slightly better in both runs, and the
+3× stutter counts overlap. A single 137.8 ms frame in one 3× run (sim 33.2 s) has no
+probe behind it; terrain work tops out around a single 3–5 ms step now. The change is
+kept for slower CPUs (the fanless M4 Air), where the same chunk takes longer and a
+whole-chunk frame would hurt more.
+
 ## What was slow, and what changed
 
 Biggest first.
