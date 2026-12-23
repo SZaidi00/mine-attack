@@ -465,6 +465,8 @@ func test_cell_mined_spawns_throttled_dust_for_visible_underground_mining() -> v
 		"precondition: an ordinary diggable underground cell")
 	effects._mine_burst_cooldown = 0.0
 	grid.damage_cell(pos, 100000, 3)
+	# Read before any frame passes: on a busy machine two frames use half of it.
+	var armed: float = effects._mine_burst_cooldown
 	await _frames(2)
 	var expected: Vector2 = grid.grid_to_world(pos) * Effects3D.WORLD_SCALE
 	var fired: GPUParticles3D = null
@@ -473,7 +475,7 @@ func test_cell_mined_spawns_throttled_dust_for_visible_underground_mining() -> v
 				and is_equal_approx(burst.position.z, expected.y):
 			fired = burst
 	assert_not_null(fired, "visible underground mining fires a pooled dust burst")
-	assert_almost_eq(effects._mine_burst_cooldown, Effects3D.MINE_BURST_THROTTLE_SEC, 0.05,
+	assert_almost_eq(armed, Effects3D.MINE_BURST_THROTTLE_SEC, 0.001,
 		"the handler arms its throttle window")
 	# A second cell mined inside the window reuses the pool instead of
 	# exhausting it (and keeps the plain, non-emphasized burst read).

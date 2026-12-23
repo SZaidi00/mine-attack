@@ -341,7 +341,7 @@ func test_sealed_base_path_redirects_to_wall_breach() -> void:
 	attacker.call("attack_building", _player_building())
 	assert_eq(attacker.get("_target_building"), wall, "unreachable base redirects to a wall breach")
 	assert_eq(attacker.get("_state"), Unit.State.ATTACK, "the unit sieges instead of going idle")
-	await wait_seconds(2.5)
+	await wait_until(func() -> bool: return wall.hp < wall.max_hp, 15.0)
 	assert_lt(wall.hp, wall.max_hp, "the breach actually damages the wall")
 
 
