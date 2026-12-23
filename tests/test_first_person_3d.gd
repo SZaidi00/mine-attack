@@ -124,3 +124,17 @@ func test_armory_opens_only_at_the_keep() -> void:
 	assert_true(_view.armory_open)
 	_view.interact()
 	assert_false(_view.armory_open)
+
+
+func test_settings_can_open_from_the_pause_menu() -> void:
+	var hud: Control = _main.get_node("UI/HUD")
+	var panel := PanelContainer.new()
+	hud.add_child(panel)
+	await _frames(2)
+	assert_false(panel.visible, "RTS panels are hidden in play")
+	get_tree().paused = true
+	panel.visible = true
+	await _frames(2)
+	assert_true(panel.visible, "but usable while paused")
+	get_tree().paused = false
+	panel.free()

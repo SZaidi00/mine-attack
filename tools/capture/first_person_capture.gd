@@ -204,20 +204,23 @@ func _duel(id: String, shot: String, distance: float) -> void:
 			foe.kill()
 
 
+## A staged clash in open war: two squads meet, the player among them.
 func _shot_front() -> void:
-	_wear("swordsman", _midway(0.12))
-	# Fast-forward to the first real clash; rendering is the slow part.
-	Engine.time_scale = 8.0
-	for i in range(240):
-		await _wait(1.0)
-		if _director.front_point() != Vector2.INF:
-			break
-	Engine.time_scale = 1.0
-	var front := _director.front_point()
-	if front != Vector2.INF:
-		_stand(front + Vector2(-110, 30))
-		_look_at(front)
-	await _wait(0.5)
+	_wear("swordsman", _midway(0.4))
+	_stand(_midway(0.4))
+	var at: Vector2 = _director.avatar.unit.global_position
+	for i in range(6):
+		for team: int in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+			var id: String = ["swordsman", "archer", "swordsman", "wizard", "swordsman", "archer"][i]
+			var unit: Unit = load("res://scenes/unit.tscn").instantiate()
+			unit.data = (load("res://scripts/resources/units/%s.tres" % id) as UnitData).duplicate(true)
+			unit.team = team as GameManager.Team
+			var side: float = 60.0 if team == GameManager.Team.PLAYER else 230.0
+			unit.position = at + Vector2(side + (i % 2) * 24.0, (i - 2.5) * 32.0)
+			get_node("/root/Main/Units").add_child(unit)
+			unit.attack_move_to(at + Vector2(150.0, 0.0))
+	_look_at(at + Vector2(100, 0))
+	await _wait(2.2)
 	await _snap("14_front")
 
 

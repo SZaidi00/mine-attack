@@ -87,6 +87,28 @@ This produces `build/MineAttack.html`, `build/MineAttack.app`, `build/MineAttack
 - **Space / Esc**: pause menu.
 - **F3**: debug overlay (debug builds).
 
+## First-person mode
+
+Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders fight the war; you are one body in it.
+
+- You start as a **miner**. Climb down the shaft, dig gold, carry it to your keep. It goes in your own purse, and your commander gets a bonus on top.
+- At your keep, press **E** for the armory and buy a class: Soldier 120, Archer 240, Wizard 420, Dragon 800. Better picks cost 150 and 350.
+- A class stays yours until you die in it. Switching between miner and classes you own is free at the keep.
+- Die in a bought class and you lose it. Die as a miner and you wait: 12 seconds, and longer each time in a row.
+- Attack enemies whenever you like. Kills, structures and keep damage pay a little coin.
+- The war has five phases. Armies march more often, keeps crack faster, and in the **Last Stand** both keeps crumble, so every match ends.
+
+| Key | Action |
+| --- | --- |
+| **WASD**, mouse | Move, look |
+| **Shift** | Sprint |
+| **Left mouse** (hold) | Dig, swing, shoot |
+| **Right mouse** | Class ability: Prospect, Block, Steady aim, Blink, Dive |
+| **E** or **F** | Ladder, armory |
+| **1–5**, **6** | In the armory: pick a class, buy a better pick |
+| **-** and **=** | Mouse sensitivity |
+| **Esc** | Pause |
+
 ## Playing the game
 
 - Train units from the bottom bar and watch production in the queue panel on the right.

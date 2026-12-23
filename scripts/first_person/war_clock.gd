@@ -67,6 +67,9 @@ static func decay_rate(seconds: float) -> float:
 func _process(delta: float) -> void:
 	if not GameManager.game_active:
 		return
+	# Restart reloads the scene first and zeroes match_time a frame later.
+	if GameManager.match_time < _start_time:
+		_start_time = GameManager.match_time
 	var level: int = level_at(elapsed())
 	if level != GameManager.war_level:
 		GameManager.war_level = level

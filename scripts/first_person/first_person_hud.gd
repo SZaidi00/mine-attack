@@ -302,11 +302,12 @@ func _armory_row(parent: Control, title: String, detail: String, action: Callabl
 # ---------- Frame ----------
 
 func _process(delta: float) -> void:
-	_hide_rts_hud()
 	var playing: bool = GameManager.game_active
 	_root.visible = playing
+	# Paused or over, the RTS HUD's own panels (settings, results) are in use.
 	if not playing or get_tree().paused:
 		return
+	_hide_rts_hud()
 	_notice_left -= delta
 	_notice_label.modulate.a = clampf(_notice_left * 2.0, 0.0, 1.0)
 	_delta_left -= delta

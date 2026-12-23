@@ -1292,7 +1292,7 @@ const FP_CLASSES: Dictionary = {
 		"alt": "Prospect", "alt_text": "ping nearby gold", "alt_cooldown": 14.0,
 	},
 	"swordsman": {
-		"name": "Soldier", "price": 120, "hp": 320, "speed": 96.0, "damage": 24, "range": 46.0,
+		"name": "Soldier", "price": 120, "hp": 260, "speed": 96.0, "damage": 20, "range": 46.0,
 		"cooldown": 0.45, "aoe": 0.0, "eye": 0.42,
 		"role": "Tough and cheap. Strong against walls and keeps.",
 		"alt": "Block", "alt_text": "hold to soak most of every hit", "alt_cooldown": 0.0,
@@ -1332,8 +1332,8 @@ const FP_STRUCTURE_DAMAGE_MULT: float = 0.6
 
 # Mining by hand. Index = pick level (1-3); the level also sets the depth the
 # player may dig, like miner levels do for the armies.
-const FP_PICK_DAMAGE: Array[int] = [0, 10, 16, 26]
-const FP_PICK_CARRY: Array[int] = [0, 40, 70, 110]
+const FP_PICK_DAMAGE: Array[int] = [0, 7, 13, 22]
+const FP_PICK_CARRY: Array[int] = [0, 30, 60, 100]
 const FP_PICK_PRICE: Array[int] = [0, 0, 150, 350]
 const FP_MINE_REACH_PX: float = 42.0
 const FP_SWINGS_PER_SEC: float = 2.4
@@ -1347,12 +1347,14 @@ const FP_LADDER_RADIUS: float = 56.0
 # No class changes for this long after taking a hit.
 const FP_SWAP_COMBAT_LOCK: float = 4.0
 
-# Fighting pays too: bounties per kill, and coin per point of keep damage.
+# Fighting pays too: bounties per kill, and coin per point of keep damage. An
+# average life as a soldier should earn back about half its price, so a lost
+# class always means another trip down the mine (measured: tools/war_sim).
 const FP_BOUNTY: Dictionary = {
-	"miner": 6, "engineer": 8, "pigeon": 5, "crawler": 14,
-	"swordsman": 14, "archer": 18, "wizard": 30, "dragon": 60,
+	"miner": 3, "engineer": 4, "pigeon": 2, "crawler": 6,
+	"swordsman": 5, "archer": 7, "wizard": 12, "dragon": 25,
 }
-const FP_STRUCTURE_BOUNTY: int = 40
+const FP_STRUCTURE_BOUNTY: int = 20
 const FP_SIEGE_COIN_PER_DAMAGE: float = 0.05
 
 # Dying in a bought class loses that class; the player is back as a miner

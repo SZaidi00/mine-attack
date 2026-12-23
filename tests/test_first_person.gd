@@ -124,6 +124,14 @@ func test_last_stand_must_end_the_match() -> void:
 	assert_lt(seconds, 300.0, "two untouched keeps still fall within five minutes of the last stand")
 
 
+func test_clock_survives_a_restart() -> void:
+	var before: float = _director.war._start_time
+	_director.war._start_time = GameManager.match_time + 600.0  # the old match's time
+	_director.war._process(0.0)
+	assert_almost_eq(_director.war.elapsed(), 0.0, 0.01, "a restarted match starts its clock at zero")
+	_director.war._start_time = before
+
+
 func test_crumble_wears_both_keeps_equally() -> void:
 	var a := _director.keep(GameManager.Team.PLAYER)
 	var b := _director.keep(GameManager.Team.ENEMY)
@@ -233,7 +241,7 @@ func test_buying_a_class() -> void:
 func test_switching_back_to_miner_and_again_is_free() -> void:
 	_director.earn(FirstPersonDirector.class_price("swordsman"))
 	_director.choose_class("swordsman")
-	_director.avatar.unit.hp = 160
+	_director.avatar.unit.hp = _director.avatar.unit.data.max_hp / 2
 	assert_true(_director.choose_class("miner"), "back to the mine")
 	assert_almost_eq(_director.avatar.unit.hp, 45, 1, "wounds carry over, so switching is not a heal")
 	assert_true(_director.choose_class("swordsman"), "still owned")

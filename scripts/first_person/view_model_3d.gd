@@ -27,7 +27,7 @@ func _ready() -> void:
 	var fill := OmniLight3D.new()
 	fill.name = "HandFill"
 	fill.light_cull_mask = LAYER
-	fill.light_energy = 0.35
+	fill.light_energy = 0.09
 	fill.omni_range = 0.6
 	fill.shadow_enabled = false
 	fill.position = Vector3(-0.05, 0.08, 0.05)
@@ -67,8 +67,8 @@ func build(class_id: String) -> void:
 			_box(_tool, Vector3(0.0075, 0.1, 0.002), steel.lightened(0.15), Vector3(0.0, 0.062, -0.004))
 			_box(_tool, Vector3(0.026, 0.005, 0.006), ArtStyle3D.PALETTE["wood"].lightened(0.2), Vector3(0.0, 0.011, -0.004))
 			_arm(_off_hand, sleeve, skin, -1.0)
-			_box(_off_hand, Vector3(0.05, 0.058, 0.006), sleeve.darkened(0.15), Vector3(0.0, 0.012, -0.014))
-			_box(_off_hand, Vector3(0.054, 0.008, 0.008), steel, Vector3(0.0, 0.041, -0.014))
+			_box(_off_hand, Vector3(0.042, 0.046, 0.006), sleeve.darkened(0.15), Vector3(0.0, 0.006, -0.014))
+			_box(_off_hand, Vector3(0.045, 0.006, 0.008), steel, Vector3(0.0, 0.029, -0.014))
 			_box(_off_hand, Vector3(0.014, 0.014, 0.008), steel, Vector3(0.0, 0.012, -0.018))
 		"archer":
 			_arm(_off_hand, sleeve, skin, -1.0)
