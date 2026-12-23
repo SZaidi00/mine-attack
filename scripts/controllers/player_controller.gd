@@ -241,6 +241,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# before the action chain so they can't fall through to the train_* hotkeys
 	# (digits 1-8 are bound there). Intentionally not remappable.
 	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.ctrl_pressed or event.alt_pressed) \
 			and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		_handle_control_group_key(event)
 		return
