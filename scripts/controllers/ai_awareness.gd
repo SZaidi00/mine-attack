@@ -268,6 +268,8 @@ func _pick_tower_cell(building: Node2D) -> Vector2i:
 func _tower_cell_valid(cell: Vector2i) -> bool:
 	if not ai._grid.is_surface_row(cell.y):
 		return false
+	if ai._grid.is_mountain(cell):
+		return false
 	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
 	if cell.x * team_dir < 2:
 		return false  # own half only (center wall columns are neutral)
@@ -314,6 +316,8 @@ func _pick_lantern_cell(building: Node2D) -> Vector2i:
 ## player_build_placement.gd), flipped to the AI's half of the map.
 func _lantern_cell_valid(cell: Vector2i, base_cell: Vector2i, mine_cell: Vector2i) -> bool:
 	if not ai._grid.is_surface_row(cell.y):
+		return false
+	if ai._grid.is_mountain(cell):
 		return false
 	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
 	if cell.x * team_dir < 2:

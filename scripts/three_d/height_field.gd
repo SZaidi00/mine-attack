@@ -114,11 +114,26 @@ func _height_uncached(cx: float, cy: float, cell_pos: Vector2i, cell: GridWorld.
 ## Rebuild the structure-clearance stamp set. Called by the terrain at each
 ## rebuild batch (throttled); structure placement mid-match re-flattens its
 ## neighbourhood on the next pass.
-func refresh_clearances() -> void:
-	_clear.clear()
+##
+## Returns the cells whose clearance strength changed, so the terrain can
+## rebuild just the chunks around a placed or removed structure.
+func refresh_clearances() -> Array[Vector2i]:
+	var before := _clear
+	_clear = {}
 	revision += 1
-	if _grid == null or not _grid.is_inside_tree():
-		return
+	if _grid != null and _grid.is_inside_tree():
+		_stamp_all_clearances()
+	var changed: Array[Vector2i] = []
+	for pos: Vector2i in _clear:
+		if not is_equal_approx(float(before.get(pos, 0.0)), float(_clear[pos])):
+			changed.append(pos)
+	for pos: Vector2i in before:
+		if not _clear.has(pos):
+			changed.append(pos)
+	return changed
+
+
+func _stamp_all_clearances() -> void:
 	# WALL-type surface cells: central wall, map border, and building
 	# footprints (building.gd seals its band cells as WALL).
 	for x in range(GridWorld.X_MIN - 1, GridWorld.X_MAX + 2):

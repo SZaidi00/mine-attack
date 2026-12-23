@@ -3,7 +3,7 @@ extends GutTest
 # Underground overhaul: extruded rock relief that stays fog-honest, the
 # two-level ground query, crew lamps, the depth ruler and ladder visibility.
 
-const SHAFT_CELL := Vector2i(-32, 3)
+const SHAFT_CELL := Vector2i(-50, 3)
 
 var _shell: Node
 var _main: Node
@@ -68,7 +68,7 @@ func test_tunnels_are_low_and_rock_is_high() -> void:
 
 func test_unseen_tunnels_look_like_solid_rock() -> void:
 	var grid: GridWorld = _main.get_node("World/GridWorld")
-	var enemy_shaft := Vector2i(32, 3)
+	var enemy_shaft := Vector2i(50, 3)
 	assert_null(grid.get_cell(enemy_shaft), "fixture: the enemy shaft is dug")
 	assert_eq(grid.fog_state_at(GameManager.Team.PLAYER, enemy_shaft), 0, "fixture: never seen")
 	assert_almost_eq(_height_at(enemy_shaft), Presentation3D.ROCK_HEIGHT, 0.001,

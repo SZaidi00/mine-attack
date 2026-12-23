@@ -329,3 +329,30 @@ func _sim_signature() -> Dictionary:
 
 func detail_as_terrain_detail() -> TerrainDetail3D:
 	return _terrain().get_node("TerrainDetail") as TerrainDetail3D
+
+
+## Perf (mountain valley): a structure change rebuilds only the chunks around
+## the cells whose clearance changed, not the whole board.
+func test_structure_change_dirties_only_nearby_chunks() -> void:
+	await _boot(7)
+	await _frames(30)
+	var terrain := _terrain()
+	var grid := _grid()
+	var cell := Vector2i(-40, -10)
+	var tower: Node2D = load("res://scenes/tower.tscn").instantiate()
+	tower.set("team", GameManager.Team.PLAYER)
+	tower.position = grid.grid_to_world(cell)
+	_main.get_node("Structures").add_child(tower)
+	var changed: Array[Vector2i] = terrain.height_field.refresh_clearances()
+	assert_true(changed.has(cell), "the new tower's own cell changes clearance")
+	for c in changed:
+		assert_true(absi(c.x - cell.x) <= 3 and absi(c.y - cell.y) <= 3,
+			"only the tower's neighbourhood changes (%s)" % c)
+	tower.free()
+	terrain.height_field.refresh_clearances()  # back to the tower-free stamp set
+	(terrain.get("_dirty") as Dictionary).clear()
+	terrain.set_process(false)
+	terrain.notify_structures_changed()
+	assert_true((terrain.get("_dirty") as Dictionary).is_empty(),
+		"notify alone queues nothing: the re-stamp decides what to rebuild")
+	terrain.set_process(true)

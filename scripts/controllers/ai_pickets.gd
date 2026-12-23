@@ -69,7 +69,7 @@ func post_point(k: int, n: int, home: Node2D) -> Vector2:
 	var bottom: int = GridWorld.Y_MIN - 2
 	var t: float = 0.5 if n <= 1 else float(k) / float(n - 1)
 	var cell := Vector2i(x, roundi(lerpf(top, bottom, t)))
-	cell = ai._grid.nearest_walkable_cell(cell, 3)
+	cell = ai._grid.nearest_walkable_cell(cell, 6)
 	if not ai._grid.is_walkable(cell):
 		return Vector2.INF
 	return ai._grid.grid_to_world(cell)

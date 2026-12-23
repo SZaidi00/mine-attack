@@ -2,23 +2,47 @@ class_name MapDefinition
 extends Resource
 
 # World profile: the live GridWorld bounds this map describes. The wide
-# defaults match Constants (the 3D board); scripts/resources/maps/legacy.tres
+# defaults match Constants (the 3D mountain valley); scripts/resources/maps/legacy.tres
 # carries the main-branch 81x1 profile for play_mode="2d". main.gd applies
 # the profile via GridWorld.apply_world_profile() before child setup.
-@export var grid_x_min: int = -50
-@export var grid_x_max: int = 50
-@export var surface_rows: int = 20
-# Mine entries are cell-centered on the surface band (3D, mines at y=-5) when
-# true; corner-origin on row 0 (the legacy main layout) when false.
+@export var grid_x_min: int = -70
+@export var grid_x_max: int = 70
+@export var surface_rows: int = 32
+# Mine entries are cell-centered on the surface band (3D) when true;
+# corner-origin on row 0 (the legacy main layout) when false.
 @export var mine_entries_centered: bool = true
 # Authored starting bookmark for the player Camera2D.
-@export var camera_start: Vector2 = Vector2(-1104, -288)
-@export var player_building_cell: Vector2i = Vector2i(-42, -7)
-@export var enemy_building_cell: Vector2i = Vector2i(42, -7)
-@export var player_mine_cell: Vector2i = Vector2i(-32, -10)
-@export var enemy_mine_cell: Vector2i = Vector2i(32, -10)
+@export var camera_start: Vector2 = Vector2(-1744, -496)
+@export var player_building_cell: Vector2i = Vector2i(-60, -13)
+@export var enemy_building_cell: Vector2i = Vector2i(60, -13)
+@export var player_mine_cell: Vector2i = Vector2i(-50, -16)
+@export var enemy_mine_cell: Vector2i = Vector2i(50, -16)
 @export var surface_regions: Array[Dictionary] = []
 @export var surface_roads: Array[Rect2i] = []
+
+# ─── Random base layout (mountain valley) ───
+# Each side's HQ stands somewhere in its own end of the valley and its mine
+# entrance somewhere ahead of it, so neither player can predict where the
+# other one sits. Rolled from the map seed (a pinned seed replays the same
+# layout). Columns are counted from the side's own edge of the board.
+## HQ cell column, as columns in from the side's outer edge.
+const BASE_EDGE_MIN := 10
+const BASE_EDGE_MAX := 24
+## Mine entrance: anywhere around the HQ (ahead, behind, above or below), this
+## many cells from the HQ's center...
+const MINE_DIST_MIN := 7.0
+const MINE_DIST_MAX := 16.0
+## ...at least this many columns in from the side's outer edge (clear of the
+## side mountains) and this many from midfield (it stays on its own side).
+const MINE_EDGE_MIN := 9
+const MINE_MIDFIELD_MIN := 14
+## Rows kept clear between the HQ footprint / mine and the back of the band
+## (clear of ValleyMask's back mountains and rounded corners)...
+const BASE_TOP_MARGIN := 6
+## ...and the front of the band.
+const BASE_ROW_MARGIN := 2
+## The HQ footprint is 5 rows tall above its cell (building.gd).
+const BASE_HEIGHT_CELLS := 5
 
 
 func region_at(cell: Vector2i) -> Dictionary:
@@ -34,3 +58,85 @@ func is_road(cell: Vector2i) -> bool:
 		if rect.has_point(cell):
 			return true
 	return false
+
+
+## Topmost surface row of this profile's band.
+func surface_top() -> int:
+	return 1 - surface_rows
+
+
+## A copy of this map with both HQs and mine entrances placed at random from
+## `layout_seed`, plus the matching roads, backyard regions and camera start.
+## Profiles without a multi-row band (legacy) are returned unchanged.
+func randomized(layout_seed: int) -> MapDefinition:
+	var copy := duplicate(true) as MapDefinition
+	if surface_rows < BASE_HEIGHT_CELLS + BASE_TOP_MARGIN + BASE_ROW_MARGIN + 2:
+		return copy
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout_seed
+	var player := _roll_side(rng, -1)
+	var enemy := _roll_side(rng, 1)
+	copy.player_building_cell = player.base
+	copy.player_mine_cell = player.mine
+	copy.enemy_building_cell = enemy.base
+	copy.enemy_mine_cell = enemy.mine
+	copy.rebuild_layout_dressing()
+	return copy
+
+
+## Picks one side's HQ cell and mine cell. side: -1 = west (player), 1 = east.
+func _roll_side(rng: RandomNumberGenerator, side: int) -> Dictionary:
+	var top := surface_top()
+	var edge := grid_x_min if side < 0 else grid_x_max
+	var inward := -side
+	var base_x := edge + inward * rng.randi_range(BASE_EDGE_MIN, BASE_EDGE_MAX)
+	# Footprint rows are base_y-5 .. base_y-1.
+	var base_y_lo := top + BASE_HEIGHT_CELLS + BASE_TOP_MARGIN
+	var base_y_hi := -BASE_ROW_MARGIN + 1
+	var base_y := rng.randi_range(base_y_lo, base_y_hi)
+	var center := Vector2(base_x, base_y - 3)
+	var mine := Vector2i(base_x + inward * 10, base_y - 3)
+	for _attempt in range(64):
+		var angle := rng.randf() * TAU
+		var dist := rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
+		var at := Vector2i((center + Vector2(cos(angle), sin(angle)) * dist).round())
+		if at.y < top + BASE_TOP_MARGIN + 1 or at.y > -1:
+			continue
+		if absi(at.x - edge) < MINE_EDGE_MIN or absi(at.x) < MINE_MIDFIELD_MIN:
+			continue
+		# Clear of the HQ footprint (cols base_x-3..base_x+2, rows
+		# base_y-5..base_y-1) plus a two-cell apron.
+		if at.x >= base_x - 5 and at.x <= base_x + 4 and at.y >= base_y - 7 and at.y <= base_y + 1:
+			continue
+		mine = at
+		break
+	return {"base": Vector2i(base_x, base_y), "mine": mine}
+
+
+## Re-derives the visual-only road, backyard regions and camera start from the
+## current HQ / mine cells (wide valley profile).
+func rebuild_layout_dressing() -> void:
+	var top := surface_top()
+	var rows := surface_rows
+	surface_roads = [Rect2i(grid_x_min, 0, grid_x_max - grid_x_min + 1, 1)]
+	# A spur from each mine down to the front road, unless the mine sits
+	# above its HQ and the spur would run under the keep.
+	for pair in [[player_mine_cell, player_building_cell], [enemy_mine_cell, enemy_building_cell]]:
+		var mine: Vector2i = pair[0]
+		var base: Vector2i = pair[1]
+		if mine.y < base.y and mine.x >= base.x - 3 and mine.x <= base.x + 2:
+			continue
+		surface_roads.append(Rect2i(mine.x, mine.y, 1, 1 - mine.y))
+	# Backyard dressing behind each HQ (decorative scatter only).
+	var west_w := maxi(player_building_cell.x - 4 - grid_x_min, 1)
+	var east_x := enemy_building_cell.x + 4
+	surface_regions = [
+		{"id": "west_pinewood", "recipe": "trees",
+			"rect": Rect2i(grid_x_min, top + 1, west_w, rows - 3), "density": 1.6},
+		{"id": "east_rockfield", "recipe": "rocks",
+			"rect": Rect2i(east_x, top + 1, maxi(grid_x_max - east_x + 1, 1), rows - 3), "density": 1.15},
+	]
+	# Camera opens between the player's HQ and its mine entrance.
+	var base_center := Vector2(player_building_cell.x, player_building_cell.y - 3)
+	var focus := (base_center + Vector2(player_mine_cell)) * 0.5 + Vector2(0.5, 0.5)
+	camera_start = focus * 32.0

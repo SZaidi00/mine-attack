@@ -154,7 +154,7 @@ const LANTERN_T2_VISION: int = 7
 const LANTERN_T3_VISION: int = 10
 const LANTERN_HP: int = 500
 const LANTERN_BUILD_TIME: float = 5.0
-const LANTERN_MAX_COUNT: int = 5
+const LANTERN_MAX_COUNT: int = 8
 const LANTERN_MIN_DISTANCE: int = 3  # cells between surface lanterns
 # Underground lanterns: placed in dug-out tunnel cells; they permanently
 # reveal buried ore in their radius for the owning team (like an Ore Sonar
@@ -163,7 +163,7 @@ const UNDERGROUND_LANTERN_COST: int = 100
 const UNDERGROUND_LANTERN_VISION: int = 5
 const UNDERGROUND_LANTERN_HP: int = 200
 const UNDERGROUND_LANTERN_BUILD_TIME: float = 3.0
-const UNDERGROUND_LANTERN_MAX_COUNT: int = 5
+const UNDERGROUND_LANTERN_MAX_COUNT: int = 7
 const UNDERGROUND_LANTERN_MIN_DISTANCE: int = 2  # cells between underground lanterns
 # Destroyed lanterns drop this share of their build cost as a coin pickup.
 const LANTERN_SALVAGE_RATIO: float = 0.5
@@ -184,18 +184,18 @@ const TOWER_RANGE_CELLS: int = 8
 const TOWER_DAMAGE: int = 12
 const TOWER_COOLDOWN: float = 1.2
 const TOWER_BUILD_TIME: float = 8.0
-const TOWER_MAX_COUNT: int = 2
+const TOWER_MAX_COUNT: int = 4
 const TOWER_VISION: int = 4  # surface only
 const TOWER_MIN_BUILDING_DISTANCE: int = 2  # cells from any building/mine entry
 # Placeable walls: single-cell surface barriers that block movement (A* solid
 # once built) and projectiles. Destroyed by fighter attacks. Adjacent same-team
 # walls link into a chain (posts + rails — see WallSegment). Factions override
-# cost and max count (Industrial: 30g, 10).
+# cost and max count (Industrial: 30g, 15).
 # (PLACED_ prefix: WALL_HP/WALL_* already name the central wall's constants.)
 const PLACED_WALL_COST: int = 50
 const PLACED_WALL_HP: int = 400
 const PLACED_WALL_BUILD_TIME: float = 3.0
-const PLACED_WALL_MAX_COUNT: int = 8
+const PLACED_WALL_MAX_COUNT: int = 12
 # Destroyed towers/walls drop this share of their build cost (as lanterns do).
 const STRUCTURE_SALVAGE_RATIO: float = 0.5
 # Player-initiated demolition of own towers/walls/lanterns/traps refunds this
@@ -279,8 +279,8 @@ const CAVEIN_TREMOR_SEC: float = 1.2
 # 2-3 sealed caverns per side, mirrored, from the map seed. Depth bands are
 # row ranges for the cave's center row: one shallow, one deep, plus a mid
 # cave on 3-cave maps.
-const CAVE_COUNT_MIN: int = 2
-const CAVE_COUNT_MAX: int = 3
+const CAVE_COUNT_MIN: int = 3
+const CAVE_COUNT_MAX: int = 4
 const CAVE_BAND_SHALLOW := Vector2i(4, 8)
 const CAVE_BAND_MID := Vector2i(9, 12)
 const CAVE_BAND_DEEP := Vector2i(14, 18)
@@ -805,7 +805,7 @@ const BURN_LINGER_DPS_RATIO: float = 0.5
 # guerrilla: miner-placed traps.
 const TRAP_COST: int = 50
 const TRAP_DAMAGE: float = 50.0
-const TRAP_MAX_COUNT: int = 5
+const TRAP_MAX_COUNT: int = 7
 # guerrilla: speed multiplier while no ally is within this radius (cells).
 const GUERRILLA_SPEED_MULT: float = 1.2
 const GUERRILLA_ALLY_RADIUS_CELLS: int = 6
@@ -933,15 +933,15 @@ const LAYER_TILE_HP: Dictionary = {
 }
 
 # ─── MAP / GRID ───
-const GRID_X_MIN: int = -50
-const GRID_X_MAX: int = 50
+const GRID_X_MIN: int = -70
+const GRID_X_MAX: int = 70
 const GRID_Y_MIN: int = 0
 const GRID_Y_MAX: int = 21
 
 # Walkable surface battlefield: SURFACE_ROWS rows of open ground stacked above
 # row 0 (y in [GRID_Y_MIN - SURFACE_ROWS + 1, GRID_Y_MIN]). Underground stays
 # at y >= 1.
-const SURFACE_ROWS: int = 20
+const SURFACE_ROWS: int = 32
 
 # Rows per underground layer in GridWorld (3 rows => 7 layers).
 const ROWS_PER_LAYER: int = 3
@@ -1041,17 +1041,18 @@ const ENEMY_WAVE_HUNT_RANGE: float = 1000.0
 # waves and all-ins against a nearly-dead enemy base never retreat.
 const ENEMY_WAVE_RETREAT_SIM_RATIO: float = 0.35
 const ENEMY_WAVE_RETREAT_MIN_AGE: float = 4.0
-# Wide-board retune (bases at x=±42, ~84 cells apart): a march takes ~35-50s,
-# so the active window covers arrival plus the first exchange.
-const ENEMY_WAVE_ACTIVE_WINDOW: float = 60.0
+# Mountain-valley retune (bases 92-120 cells apart, depending on the rolled
+# layout): a march takes ~45-65s, so the active window covers arrival plus
+# the first exchange.
+const ENEMY_WAVE_ACTIVE_WINDOW: float = 80.0
 # Miner raids (tier 2+): a small squad camps the enemy mine entry to ambush
 # deposit trips (fighters cannot enter the enemy mine, so the raid lives on
 # the surface). The squad retreats home when outnumbered at the camp or when
 # the raid outstays its welcome, and joins the next wave naturally.
 const ENEMY_RAID_SIZE: int = 3
-# Counted from launch: the ~75-cell walk to the enemy mine entry alone takes
-# ~30s on the wide board, so the camp needs time left once it arrives.
-const ENEMY_RAID_MAX_DURATION: float = 50.0
+# Counted from launch: the ~100-cell walk to the enemy mine entry alone takes
+# ~40s on the valley board, so the camp needs time left once it arrives.
+const ENEMY_RAID_MAX_DURATION: float = 65.0
 const ENEMY_RAID_RETREAT_RADIUS: float = 550.0
 const ENEMY_RAID_RETREAT_ODDS: int = 2  # retreat when local defenders exceed raiders by this many
 # AI-team miners re-scan for diggable cells this often while waiting at an

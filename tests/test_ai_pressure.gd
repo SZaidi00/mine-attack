@@ -228,9 +228,9 @@ func test_wave_recalls_when_base_under_attack() -> void:
 	var raider: Node2D = _spawn_fighter(ENEMY, Vector2(-450, 16))
 	raider.attack_building(_building_for(PLAYER))
 	_ai._raiders.append(raider)
-	var guard: Node2D = _spawn_fighter(ENEMY, Vector2(720, 16))
+	var guard: Node2D = _spawn_fighter(ENEMY, Vector2(_enemy_home_x() - 640, _enemy_home_y()))
 	# Intruder next to the enemy base (within the 650 defense radius).
-	_spawn_fighter(PLAYER, Vector2(800, 16))
+	_spawn_fighter(PLAYER, Vector2(_enemy_home_x() - 560, _enemy_home_y()))
 	_ai._retreat_losing_wave()
 	for f in wave:
 		assert_eq(f._state, Unit.State.MOVE, "the wave comes home when the base burns")
@@ -239,14 +239,26 @@ func test_wave_recalls_when_base_under_attack() -> void:
 	_ai._raiders.clear()
 
 
+## The enemy HQ's x: "next to the base" fixtures sit relative to it, since
+## the valley board puts the HQ at x=60 (or anywhere, with a random layout).
+func _enemy_home_x() -> float:
+	return _building_for(ENEMY).global_position.x
+
+
+## The HQ's middle lane (the row units spawn on), so fixtures are measured
+## against the defense radius the way the old row-0 board measured them.
+func _enemy_home_y() -> float:
+	return _building_for(ENEMY).call("_front_row_world_y")
+
+
 # ─── Post-defense counterattack ───
 
 func test_counterattack_fires_when_threat_clears() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 	var fighters: Array = []
 	for i in range(5):
-		fighters.append(_spawn_fighter(ENEMY, Vector2(700 + i * 8, 16)))
-	var attacker: Node2D = _spawn_fighter(PLAYER, Vector2(800, 16))  # inside the defense radius
+		fighters.append(_spawn_fighter(ENEMY, Vector2(_enemy_home_x() - 660 + i * 8, _enemy_home_y())))
+	var attacker: Node2D = _spawn_fighter(PLAYER, Vector2(_enemy_home_x() - 560, _enemy_home_y()))  # inside the defense radius
 	_ai._check_defense_counterattack()
 	assert_true(_ai._base_threatened, "the threat must register while attackers are inside the radius")
 	for f in fighters:

@@ -77,6 +77,10 @@ func test_field_is_deterministic_for_the_same_seed() -> void:
 	var a := _field()
 	var b := HeightField3D.new()
 	b.setup(_grid)
+	# Both fields stamp the same structure set: the live field may already
+	# carry clearances for structures the AI placed while the match ran.
+	a.refresh_clearances()
+	b.refresh_clearances()
 	for gx in range(GridWorld.X_MIN, GridWorld.X_MAX + 1, 3):
 		for gy in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			assert_eq(a.height_at_cell(gx + 0.25, gy + 0.5), b.height_at_cell(gx + 0.25, gy + 0.5),

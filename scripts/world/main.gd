@@ -19,6 +19,18 @@ func _enter_tree() -> void:
 		map_definition = LEGACY_MAP
 	if map_definition == null:
 		map_definition = DEFAULT_MAP
+	if GameManager.random_layout_request and GameManager.world_profile_request != "legacy":
+		# Random HQ / mine placement per side, rolled from the map seed so a
+		# pinned seed replays the same layout. Resolve the seed now (GridWorld
+		# would roll it in its _ready otherwise) so both agree.
+		var map_seed: int = GameManager.map_seed
+		if map_seed < 0:
+			if Constants.DEBUG and Constants.DEBUG_SEED >= 0:
+				map_seed = Constants.DEBUG_SEED
+			else:
+				map_seed = randi()
+				GameManager.map_seed = map_seed
+		map_definition = map_definition.randomized(map_seed * 31 + 17)
 	GridWorld.apply_world_profile(map_definition)
 	var camera := get_node_or_null("Camera2D") as Camera2D
 	if camera != null:

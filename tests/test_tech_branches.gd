@@ -255,9 +255,10 @@ func test_guerrilla_trap_placement_rules_and_cost() -> void:
 	assert_eq(before - EconomyManager.get_coin(PLAYER), Constants.TRAP_COST)
 	assert_eq(get_tree().get_nodes_in_group("traps").size(), 1)
 	assert_false(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, 0))), "cell is occupied")
-	for x in [-22, -24, -26, -28]:
+	for i in range(1, Constants.TRAP_MAX_COUNT):
+		var x: int = -20 - i * 2
 		assert_true(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(x, 0))), "trap %d places" % x)
-	assert_false(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-30, 0))), "6th trap exceeds TRAP_MAX_COUNT")
+	assert_false(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-40, 0))), "one more trap exceeds TRAP_MAX_COUNT")
 
 
 func test_trap_triggers_on_enemy_and_is_consumed() -> void:

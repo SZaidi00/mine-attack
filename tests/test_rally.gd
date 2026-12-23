@@ -109,12 +109,15 @@ func test_garrison_recalls_fighters_to_base() -> void:
 
 
 func test_garrison_exits_mine() -> void:
-	var fighter: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, Vector2(-350, 176))
+	# In the player's dug shaft, one row below the crust.
+	var shaft_x: float = _main.get("map_definition").player_mine_cell.x * 32.0 + 16.0
+	var fighter: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, Vector2(shaft_x, 176))
 	fighter.set("is_underground", true)
 	var pc: Node = _main.get_node("PlayerController")
 	pc.set_stance("garrison")
 	assert_eq(fighter.get("_state"), 6, "underground fighters climb out of the mine")  # State.EXIT_MINE == 6
-	assert_true(fighter.get("_post_point").x < -380.0, "post is the home building")
+	var home_x: float = _main.get_node("World/PlayerBuilding").global_position.x
+	assert_almost_eq(fighter.get("_post_point").x, home_x, 128.0, "post is the home building")
 
 
 func test_rally_rejected_for_miners() -> void:

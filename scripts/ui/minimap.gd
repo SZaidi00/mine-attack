@@ -104,7 +104,14 @@ func _gui_input(event: InputEvent) -> void:
 		map_pos = event.position
 		jump = true
 	if jump:
-		_camera.global_position = map_to_world(map_pos)
+		var world := map_to_world(map_pos)
+		# In the 3D shell the hidden Camera2D no longer drives the view: move
+		# the 3D rig instead (glide on click, follow directly while dragging).
+		var shell: Node = Presentation3D.shell(get_tree())
+		if shell != null and shell.has_method("focus_on_world"):
+			shell.call("focus_on_world", world, event is InputEventMouseMotion)
+		else:
+			_camera.global_position = world
 
 
 # ─── Drawing ───
@@ -234,7 +241,57 @@ func _draw_dot(map_pos: Vector2, team: Variant, radius: float) -> void:
 	draw_rect(Rect2(map_pos - Vector2.ONE * radius * 0.5, Vector2.ONE * radius), color, true)
 
 
+## What the player is looking at, in sim/world pixels: the 3D camera's
+## ground trapezoid while the 3D shell runs (the hidden Camera2D does not
+## follow the 3D rig), else empty and the 2D camera rect is drawn instead.
+func view_outline() -> PackedVector2Array:
+	var shell: Node = Presentation3D.shell(get_tree())
+	if shell == null or not shell.has_method("view_footprint"):
+		return PackedVector2Array()
+	var pc: Node = get_node_or_null("/root/Main/PlayerController")
+	var underground: bool = pc != null and pc.has_method("is_underground_view") \
+		and bool(pc.call("is_underground_view"))
+	return clip_to_layer(shell.call("view_footprint"), underground)
+
+
+## Trims the camera trapezoid to the band the current view shows: the
+## surface view never draws below row 0 (the snowfield in front of the board
+## is not the mine), and the underground view never draws above row 1. The
+## footprint's top and bottom edges are horizontal (the rig has no yaw or
+## roll), so trimming moves each side's end point along that side.
+static func clip_to_layer(footprint: PackedVector2Array, underground: bool) -> PackedVector2Array:
+	if footprint.size() != 4:
+		return footprint
+	var ts := float(GridWorld.CELL_SIZE)
+	var band_top: float = ts if underground else GridWorld.SURFACE_TOP * ts
+	var band_bottom: float = (GridWorld.Y_MAX + 1) * ts if underground else ts
+	var tl := footprint[0]
+	var tr := footprint[1]
+	var br := footprint[2]
+	var bl := footprint[3]
+	var top := clampf(tl.y, band_top, band_bottom)
+	var bottom := clampf(bl.y, band_top, band_bottom)
+	var span := bl.y - tl.y
+	if absf(span) < 0.001:
+		return footprint
+	var at_top := (top - tl.y) / span
+	var at_bottom := (bottom - tl.y) / span
+	return PackedVector2Array([
+		Vector2(lerpf(tl.x, bl.x, at_top), top),
+		Vector2(lerpf(tr.x, br.x, at_top), top),
+		Vector2(lerpf(tr.x, br.x, at_bottom), bottom),
+		Vector2(lerpf(tl.x, bl.x, at_bottom), bottom)])
+
+
 func _draw_camera_view() -> void:
+	var footprint := view_outline()
+	if footprint.size() == 4:
+		var pts := PackedVector2Array()
+		for p in footprint:
+			pts.append(world_to_map(p).clamp(Vector2.ZERO, size))
+		pts.append(pts[0])
+		draw_polyline(pts, Color(1.0, 1.0, 1.0, 0.7), 1.0)
+		return
 	if _camera == null:
 		return
 	var view_size: Vector2 = _camera.get_viewport_rect().size / _camera.zoom

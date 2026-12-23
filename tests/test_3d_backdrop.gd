@@ -56,13 +56,16 @@ func test_seeded_layout_replays_and_stays_outside_playable_cells() -> void:
 	assert_gt(backdrop.layout_log.size(), 20, "three populated ridge layers exist")
 	assert_gt(backdrop.detail_log.size(), 20, "distant silhouette dressing exists")
 	var first := backdrop.layout_signature()
-	var rear_z := (GridWorld.SURFACE_TOP - 1) * Backdrop3D.CELL_WORLD - 0.6
-	for mountain in backdrop.layout_log:
-		assert_lte(float(mountain["front_z"]), rear_z, "mountain geometry stays behind the surface border")
-	for pine in backdrop.detail_log:
-		assert_lt(float(pine["z"]), rear_z, "distant pines stay behind the surface border")
-	assert_gt(backdrop.foreground_log.size(), 100, "the snowfield in front of the board is dressed")
+	# The range rings the valley: every peak and pine stands outside the
+	# playable cells (positive valley distance), none in front of row 0.
 	var front_z := (GridWorld.Y_MIN + 1) * Backdrop3D.CELL_WORLD
+	for mountain in backdrop.layout_log:
+		assert_gt(backdrop.valley_distance(float(mountain["x"]), float(mountain["z"])), 0.0, "peaks stand outside the valley")
+		assert_lt(float(mountain["z"]), front_z, "no peaks in front of the board")
+	for pine in backdrop.detail_log:
+		assert_gt(backdrop.valley_distance(float(pine["x"]), float(pine["z"])), 0.0, "distant pines stay off the playable cells")
+	assert_between(backdrop.stream_log.size(), 1, Backdrop3D.STREAM_COUNT, "a few mist streams roll off the ridges")
+	assert_gt(backdrop.foreground_log.size(), 100, "the snowfield in front of the board is dressed")
 	for prop in backdrop.foreground_log:
 		assert_gt(float(prop["z"]), front_z, "foreground scenery stays off the playable rows")
 		if str(prop["key"]).begins_with("foliage_pine"):
@@ -121,3 +124,26 @@ func test_volcano_erupts_lava_down_its_channels_and_cools() -> void:
 	volcano.flow_progress = 0.0
 	volcano.heat = 0.0
 	volcano.heat_front = 0.0
+
+
+# Perf pass (mountain valley): the massif's split colouring (per-point inputs
+# + per-corner finish) must reproduce the reference _ground_color() exactly.
+func test_split_massif_colors_match_reference() -> void:
+	var backdrop := _backdrop()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	backdrop._begin_point_colors(1)
+	var checked := 0
+	for i in range(400):
+		var x := rng.randf_range(GridWorld.X_MIN * 0.32 - 10.0, (GridWorld.X_MAX + 1) * 0.32 + 10.0)
+		var z := rng.randf_range(GridWorld.SURFACE_TOP * 0.32 - 20.0, 6.0)
+		var point := Vector3(x, backdrop.height_at(x, z), z)
+		var normal_y := rng.randf_range(0.2, 1.0)
+		var shade := rng.randf()
+		backdrop._store_point_color(0, point, backdrop.valley_distance(point.x, point.z))
+		var fast: Color = backdrop._point_color(0, normal_y, shade)
+		var reference: Color = backdrop._ground_color(point, Vector3(0.0, normal_y, 0.0), shade)
+		assert_true(fast.is_equal_approx(reference), "split colour matches at %s" % point)
+		checked += 1
+	backdrop._end_point_colors()
+	assert_eq(checked, 400)

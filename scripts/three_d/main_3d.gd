@@ -21,6 +21,9 @@ const EFFECTS_3D_SCRIPT: GDScript = preload("res://scripts/three_d/effects_3d.gd
 
 ## 3D units per 2D pixel. The map is ~3232x1000 px, i.e. ~32x10 units.
 const WORLD_SCALE: float = 0.01
+## view_footprint(): how far (3D units) a corner ray may reach before it is
+## clamped — well past the board, so only a sky-facing corner is affected.
+const FOOTPRINT_MAX_DEPTH: float = 60.0
 const SURFACE_PITCH_DEGREES: float = 55.0
 ## Steep enough to read the mine as a plan, shallow enough to show tunnel walls.
 const UNDERGROUND_PITCH_DEGREES: float = 68.0
@@ -180,8 +183,11 @@ func _ready() -> void:
 
 	var grid: GridWorld = _sim.get_node("World/GridWorld") as GridWorld
 	_backdrop = $World3D/Backdrop3D
+	var load_t := Time.get_ticks_usec()
 	_backdrop.setup(grid)
+	load_t = Probe3D.lap("load_backdrop", load_t)
 	_terrain.setup(grid, _sim.get("map_definition") as MapDefinition)
+	load_t = Probe3D.lap("load_terrain_setup", load_t)
 	# Structure proxies arriving/leaving re-stamp the dune clearances.
 	_proxies.structure_set_changed.connect(_terrain.notify_structures_changed)
 	# §2.5: art-directed effects attach the stub script onto the existing
@@ -205,7 +211,9 @@ func _ready() -> void:
 	_event_proxies.setup(grid)
 	# Fog-of-war mist overlay (scene-stubbed like the other subsystems).
 	_fog = $World3D/Fog3D
+	load_t = Time.get_ticks_usec()
 	_fog.setup(grid)
+	Probe3D.lap("load_fog_setup", load_t)
 	# Ghost-surface x-ray: the frozen "world above" hologram for the
 	# underground view (snapshots on the Tab switch, hidden on the surface).
 	_ghost = $World3D/GhostLayer3D
@@ -555,6 +563,45 @@ func _glide_to(world_pos: Vector2) -> void:
 	_glide_tween = create_tween()
 	_glide_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_glide_tween.tween_property(self, "_focus", target, GLIDE_DURATION)
+
+
+## Minimap click/drag: centre the view on a sim/world point. A click glides
+## like the other jumps; a drag moves the focus directly so the view tracks
+## the pointer without a tween lag.
+func focus_on_world(world_pos: Vector2, immediate: bool = false) -> void:
+	if not immediate:
+		_glide_to(world_pos)
+		return
+	_zoom_target = -1.0
+	if is_instance_valid(_glide_tween):
+		_glide_tween.kill()
+	_focus = _to_ground(world_pos)
+	_clamp_focus()
+
+
+## The ground area the camera sees, for the minimap: the four viewport
+## corners cast onto the y = 0 plane (surface ground / tunnel floor) and
+## returned in sim/world pixels, clockwise from the top-left. A perspective
+## view sees a trapezoid, wider at the top. A corner ray that would not meet
+## the ground within FOOTPRINT_MAX_DEPTH is clamped there. Empty until the
+## rig is up.
+func view_footprint() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if _camera == null or not _camera.is_inside_tree():
+		return out
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return out
+	var s: Vector2 = vp.get_visible_rect().size
+	for corner in [Vector2.ZERO, Vector2(s.x, 0.0), s, Vector2(0.0, s.y)]:
+		var origin := _camera.project_ray_origin(corner)
+		var dir := _camera.project_ray_normal(corner)
+		var t := FOOTPRINT_MAX_DEPTH
+		if dir.y < -0.001:
+			t = minf(-origin.y / dir.y, FOOTPRINT_MAX_DEPTH)
+		var hit := origin + dir * t
+		out.append(Vector2(hit.x, hit.z) / WORLD_SCALE)
+	return out
 
 
 ## Home: glide back to the player's base (surface) or mine entry (underground).
