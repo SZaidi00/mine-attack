@@ -24,9 +24,22 @@ const RESOLUTIONS: Array[Vector2i] = [
 ]
 
 
+## Frame cap on phones/tablets: 120 Hz panels would otherwise render twice
+## as many frames as the game needs, running the GPU hot and throttling.
+const MOBILE_MAX_FPS := 60
+## Frame cap while the window is in the background on desktop (another app
+## focused): the match keeps simulating, but a laptop (a fanless MacBook Air
+## especially) stops spending full GPU power on frames nobody watches.
+const BACKGROUND_MAX_FPS := 30
+## Off for capture/bench runs, which pin frame timing themselves.
+var background_frame_cap := true
+
+
 func _ready() -> void:
 	# Saved hotkey bindings apply before anything else reads the InputMap.
 	apply_saved_bindings()
+	if PlatformInfo.is_mobile():
+		Engine.max_fps = MOBILE_MAX_FPS
 	# Audio applies everywhere (web included); AudioManager loads first, so the
 	# SFX bus already exists by the time we run.
 	_apply_sfx_volume(_load_sfx_volume())
@@ -40,6 +53,22 @@ func _ready() -> void:
 		# First boot (or a smaller screen than last time): shrink the project
 		# default to the biggest resolution the current screen can hold.
 		_apply(available[-1])
+
+
+## The frame cap while the game has focus: 0 (uncapped, vsync paces it)
+## on desktop, MOBILE_MAX_FPS on phones/tablets.
+static func foreground_max_fps() -> int:
+	return MOBILE_MAX_FPS if PlatformInfo.is_mobile() else 0
+
+
+func _notification(what: int) -> void:
+	if OS.has_feature("web") or PlatformInfo.is_mobile() or not background_frame_cap:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Engine.max_fps = BACKGROUND_MAX_FPS
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Engine.max_fps = foreground_max_fps()
+
 
 
 ## Window resolution switching only works on desktop; the web canvas is

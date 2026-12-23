@@ -169,6 +169,13 @@ const PIXEL_BUDGET := {
 	Quality.STANDARD: 1920 * 1200,
 	Quality.FANCY: 2560 * 1440,
 }
+## Phones/tablets get a tighter budget: their GPUs have a fraction of a
+## laptop's fill rate, and on a 6-11" screen the upscale is hard to see.
+const MOBILE_PIXEL_BUDGET := {
+	Quality.POTATO: 1280 * 720,
+	Quality.STANDARD: 1600 * 900,
+	Quality.FANCY: 1920 * 1080,
+}
 ## Never render 3D below this fraction of the window (readability floor).
 const MIN_RENDER_SCALE := 0.5
 
@@ -178,7 +185,8 @@ const MIN_RENDER_SCALE := 0.5
 static func render_scale_for(window_px: Vector2i) -> float:
 	var s := render_scale()
 	var pixels := float(maxi(window_px.x, 1)) * float(maxi(window_px.y, 1)) * s * s
-	var budget := float(PIXEL_BUDGET.get(quality, PIXEL_BUDGET[Quality.FANCY]))
+	var budgets: Dictionary = MOBILE_PIXEL_BUDGET if PlatformInfo.is_mobile() else PIXEL_BUDGET
+	var budget := float(budgets.get(quality, budgets[Quality.FANCY]))
 	if pixels > budget:
 		s *= sqrt(budget / pixels)
 	return clampf(s, MIN_RENDER_SCALE, 1.0)

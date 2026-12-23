@@ -113,11 +113,50 @@ RUNS="idle stress underground tab_toggles stress_10x" BENCH_SEC=20 tools/capture
 To compare against `main` on the same Mac, stash this branch's `scripts/` (keep `tools/`)
 and run it again: `git stash push -- scripts`, run, `git stash pop`.
 
+## Mac and mobile prep (round 2, before the first Mac run)
+
+The M4 MacBook Air's GPU is far smaller than the RTX 4080 SUPER these numbers come from, so
+GPU time matters there in a way it does not on the dev PC. I split the 200-unit stress frame
+(Standard, 1080p) by switching one feature off at a time. GPU ms is the average per frame:
+
+| Off | Forward+ (desktop, Mac) | Compatibility (phones, web) |
+|---|---:|---:|
+| Nothing (baseline) | 5.6 | 6.9 |
+| Bloom | 4.3 | 6.4 |
+| Mountain backdrop | 3.7 | 5.6 |
+| All units | 5.3 | 4.0 |
+| Skeletal rigs (procedural models instead) | 5.7 | 4.8 |
+| Unit shadow blobs + team pools | 5.4 | 6.4 |
+| Render at half resolution | 3.9 | — |
+| Potato preset | — | 2.4 |
+
+What I tried that did **not** help (all within ±0.3 ms noise): a coarser mountain mesh,
+per-vertex or unshaded mountain lighting, a linear bloom upscale, and a stricter mesh LOD
+(cut triangles by 30% but not GPU time). The 400 units are ~1.5 draw calls each on Standard
+(950 total), so batching shadow blobs would save ~150 draw calls and almost no GPU time.
+
+Changes made for Mac and mobile:
+
+- **Phones/tablets cap at 60 fps** (`SettingsManager.MOBILE_MAX_FPS`). 120 Hz phones would
+  otherwise render twice the frames, run hot and throttle.
+- **Desktop caps at 30 fps while the window is in the background** (another app focused),
+  restored on focus. The match keeps simulating. On a fanless Air this stops full-power
+  rendering nobody is watching. Bench runs opt out (`SettingsManager.background_frame_cap`).
+- **Phones/tablets get a tighter 3D pixel budget** (`ArtStyle3D.MOBILE_PIXEL_BUDGET`:
+  Standard 1600×900, Potato 1280×720), on top of the existing 0.75 mobile render scale.
+- **Bench tooling:** `run_bench.sh` takes `GODOT_ARGS` (for example `--fullscreen` or
+  `--rendering-method gl_compatibility`), and the summary now reports triangles.
+
+On the 45" ultrawide (3440×1440, fullscreen, Fancy), the pixel budget rendered 3D at 0.86 scale:
+17.0 ms average, p99 28 ms, no stutter frames, 5.7 ms GPU.
+
+**Open question for the Mac run:** if the M4 is GPU-bound on Standard, the biggest single
+levers are bloom (~25% of GPU on Forward+) and the backdrop (~35%). Turning either down is a
+visible change, so it is left as a decision once the real numbers are in. Potato already turns
+bloom off.
+
 ## Still on the table (not done here)
 
-- **Draw calls:** ~8 per unit (model parts + shadow + halo + HP bar). At 200 units that is
-  ~1700 draw calls on Fancy. Batching shadows/halos into one MultiMesh would cut ~400.
-  GPU time is not the bottleneck on this machine, but it may be on a Mac.
 - **Unit sim:** ~8 ms per frame for 200 units after this pass, now spread across combat,
   pathing and per-unit `_process` overhead with no single hot spot left.
 - **Stress at 3× is the heaviest case left** (p95 31 ms here): at higher speeds the sim

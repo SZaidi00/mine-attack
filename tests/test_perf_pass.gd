@@ -145,3 +145,37 @@ func test_pixel_budget_only_scales_oversized_windows() -> void:
 		"1080p Potato keeps its preset scale")
 	assert_gte(ArtStyle3D.render_scale_for(Vector2i(7680, 4320)), ArtStyle3D.MIN_RENDER_SCALE,
 		"never below the readability floor")
+
+
+func test_mobile_pixel_budget_is_tighter() -> void:
+	var prev_quality := ArtStyle3D.quality
+	ArtStyle3D.apply_quality(ArtStyle3D.Quality.STANDARD)
+	PlatformInfo.mobile_override = 1
+	var phone: float = ArtStyle3D.render_scale_for(Vector2i(2532, 1170))
+	assert_almost_eq(2532.0 * 1170.0 * phone * phone, 1600.0 * 900.0, 1600.0 * 900.0 * 0.01,
+		"a phone panel renders 3D at the mobile Standard budget")
+	PlatformInfo.mobile_override = 0
+	assert_gt(ArtStyle3D.render_scale_for(Vector2i(2532, 1170)), phone,
+		"desktop keeps the roomier budget for the same window")
+	PlatformInfo.mobile_override = -1
+	ArtStyle3D.apply_quality(prev_quality)
+
+
+func test_frame_caps() -> void:
+	PlatformInfo.mobile_override = 1
+	assert_eq(SettingsManager.foreground_max_fps(), SettingsManager.MOBILE_MAX_FPS, "phones cap at 60")
+	PlatformInfo.mobile_override = 0
+	assert_eq(SettingsManager.foreground_max_fps(), 0, "desktop stays uncapped (vsync paces it)")
+	PlatformInfo.mobile_override = -1
+	var prev_fps := Engine.max_fps
+	var prev_cap: bool = SettingsManager.background_frame_cap
+	SettingsManager.background_frame_cap = true
+	SettingsManager._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_eq(Engine.max_fps, SettingsManager.BACKGROUND_MAX_FPS, "background window caps at 30")
+	SettingsManager._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	assert_eq(Engine.max_fps, 0, "focus restores the uncapped rate")
+	SettingsManager.background_frame_cap = false
+	SettingsManager._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_eq(Engine.max_fps, 0, "bench runs opt out")
+	SettingsManager.background_frame_cap = prev_cap
+	Engine.max_fps = prev_fps

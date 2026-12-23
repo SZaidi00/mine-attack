@@ -73,6 +73,8 @@ func _ready() -> void:
 		# without touching anything.
 		return
 	_apply_game_config(config)
+	# A bench window that loses focus must keep rendering at full rate.
+	SettingsManager.background_frame_cap = false
 
 	# The pilot must survive the scene swap, so parent it to the root window
 	# (change_scene_to_file only frees the current scene). Deferred: the root

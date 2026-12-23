@@ -41,6 +41,7 @@ var _physics_ms_total := 0.0
 var _gpu_ms_total := 0.0
 var _cpu_render_ms_total := 0.0
 var _draw_calls_total := 0.0
+var _primitives_total := 0.0
 var _frame_samples := 0
 var _bench_frames := 0
 const WARMUP_FRAMES := 300
@@ -460,6 +461,7 @@ func _sample_frame() -> void:
 		_gpu_ms_total += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 		_cpu_render_ms_total += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
 		_draw_calls_total += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		_primitives_total += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 		_frame_samples += 1
 	_frame_last_usec = now
 
@@ -478,10 +480,10 @@ func _frame_report() -> String:
 		if v > 33.3:
 			over_33 += 1
 	return ("BENCH frames [%s, %dx%d, 3D scale %.2f]: %d samples | wall avg %.2f ms p50 %.2f p95 %.2f p99 %.2f max %.2f | >33ms %d"
-		+ " | process %.2f ms physics %.2f ms | render cpu %.2f gpu %.2f ms | draw calls %.0f | nodes %d") % [
+		+ " | process %.2f ms physics %.2f ms | render cpu %.2f gpu %.2f ms | draw calls %.0f | tris %.0fk | nodes %d") % [
 		["potato", "standard", "fancy"][ArtStyle3D.quality], get_viewport().size.x, get_viewport().size.y,
 		get_viewport().scaling_3d_scale, n, total / n, sorted[n / 2], sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[n - 1], over_33,
 		_process_ms_total / _frame_samples, _physics_ms_total / _frame_samples,
 		_cpu_render_ms_total / _frame_samples, _gpu_ms_total / _frame_samples,
-		_draw_calls_total / _frame_samples, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		_draw_calls_total / _frame_samples, _primitives_total / _frame_samples / 1000.0, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 	]

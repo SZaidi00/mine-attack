@@ -13,6 +13,8 @@
 #   RUNS        space-separated subset of run names (default: all, below)
 #   RESOLUTION  window size (default 1920x1080; on a Retina Mac the window is
 #               backed by 2x pixels, which is the point of the Mac runs)
+#   GODOT_ARGS  extra engine flags, e.g. "--fullscreen" or
+#               "--rendering-driver vulkan" (word-split)
 #
 # Each run prints its BENCH lines into OUT_DIR/<name>.log; the summary table
 # at the end lists avg / p95 / p99 / max frame ms, frames over 33 ms (visible
@@ -84,8 +86,9 @@ for row in "${MATRIX[@]}"; do
 	# --fixed-fps keeps the sim deterministic (sim-seconds == frames/60);
 	# --disable-vsync lets frames run as fast as the machine can, so the
 	# wall-clock frame times measure real cost rather than the refresh cap.
+	# shellcheck disable=SC2086  # GODOT_ARGS is intentionally word-split.
 	"$GODOT" --path . --audio-driver Dummy --fixed-fps 60 --disable-vsync \
-		--resolution "$RESOLUTION" --log-file "$OUT_DIR/$name.log" \
+		--resolution "$RESOLUTION" ${GODOT_ARGS:-} --log-file "$OUT_DIR/$name.log" \
 		res://tools/capture/capture_driver.tscn -- "${args[@]}" >/dev/null 2>&1 || true
 done
 
