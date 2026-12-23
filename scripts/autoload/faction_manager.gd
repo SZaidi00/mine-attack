@@ -23,6 +23,7 @@ const ANYBODY: int = -1
 var player_faction_id: String = ""
 var enemy_faction_id: String = ""
 var third_faction_id: String = ""
+var fourth_faction_id: String = ""
 
 ## Team -> the sides that have scouted it (a set).
 var _identified: Dictionary = GameManager.per_team({})
@@ -32,10 +33,10 @@ func set_player_faction(faction_id: String) -> void:
 	player_faction_id = faction_id
 
 
-## The AI's faction is a hidden random pick each match. With three sides every
-## faction is on the map once, so only which rival is which stays hidden.
+## The AI's faction is a hidden random pick each match. With three sides or more
+## no faction is on the map twice while there are enough of them.
 func pick_random_enemy_faction() -> void:
-	if not GameManager.Team.THIRD in GameManager.teams:
+	if GameManager.teams.size() < 3:
 		enemy_faction_id = FACTIONS.keys()[randi() % FACTIONS.size()]
 		return
 	var others: Array = FACTIONS.keys()
@@ -43,10 +44,11 @@ func pick_random_enemy_faction() -> void:
 	others.shuffle()
 	enemy_faction_id = others[0]
 	third_faction_id = others[1]
+	fourth_faction_id = others[2] if others.size() > 2 else FACTIONS.keys().pick_random()
 
 
 func get_faction(team: GameManager.Team) -> FactionData:
-	return FACTIONS.get([player_faction_id, enemy_faction_id, third_faction_id][team])
+	return FACTIONS.get([player_faction_id, enemy_faction_id, third_faction_id, fourth_faction_id][team])
 
 
 ## Faction-modified purchase cost; base costs live in Constants.COSTS.

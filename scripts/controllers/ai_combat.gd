@@ -45,7 +45,7 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 	if GameManager.get_ai_smarts() >= 2 and threshold_override < 0:
 		var desperation_delay: float = _Constants.ENEMY_WAVE_DESPERATION_DELAY * GameManager.get_ai_wave_multiplier()
 		desperate = GameManager.match_time - ai._last_wave_launched_at >= desperation_delay
-		capped = EconomyManager.get_population(ai.team) >= _Constants.MAX_UNITS - 2
+		capped = EconomyManager.get_population(ai.team) >= GameManager.unit_limit() - 2
 		if desperate:
 			threshold = mini(threshold, _Constants.ENEMY_DESPERATE_WAVE_SIZE)
 	if total < threshold:

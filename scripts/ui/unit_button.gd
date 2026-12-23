@@ -146,8 +146,8 @@ func _update_state() -> void:
 	var cost: int = _train_cost()
 	var broke: bool = EconomyManager.get_coin(GameManager.Team.PLAYER) < cost
 	_problem = ""
-	if EconomyManager.get_population(GameManager.Team.PLAYER) >= _Constants.MAX_UNITS:
-		_problem = "Population full (%d/%d)" % [EconomyManager.get_population(GameManager.Team.PLAYER), _Constants.MAX_UNITS]
+	if EconomyManager.get_population(GameManager.Team.PLAYER) >= GameManager.unit_limit():
+		_problem = "Population full (%d/%d)" % [EconomyManager.get_population(GameManager.Team.PLAYER), GameManager.unit_limit()]
 	elif broke:
 		_problem = "Not enough gold (%d needed)" % cost
 	elif _get_player_building() == null:

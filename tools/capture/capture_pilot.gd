@@ -385,16 +385,16 @@ func _spawn_stress_units() -> void:
 	var scene: PackedScene = load("res://scenes/unit.tscn")
 	# Each team spawns on its own half so the bench load persists for the
 	# whole window instead of brawling to death at the midfield line.
-	# --round --battle: all three armies, around the crater.
-	var three_way: bool = GameManager.teams.size() > 2 and _config.get("battle", false)
+	# --round or --four with --battle: every army, around the crater.
+	var around_crater: bool = GameManager.teams.size() > 2 and _config.get("battle", false)
 	var sides: Array[GameManager.Team] = [GameManager.Team.PLAYER, GameManager.Team.ENEMY]
-	if three_way:
+	if around_crater:
 		sides = GameManager.teams
 	var cells := {}
 	for side in sides:
-		cells[side] = crater_cells(grid, side, n) if three_way else stress_cells(grid, side, n)
+		cells[side] = crater_cells(grid, side, n) if around_crater else stress_cells(grid, side, n)
 	# Fill every side up to n, its starting miners included.
-	n -= Unit.allies(get_tree(), GameManager.Team.PLAYER).size() if three_way else 0
+	n -= Unit.allies(get_tree(), GameManager.Team.PLAYER).size() if around_crater else 0
 	var spawned := 0
 	var type_idx := 0
 	while spawned < n * sides.size():

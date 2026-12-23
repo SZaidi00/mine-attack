@@ -2,15 +2,16 @@ extends Node
 ## Measures the round map's fairness rule on many seeds, on the paths the game
 ## itself finds. Exit code 1 when a map breaks it.
 ##
-##   godot --headless --path . res://tools/round_map_check.tscn -- [first seed] [count]
+##   godot --headless --path . res://tools/round_map_check.tscn -- [first seed] [count] [sides]
 
-const LIMIT := 0.05
+const LIMIT := 0.01  # above what the map itself allows
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var first: int = args[0].to_int() if args.size() > 0 else 0
 	var count: int = args[1].to_int() if args.size() > 1 else 200
+	var side_count: int = args[2].to_int() if args.size() > 2 else 3
 	var worst: Dictionary = {"keeps": 0.0, "mines": 0.0, "trees": 0.0, "gold": 0.0}
 	var shortest: float = INF
 	var longest: float = 0.0
@@ -18,7 +19,7 @@ func _ready() -> void:
 	var slowest: int = 0
 	for map_seed in range(first, first + count):
 		var began: int = Time.get_ticks_msec()
-		var map: RoundMap = RoundMap.roll(map_seed)
+		var map: RoundMap = RoundMap.roll(map_seed, side_count)
 		slowest = maxi(slowest, Time.get_ticks_msec() - began)
 		var grid: GridWorld = build_grid(map, map_seed)
 		var marches: Array[float] = []
@@ -26,7 +27,7 @@ func _ready() -> void:
 		for a in map.sides():
 			for b in map.sides():
 				if a != b:
-					marches.append(walk(grid, map.gate_cell(a), map._nearest_wall(b, map.gate_cell(a))))
+					marches.append(walk(grid, map.gate_cell(a), map._nearest_wall(b, map.gate_cell(a))) * (map.keep_walk - 4.0) / map._march_goal(a, b))
 			to_mine.append(walk(grid, map.gate_cell(a), map.mine_cell(a)))
 		var spread: Dictionary = {
 			"keeps": spread_of(marches), "mines": spread_of(to_mine), "trees": map.spread.trees, "gold": spread_of(to_gold(grid, map))}
@@ -34,7 +35,7 @@ func _ready() -> void:
 		longest = maxf(longest, marches.max())
 		for what: String in worst:
 			worst[what] = maxf(worst[what], spread[what])
-		if marches.max() == INF or spread.values().max() > LIMIT:
+		if marches.max() == INF or spread.values().max() > map.max_spread + LIMIT:
 			broken += 1
 			print("seed %d breaks the rule: %s" % [map_seed, spread])
 		grid.free()

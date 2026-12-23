@@ -171,7 +171,7 @@ func get_population(team: GameManager.Team) -> int:
 
 
 func can_add_population(team: GameManager.Team, amount: int) -> bool:
-	return _population[team] + amount <= _Constants.MAX_UNITS
+	return _population[team] + amount <= GameManager.unit_limit()
 
 
 func get_miner_level(team: GameManager.Team) -> int:

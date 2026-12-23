@@ -108,8 +108,8 @@ func _change_scene(pilot: Node) -> void:
 
 func _apply_game_config(config: Dictionary) -> void:
 	# Pin the world profile before the shell loads: the sim's _enter_tree
-	# applies the authored valley board, or the round map with --round.
-	GameManager.set_world_profile_request("round" if config.get("round", false) else "wide")
+	# applies the authored valley board, or the round map with --round (three sides) or --four.
+	GameManager.set_world_profile_request("round" if config.get("round", false) else "wide", config.get("side_count", 3))
 	# --random-layout: roll the HQ/mine placement from the seed like a real
 	# match; captures and benches keep the fixed authored layout otherwise.
 	GameManager.set_first_person_mode(config.has("first_person"))
@@ -187,6 +187,9 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				config.random_layout = true
 			"--round":
 				config.round = true
+			"--four":
+				config.round = true
+				config.side_count = 4
 			"--walk":
 				config.first_person = "walk"
 			"--play":

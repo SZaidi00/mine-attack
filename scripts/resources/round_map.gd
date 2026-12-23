@@ -1,38 +1,44 @@
 class_name RoundMap
 extends MapDefinition
-## The three-sided map: a round valley ringed by mountains, three keeps in a
-## triangle, a crater in the middle, and three mines side by side underground.
+## The map for three or four sides: a round valley ringed by mountains, the keeps
+## in a triangle or a square, a crater in the middle, and the mines side by side
+## underground.
 ##
 ## Everything is rolled from one seed. The layout is measured before it is
 ## accepted: the walks from keep to keep, keep to mine and keep to the nearest
-## trees come out the same length for every side (ROUND_MAX_SPREAD). Walking
+## trees come out the same length for every side (max_spread). Walking
 ## diagonally over square cells is not equally long in every direction, so a
-## triangle that looks even usually is not; the keeps are moved until it is.
+## triangle that looks even usually is not; the keeps are moved until it is. In a
+## square everyone has two near rivals and one across the crater.
 
 const _Constants = preload("res://scripts/autoload/constants.gd")
-const TEAMS: Array[GameManager.Team] = [
-	GameManager.Team.PLAYER, GameManager.Team.ENEMY, GameManager.Team.THIRD]
-const MIDDLE := Vector2i(0, -53)
 const _ATTEMPTS: int = 120
 const _ORTHO: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const _NONE := Vector2i(-9999, -9999)
 
+## In the order they sit around the crater.
+var teams: Array[GameManager.Team] = []
+var middle: Vector2i
+var rim: float
+var keep_walk: float
+var max_spread: float
 ## By team.
 var keeps: Array[Vector2i] = []
 var mines: Array[Vector2i] = []
-## The place of each side's mine underground: 0 west, 1 middle, 2 east.
-var mine_slots: Array[int] = [0, 1, 2]
+## The place of each side's mine underground, from west to east.
+var mine_slots: Array[int] = []
 ## Mountain cells of the surface (a set).
 var mountains: Dictionary = {}
-## Every tree, grouped: "home" and "crater" by team, "border" by the team that
-## the forest lies opposite of.
+## Every tree, grouped: "home" and "crater" by team, "border" one between
+## every two neighbours.
 var groves: Dictionary = {"home": [], "border": [], "crater": []}
-## The crater's centre: near the middle, where the walk from all three keeps is
+## The crater's centre: near the middle, where the walk from every keep is
 ## equally long.
-var crater: Vector2i = MIDDLE
+var crater: Vector2i
 ## Gold rocks in the crater: the same few turned towards each keep.
 var gold: Array[Vector2i] = []
-## Longest walk over shortest, minus one: keep to keep, to mine, to trees.
+## Longest walk over shortest, minus one: keep to keep (neighbours and across
+## the crater each among themselves), to mine, to trees.
 var spread: Dictionary = {}
 
 var _walker := AStarGrid2D.new()
@@ -41,11 +47,11 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## The map for a seed. The same seed always gives the same map.
-static func roll(layout_seed: int) -> RoundMap:
+static func roll(layout_seed: int, side_count: int = 3) -> RoundMap:
 	var best: RoundMap = null
 	var best_spread: float = INF
 	for attempt in range(_ATTEMPTS):
-		var map := RoundMap.new()
+		var map := RoundMap.new(side_count)
 		map._rng.seed = hash([layout_seed, attempt])
 		if not map._build():
 			continue
@@ -53,25 +59,34 @@ static func roll(layout_seed: int) -> RoundMap:
 		if worst < best_spread:
 			best = map
 			best_spread = worst
-		if worst <= _Constants.ROUND_MAX_SPREAD:
+		if worst <= map.max_spread:
 			break
 	if best == null:
 		push_error("RoundMap: no layout for seed %d" % layout_seed)
-		return roll(layout_seed + 1)
+		return roll(layout_seed + 1, side_count)
 	return best
 
 
-func _init() -> void:
-	grid_x_min = -_Constants.ROUND_X_MAX
-	grid_x_max = _Constants.ROUND_X_MAX
-	surface_rows = _Constants.ROUND_ROWS
+func _init(side_count: int = 3) -> void:
+	for side in range(side_count):
+		teams.append(side as GameManager.Team)
+		mine_slots.append(side)
+	var board: Dictionary = _Constants.ROUND_BOARDS[side_count]
+	grid_x_min = -board.x_max
+	grid_x_max = board.x_max
+	surface_rows = board.rows
+	middle = board.middle
+	crater = middle
+	rim = board.rim
+	keep_walk = board.keep_walk
+	max_spread = board.max_spread
 	last_row = _Constants.ROUND_BOTTOM
 
 
 # ─── Answers ───
 
 func sides() -> Array[GameManager.Team]:
-	return TEAMS
+	return teams
 
 
 func keep_cell(team: GameManager.Team) -> Vector2i:
@@ -84,14 +99,14 @@ func mine_cell(team: GameManager.Team) -> Vector2i:
 
 func shaft_column(team: GameManager.Team) -> int:
 	var span: Vector2i = mine_span(mine_slots[team])
-	return (span.x + span.y) / 2
+	return span.x + (span.y - span.x) / 2
 
 
 ## The side whose keep is nearest.
 func ground_owner(cell: Vector2i) -> int:
 	var best: int = NOBODY
 	var best_d: int = 0x7fffffff
-	for team in TEAMS:
+	for team in teams:
 		var d: int = (cell - _center(keeps[team])).length_squared()
 		if d < best_d:
 			best_d = d
@@ -102,7 +117,7 @@ func ground_owner(cell: Vector2i) -> int:
 func mine_owner(cell: Vector2i) -> int:
 	if cell.y < 1 or cell.y > _Constants.GRID_Y_MAX:
 		return NOBODY
-	for team in TEAMS:
+	for team in teams:
 		var span: Vector2i = mine_span(mine_slots[team])
 		if cell.x >= span.x and cell.x <= span.y:
 			return team
@@ -114,7 +129,7 @@ func may_build_at(team: GameManager.Team, cell: Vector2i) -> bool:
 
 
 func home_direction(team: GameManager.Team) -> Vector2:
-	return Vector2(_center(keeps[team]) - MIDDLE).normalized()
+	return Vector2(_center(keeps[team]) - middle).normalized()
 
 
 ## Rivals come from two sides here, past the middle: guard the back instead.
@@ -123,7 +138,7 @@ func guard_direction(team: GameManager.Team) -> Vector2:
 
 
 func gate_direction(team: GameManager.Team) -> int:
-	return -1 if _center(keeps[team]).x > MIDDLE.x else 1
+	return -1 if _center(keeps[team]).x > middle.x else 1
 
 
 ## The line lies square across the way to the middle.
@@ -158,10 +173,11 @@ func is_road(cell: Vector2i) -> bool:
 # ─── Underground ───
 
 ## First and last column of the mine in a slot.
-static func mine_span(slot: int) -> Vector2i:
+func mine_span(slot: int) -> Vector2i:
+	var count: int = teams.size()
 	var wall: int = _Constants.ROUND_WALL_THICKNESS
-	var first: int = -_Constants.ROUND_X_MAX + _Constants.ROUND_TUNNEL_WIDTH + wall
-	var width: int = (-2 * first + 1 - 2 * wall) / 3
+	var first: int = grid_x_min + _Constants.ROUND_TUNNEL_WIDTH + wall
+	var width: int = (-2 * first + 1 - (count - 1) * wall) / count
 	var start: int = first + slot * (width + wall)
 	return Vector2i(start, start + width - 1)
 
@@ -170,29 +186,34 @@ static func mine_span(slot: int) -> Vector2i:
 ## two outer mines meet in the ring tunnel, which has a plug at each end; the
 ## plugs are one wall.
 func mine_walls() -> Array[Dictionary]:
-	var by_slot: Array[int] = [0, 0, 0]
-	for team in TEAMS:
+	var last: int = teams.size() - 1
+	var by_slot: Array[int] = []
+	by_slot.resize(teams.size())
+	for team in teams:
 		by_slot[mine_slots[team]] = team
 	var out: Array[Dictionary] = []
-	for slot in range(2):
+	for slot in range(last):
 		out.append({
 			"teams": [by_slot[slot], by_slot[slot + 1]],
 			"columns": range(mine_span(slot).y + 1, mine_span(slot + 1).x),
 		})
 	var wall: int = _Constants.ROUND_WALL_THICKNESS
 	out.append({
-		"teams": [by_slot[2], by_slot[0]],
-		"columns": range(mine_span(0).x - wall, mine_span(0).x) + range(mine_span(2).y + 1, mine_span(2).y + 1 + wall),
+		"teams": [by_slot[last], by_slot[0]],
+		"columns": range(mine_span(0).x - wall, mine_span(0).x) + range(mine_span(last).y + 1, mine_span(last).y + 1 + wall),
 	})
 	return out
 
 
-## All three mines hold the same rock, so nobody starts on richer ground.
+## All mines hold the same rock, so nobody starts on richer ground.
 func twin_columns(x: int) -> Array[int]:
 	var first: Vector2i = mine_span(0)
 	if x < first.x or x > first.y:
 		return []
-	return [x, x + mine_span(1).x - first.x, x + mine_span(2).x - first.x]
+	var out: Array[int] = []
+	for slot in range(teams.size()):
+		out.append(x + mine_span(slot).x - first.x)
+	return out
 
 
 func wall_distance(x: int) -> int:
@@ -202,7 +223,7 @@ func wall_distance(x: int) -> int:
 
 func mine_copies() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for team in TEAMS:
+	for team in teams:
 		out.append({"team": team, "flip": 1, "shift": mine_span(mine_slots[team]).x - mine_span(0).x})
 	return out
 
@@ -253,7 +274,7 @@ func random_surface_cell() -> Vector2i:
 ## along the bottom, under a layer of rock.
 func is_ring_tunnel(cell: Vector2i) -> bool:
 	return cell.y >= 1 and cell.y <= last_row and (
-		absi(cell.x) > _Constants.ROUND_X_MAX - _Constants.ROUND_TUNNEL_WIDTH
+		absi(cell.x) > grid_x_max - _Constants.ROUND_TUNNEL_WIDTH
 		or cell.y > last_row - _Constants.ROUND_TUNNEL_WIDTH)
 
 
@@ -267,7 +288,7 @@ func _build() -> bool:
 	_draw_roads()
 	if not _plant():
 		return false
-	for slot in range(2, 0, -1):
+	for slot in range(teams.size() - 1, 0, -1):
 		var other: int = _rng.randi_range(0, slot)
 		var kept: int = mine_slots[slot]
 		mine_slots[slot] = mine_slots[other]
@@ -289,31 +310,37 @@ func _raise_mountains() -> void:
 	_walker.update()
 	for y in range(surface_top(), 1):
 		for x in range(grid_x_min, grid_x_max + 1):
-			var from_middle := Vector2(x - MIDDLE.x, y - MIDDLE.y)
+			var from_middle := Vector2(x - middle.x, y - middle.y)
 			var bump: float = 0.0
 			for wave in waves:
 				bump += sin(from_middle.angle() * wave.x + wave.y) * wave.z
-			var rim: float = _Constants.ROUND_RIM + bump / total * 1.6 * _Constants.ROUND_RIM_WOBBLE
-			if y == 0 or from_middle.length() > rim:
+			var edge: float = rim + bump / total * 1.6 * _Constants.ROUND_RIM_WOBBLE
+			if y == 0 or from_middle.length() > edge:
 				mountains[Vector2i(x, y)] = true
 				_walker.set_point_solid(Vector2i(x, y), true)
 
 
-## Three keeps on a circle, turned any way. The walks between them are evened
+## The keeps on a circle, turned any way. The walks between them are evened
 ## out by nudging one keep at a time.
 func _place_keeps() -> bool:
 	var turn: float = _rng.randf() * TAU
-	# Walks run up to 8% longer than the straight line, 5% on average.
-	var radius: float = _Constants.ROUND_KEEP_WALK / 1.05 / sqrt(3.0)
-	for team in TEAMS:
-		var at := Vector2(MIDDLE) + Vector2.from_angle(turn + team * TAU / 3.0) * radius
+	# Walks run up to 8% longer than the straight line, 5% on average. In a square
+	# it is the same for all four sides, so it can be allowed for.
+	var longer: float = 1.05
+	if teams.size() == 4:
+		var side: float = fposmod(turn + PI / 4.0, PI / 2.0)
+		side = minf(side, PI / 2.0 - side)
+		longer = cos(side) + (sqrt(2.0) - 1.0) * sin(side)
+	var radius: float = keep_walk / longer / (2.0 * sin(PI / teams.size()))
+	for team in teams:
+		var at := Vector2(middle) + Vector2.from_angle(turn + team * TAU / teams.size()) * radius
 		keeps.append(Vector2i(at.round()) + Vector2i(0, 3))
 	var off: float = _keep_error()
 	for _step in range(60):
 		if off < 0.5:
 			break
 		var better := false
-		for team in TEAMS:
+		for team in teams:
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					var was: Vector2i = keeps[team]
@@ -326,7 +353,7 @@ func _place_keeps() -> bool:
 						keeps[team] = was
 		if not better:
 			break
-	for team in TEAMS:
+	for team in teams:
 		var keep: Rect2i = footprint(keeps[team])
 		for y in range(keep.position.y - 1, keep.end.y + 1):
 			for x in range(keep.position.x - 1, keep.end.x + 1):
@@ -334,21 +361,49 @@ func _place_keeps() -> bool:
 					return false
 		_walker.fill_solid_region(keep, true)
 	# Cheap to turn down here; the trees are what takes time.
-	return _spread(_marches()) <= _Constants.ROUND_MAX_SPREAD
+	return _spread(_marches()) <= max_spread
 
 
-## How far the six marches (each keep's gate to each rival's walls) are from
-## the length they should have, plus a pull toward an even ring.
+## How far the marches (each keep's gate to each rival's walls) are from the
+## length they should have, plus a pull toward an even ring.
 func _keep_error() -> float:
+	if teams.size() > 3:
+		return _square_error()
 	var worst: float = 0.0
-	for a in TEAMS:
-		for b in TEAMS:
+	for a in teams:
+		for b in teams:
 			if a != b:
-				worst = maxf(worst, absf(_straight(gate_cell(a), _nearest_wall(b, gate_cell(a))) - _Constants.ROUND_KEEP_WALK + 4.0))
-	for team in TEAMS:
-		var out: float = Vector2(_center(keeps[team]) - MIDDLE).length()
-		worst += maxf(0.0, out - (_Constants.ROUND_RIM - _Constants.ROUND_RIM_WOBBLE - 6.0))
+				worst = maxf(worst, absf(_straight(gate_cell(a), _nearest_wall(b, gate_cell(a))) - _march_goal(a, b)))
+	for team in teams:
+		var out: float = Vector2(_center(keeps[team]) - middle).length()
+		worst += maxf(0.0, out - (rim - _Constants.ROUND_RIM_WOBBLE - 6.0))
 	return worst
+
+
+## The same for a square. No single keep can even out all twelve marches, so here
+## every one of them counts, not just the worst, and they only have to agree
+## with each other: all may come out a little longer or shorter.
+func _square_error() -> float:
+	var off: Array[float] = []
+	var mean: float = 0.0
+	for a in teams:
+		for b in teams:
+			if a != b:
+				off.append((_straight(gate_cell(a), _nearest_wall(b, gate_cell(a))) / _march_goal(a, b) - 1.0) * keep_walk)
+				mean += off[-1] / 12.0
+	var squares: float = 0.0
+	for one in off:
+		squares += (one - mean) * (one - mean)
+	var error: float = sqrt(squares / 12.0) + absf(mean) * 0.1
+	for team in teams:
+		error += maxf(0.0, Vector2(_center(keeps[team]) - middle).length() - (rim - _Constants.ROUND_RIM_WOBBLE - 6.0))
+	return error
+
+
+## A neighbour's keep is keep_walk away, the one across the crater further.
+func _march_goal(a: GameManager.Team, b: GameManager.Team) -> float:
+	var apart: float = sin(PI * absi(a - b) / teams.size()) / sin(PI / teams.size())
+	return keep_walk * apart - 4.0
 
 
 func _nearest_wall(team: GameManager.Team, from: Vector2i) -> Vector2i:
@@ -361,7 +416,7 @@ func _nearest_wall(team: GameManager.Team, from: Vector2i) -> Vector2i:
 func _place_mines() -> bool:
 	var walk: float = _rng.randf_range(_Constants.ROUND_MINE_WALK.x, _Constants.ROUND_MINE_WALK.y)
 	var angle: float = deg_to_rad(_rng.randf_range(35.0, 150.0)) * (1.0 if _rng.randf() < 0.5 else -1.0)
-	for team in TEAMS:
+	for team in teams:
 		var gate: Vector2i = gate_cell(team)
 		var want: Vector2 = (-home_direction(team)).rotated(angle)
 		var best: Vector2i = _NONE
@@ -399,8 +454,8 @@ func _is_mine_site(cell: Vector2i, team: GameManager.Team) -> bool:
 var _lanes: Dictionary = {}
 
 func _draw_roads() -> void:
-	for a in TEAMS:
-		for b in TEAMS:
+	for a in teams:
+		for b in teams:
 			if a < b:
 				_lane(gate_cell(a), gate_cell(b), 2, false)
 		_lane(gate_cell(a), crater, 2, true)
@@ -432,13 +487,13 @@ func _cells(rect: Rect2i) -> Array[Vector2i]:
 func _plant() -> bool:
 	var bend_a: float = _rng.randf() * TAU
 	var bend_b: float = _rng.randf() * TAU
-	for team in TEAMS:
+	for team in teams:
 		if not _plant_home(team, bend_a, bend_b):
 			return false
-	for team in TEAMS:
+	for team in teams:
 		if not _plant_border(team, bend_b, bend_a):
 			return false
-	for team in TEAMS:
+	for team in teams:
 		if not _plant_crater(team):
 			return false
 	_scatter_gold()
@@ -469,17 +524,17 @@ func _plant_home(team: GameManager.Team, bend_a: float, bend_b: float) -> bool:
 	return false
 
 
-## The forest between the two rivals of `team`, out toward the mountains, as
+## The forest between the next two keeps around the ring, out toward the mountains, as
 ## far from one as from the other.
 func _plant_border(team: GameManager.Team, bend_a: float, bend_b: float) -> bool:
-	var a: GameManager.Team = TEAMS[(team + 1) % 3]
-	var b: GameManager.Team = TEAMS[(team + 2) % 3]
+	var a: GameManager.Team = teams[(team + 1) % teams.size()]
+	var b: GameManager.Team = teams[(team + 2) % teams.size()]
 	var out: Vector2 = (home_direction(a) + home_direction(b)).normalized()
 	var best: Array[Vector2i] = []
 	var best_gap: float = 3.0
 	for along: int in [0, -2, 2, -4, 4, -6, 6]:
-		for depth: int in [33, 30, 36]:
-			var site := Vector2i((Vector2(MIDDLE) + out * depth + out.orthogonal() * along).round())
+		for short: int in [13, 16, 10]:
+			var site := Vector2i((Vector2(middle) + out * (rim - short) + out.orthogonal() * along).round())
 			var cells: Array[Vector2i] = _grove(site, _Constants.ROUND_BORDER_TREES, bend_a, bend_b)
 			if cells.is_empty():
 				continue
@@ -500,7 +555,7 @@ func _place_crater() -> void:
 	var best: float = INF
 	for dy in range(-10, 11):
 		for dx in range(-10, 11):
-			var cell: Vector2i = MIDDLE + Vector2i(dx, dy)
+			var cell: Vector2i = middle + Vector2i(dx, dy)
 			var uneven: float = _spread(_straight_walks([cell])) + Vector2(dx, dy).length() * 0.0005
 			if uneven < best:
 				best = uneven
@@ -510,7 +565,7 @@ func _place_crater() -> void:
 ## Per side, the average walk over open ground to some cells.
 func _straight_walks(cells: Array[Vector2i]) -> Array[float]:
 	var out: Array[float] = []
-	for team in TEAMS:
+	for team in teams:
 		var sum: float = 0.0
 		for cell in cells:
 			sum += _straight(gate_cell(team), cell)
@@ -539,8 +594,8 @@ func _plant_crater(team: GameManager.Team) -> bool:
 func _scatter_gold() -> void:
 	for i in range(_Constants.ROUND_CRATER_GOLD):
 		var reach: float = _rng.randf_range(2.0, _Constants.ROUND_CRATER_RADIUS - 1.0)
-		var turn: float = _rng.randf_range(-PI / 3.0, PI / 3.0)
-		for team in TEAMS:
+		var turn: float = _rng.randf_range(-1.0, 1.0) * PI / teams.size()
+		for team in teams:
 			var spot := Vector2i((Vector2(crater) + home_direction(team).rotated(turn) * reach).round())
 			while spot in gold:
 				spot += Vector2i(Vector2(spot - crater).normalized().round())
@@ -596,10 +651,12 @@ func _is_blocked(cell: Vector2i) -> bool:
 
 
 func _measure() -> bool:
+	for rock in gold:  # in the way of a march across the crater
+		_walker.set_point_solid(rock, true)
 	var marches: Array[float] = _marches()
 	var to_mine: Array[float] = []
 	var to_trees: Array[float] = []
-	for a in TEAMS:
+	for a in teams:
 		to_mine.append(_walk(gate_cell(a), mines[a]))
 		to_trees.append(_walk_to_trees(gate_cell(a), groves.home[a]))
 	for walks: Array[float] in [marches, to_mine, to_trees]:
@@ -610,13 +667,14 @@ func _measure() -> bool:
 	return true
 
 
-## Every keep's gate to every rival's walls.
+## Every keep's gate to every rival's walls. Marches across the crater count
+## as if they were to a neighbour, so all of them can be compared.
 func _marches() -> Array[float]:
 	var out: Array[float] = []
-	for a in TEAMS:
-		for b in TEAMS:
+	for a in teams:
+		for b in teams:
 			if a != b:
-				out.append(_walk(gate_cell(a), _nearest_wall(b, gate_cell(a))))
+				out.append(_walk(gate_cell(a), _nearest_wall(b, gate_cell(a))) * (keep_walk - 4.0) / _march_goal(a, b))
 	return out
 
 

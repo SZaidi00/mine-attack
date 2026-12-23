@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Prefers, in this order of weight: the rival that looked strongest (nobody
 ## may run away with the match), a keep that is nearly down, and whoever hurt us
-## last. Leaves a rival alone while the other one is at its gates. It only knows
+## last. Of two alike it takes the nearer one. Leaves a rival alone while another
+## one is at its gates. It only knows
 ## what its own units have seen. A choice stands for RIVAL_COMMIT_SEC, and until
 ## the wave that is out has come to its end.
 
@@ -52,7 +53,8 @@ func score(rival: GameManager.Team) -> float:
 	var keep: Node2D = _keep(rival)
 	if keep != null and ai._grid.is_remembered_by(ai.team, keep.global_position):
 		worth += (1.0 - float(keep.get("_hp")) / float(keep.get("max_hp"))) * _Constants.RIVAL_WEIGHT_WEAK_KEEP
-	if share < _Constants.RIVAL_LEADER_SHARE:
+	worth -= (_march(rival) - 1.0) * _Constants.RIVAL_WEIGHT_FAR
+	if share * GameManager.enemies_of(ai.team).size() < _Constants.RIVAL_LEADER_LEAD:
 		worth -= _besieged(rival) * _Constants.RIVAL_WEIGHT_DOGPILE
 	return worth
 
@@ -60,8 +62,9 @@ func score(rival: GameManager.Team) -> float:
 ## Before anything is known the sides go around in a ring, so that every side
 ## starts out with exactly one attacker. Which way round depends on the map.
 func _neighbor(rivals: Array[GameManager.Team]) -> GameManager.Team:
-	var step: int = 1 if GameManager.map_seed % 2 == 0 else 2
-	var next: int = (ai.team + step) % 3
+	var sides: int = GameManager.teams.size()
+	var step: int = 1 if GameManager.map_seed % 2 == 0 else sides - 1
+	var next: int = (ai.team + step) % sides
 	return next as GameManager.Team if next in rivals else rivals[0]
 
 
@@ -89,10 +92,21 @@ func _share(amounts: Dictionary, rival: GameManager.Team) -> float:
 	var total: float = 0.0
 	for other in GameManager.enemies_of(ai.team):
 		total += amounts.get(other, 0.0)
-	return amounts.get(rival, 0.0) / total if total > 0.0 else 0.5
+	return amounts.get(rival, 0.0) / total if total > 0.0 else 1.0 / GameManager.enemies_of(ai.team).size()
 
 
-## How much of the other rival's known army stands nearer to this rival's keep
+## The way to this rival's keep, next to the way to the nearest one's. Rounded:
+## keeps that count as equally far are a cell or so apart.
+func _march(rival: GameManager.Team) -> float:
+	var layout: MapDefinition = GridWorld.layout
+	var home := Vector2(layout.keep_cell(ai.team))
+	var nearest: float = INF
+	for other in GameManager.enemies_of(ai.team):
+		nearest = minf(nearest, home.distance_to(layout.keep_cell(other)))
+	return snappedf(home.distance_to(layout.keep_cell(rival)) / nearest, 0.1)
+
+
+## How much of the other rivals' known armies stands nearer to this rival's keep
 ## than to its own, 0..1.
 func _besieged(rival: GameManager.Team) -> float:
 	var here: Node2D = _keep(rival)

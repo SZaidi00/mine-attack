@@ -8,6 +8,7 @@ const DEBUG_SEED: int = 12345
 const STARTING_COIN: int = 500
 const STARTING_MINERS: int = 2
 const MAX_UNITS: int = 100
+const MAX_UNITS_FOUR_SIDES: int = 75  # four full armies would be 400 units at once
 # The training queue is uncapped — limited only by coin and population.
 # Welfare trickle (EconomyManager): a team with zero living miners and not
 # enough coin to buy one gains WELFARE_COIN every WELFARE_INTERVAL seconds of
@@ -982,8 +983,9 @@ const RIVAL_SWITCH_MARGIN: float = 0.15    # the other one must score this much 
 const RIVAL_WEIGHT_STRENGTH: float = 1.0   # share of the fighters seen
 const RIVAL_WEIGHT_WEAK_KEEP: float = 0.8  # share of the keep's hit points gone
 const RIVAL_WEIGHT_REVENGE: float = 0.5    # share of the damage we took lately
+const RIVAL_WEIGHT_FAR: float = 0.4        # per extra length of march, next to the nearest rival's
 const RIVAL_WEIGHT_DOGPILE: float = 0.6    # share of the other rival's army at its gates
-const RIVAL_LEADER_SHARE: float = 0.65     # this strong: no mercy, dogpile or not
+const RIVAL_LEADER_LEAD: float = 1.3       # this many times an even share: no mercy, dogpile or not
 const RIVAL_STRENGTH_FADE: float = 0.99    # per second without a look at the army
 const RIVAL_SIEGE_MIN_UNITS: int = 3
 const RIVAL_GRUDGE_SEC: float = 60.0       # damage counts for revenge about this long
@@ -1000,20 +1002,23 @@ const GRID_X_MAX: int = 70
 const GRID_Y_MIN: int = 0
 const GRID_Y_MAX: int = 21
 
-# ─── ROUND MAP (three sides, RoundMap) ───
-# A round valley with three keeps in a triangle around a crater. Distances are
-# in cells; walks are measured along the path a unit really takes.
-const ROUND_X_MAX: int = 66            # the board spans -66..66
-const ROUND_ROWS: int = 104            # surface rows
+# ─── ROUND MAP (three or four sides, RoundMap) ───
+# A round valley with the keeps in a triangle or a square around a crater.
+# Distances are in cells; walks are measured along the path a unit really takes.
+## By number of sides. The board spans -x_max..x_max and `rows` of surface, `rim`
+## is the valley's radius, `keep_walk` the way to a neighbour's keep. The longest
+## walk may exceed the shortest by `max_spread`: every gate faces the same way, so
+## in a square a march north is up to three cells shorter than the one back.
+const ROUND_BOARDS: Dictionary = {
+	3: { "x_max": 66, "rows": 104, "middle": Vector2i(0, -53), "rim": 46.0, "keep_walk": 66.0, "max_spread": 0.04 },
+	4: { "x_max": 73, "rows": 116, "middle": Vector2i(0, -59), "rim": 52.0, "keep_walk": 62.0, "max_spread": 0.055 },
+}
 const ROUND_BOTTOM: int = 24           # mines down to row 21, then rock, then the ring tunnel
-const ROUND_RIM: float = 46.0          # valley radius
 const ROUND_RIM_WOBBLE: float = 2.4    # how far the mountains push in or out
-const ROUND_KEEP_WALK: float = 66.0    # keep to keep
 const ROUND_MINE_WALK := Vector2(8.0, 13.0)  # keep to own mine, rolled per map
 const ROUND_GROVE_WALK: float = 8.0    # keep to the first tree of the home grove
-const ROUND_MAX_SPREAD: float = 0.04   # longest walk may exceed the shortest by this
 const ROUND_HOME_TREES: int = 14
-const ROUND_BORDER_TREES: int = 40     # one forest between each pair of keeps
+const ROUND_BORDER_TREES: int = 40     # one forest between two neighbours
 const ROUND_CRATER_TREES: int = 3      # per side
 ## Gold rocks in the crater, per side. They run out. The gold lies loose, so a
 ## bag holds several times what it does in the mine: that is what makes the
@@ -1022,7 +1027,7 @@ const ROUND_CRATER_GOLD: int = 3
 const ROUND_CRATER_GOLD_COIN: int = 180
 const ROUND_CRATER_GOLD_HP: int = 240
 const ROUND_CRATER_GOLD_BAGS: int = 3
-## Three-faction matches only: gold delivered at the keep, times this. They last
+## Matches with three sides or more: gold delivered at the keep, times this. They last
 ## long enough for Brute's thin economy to lose them.
 const ROUND_FACTION_INCOME: Dictionary = { "brute": 1.2 }
 const ROUND_CRATER_RADIUS: float = 7.0

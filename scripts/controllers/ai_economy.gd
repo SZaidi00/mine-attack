@@ -102,7 +102,7 @@ func _run_economy() -> void:
 	# The floor is 5, not bare subsistence: a culled-to-nothing economy
 	# rebuilds a wiped wave far too slowly (welfare needs ZERO living miners,
 	# so a broke AI with idle miners gets nothing) and stalls the late game.
-	if population >= _Constants.MAX_UNITS - 2 and miners > 5:
+	if population >= GameManager.unit_limit() - 2 and miners > 5:
 		_cull_miners(miners - 5)
 		miners = _count_miners()
 
@@ -111,7 +111,7 @@ func _run_economy() -> void:
 	# The match's rolled opener shifts the quota (boom expands first, rush
 	# skimps on miners to field fighters sooner).
 	var queue: Array = building.call("get_queue")
-	if queue.size() < 3 and population < _Constants.MAX_UNITS:
+	if queue.size() < 3 and population < GameManager.unit_limit():
 		coin = EconomyManager.get_coin(ai.team)
 		var miner_target: int = 5 + level * 2 + int(GameManager.get_ai_opener_data(ai.team).miner_delta)
 		miner_target = maxi(3, miner_target)

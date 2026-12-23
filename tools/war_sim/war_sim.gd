@@ -23,6 +23,7 @@ var _seeds: Array[int] = []
 var _difficulty: int = 1
 var _cap: float = 1800.0
 var _clock: bool = true
+var _side_count: int = 3
 var _round := false
 var _sides: Array[GameManager.Team] = []
 ## Side -> second it was knocked out.
@@ -83,6 +84,9 @@ func _ready() -> void:
 				_clock = false
 			"--round":
 				_round = true
+			"--four":
+				_round = true
+				_side_count = 4
 		i += 1
 	GameManager.game_over.connect(_on_game_over)
 	_next.call_deferred()
@@ -94,25 +98,25 @@ func _next() -> void:
 		return
 	_seed = _seeds.pop_front()
 	seed(_seed)
-	_peak = [0, 0, 0]
+	_peak = [0, 0, 0, 0]
 	_phase_hp = {}
-	_built = [{}, {}, {}]
-	_first = [{}, {}, {}]
+	_built = [{}, {}, {}, {}]
+	_first = [{}, {}, {}, {}]
 	_out = {}
-	_fought = [[], [], []]
+	_fought = [[], [], [], []]
 	_finishing = false
 	_samples = []
 	_next_sample = 60.0
-	_states = [{}, {}, {}]
+	_states = [{}, {}, {}, {}]
 	GameManager.set_first_person_mode(true)
 	GameManager.set_endless_mode(false)
 	GameManager.set_difficulty(_difficulty as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(false)
-	GameManager.set_world_profile_request("round" if _round else "wide")
+	GameManager.set_world_profile_request("round" if _round else "wide", _side_count)
 	_sides = GameManager.teams
 	GameManager.set_random_layout_request(true)
 	GameManager.set_map_seed(_seed)
-	FactionManager.set_player_faction(["arcane", "brute", "industrial"][randi() % 3])
+	FactionManager.set_player_faction(FactionManager.FACTIONS.keys()[randi() % FactionManager.FACTIONS.size()])
 	FactionManager.pick_random_enemy_faction()
 	if _factions.size() == 2:
 		FactionManager.set_player_faction(_factions[0])
@@ -219,7 +223,7 @@ func _built_counts(t: int) -> Dictionary:
 
 
 func _on_game_over(winner: GameManager.Team) -> void:
-	_finish(["friendly", "enemy", "third"][winner], false)
+	_finish(["friendly", "enemy", "third", "fourth"][winner], false)
 
 
 func _finish(winner: String, timeout: bool) -> void:

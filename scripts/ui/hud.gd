@@ -203,7 +203,7 @@ func _ready() -> void:
 		player_building.hp_changed.connect(_on_building_hp_changed.bind(player_building))
 		if not player_building.destroyed.is_connected(_on_player_building_destroyed):
 			player_building.destroyed.connect(_on_player_building_destroyed.bind(player_building))
-	_updates.build_third_side_readout()
+	_updates.build_rival_readouts()
 	for keep in get_tree().get_nodes_in_group("buildings"):
 		if keep.get("team") != GameManager.Team.PLAYER:
 			keep.hp_changed.connect(_on_building_hp_changed.bind(keep))
@@ -579,7 +579,7 @@ func _on_economy_changed(team: GameManager.Team) -> void:
 	_coin_label.text = "%d" % EconomyManager.get_coin(team)
 	_timber_label.text = "%d" % EconomyManager.get_timber(team)
 	_miner_level_label.text = "L%d" % EconomyManager.get_miner_level(team)
-	_unit_count_label.text = "%d/%d" % [EconomyManager.get_population(team), _Constants.MAX_UNITS]
+	_unit_count_label.text = "%d/%d" % [EconomyManager.get_population(team), GameManager.unit_limit()]
 
 
 func _on_building_hp_changed(current: int, maximum: int, building: Node2D) -> void:

@@ -384,8 +384,8 @@ func _on_phase_changed(level: int) -> void:
 
 func _run_radio() -> void:
 	_announce_wave(commander, "Our wave is marching. Go with them")
-	for path: String in ["/root/Main/AIController", "/root/Main/ThirdCommander"]:
-		var enemy_ai := get_node_or_null(path) as AIController
+	for path: String in ["AIController", "ThirdCommander", "FourthCommander"]:
+		var enemy_ai := get_node_or_null("/root/Main/" + path) as AIController
 		if enemy_ai != null and GameManager.rival_of(enemy_ai.team) == GameManager.Team.PLAYER \
 				and _enemy_wave_in_sight(enemy_ai.team):
 			_announce_wave(enemy_ai, "Enemy wave coming in. Hold the line")

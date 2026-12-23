@@ -62,6 +62,8 @@ const TEAM_THIRD := Color("#9B5DE5")
 ## Purple and blue look alike to many colorblind players; pale yellow is far
 ## from both blue and the enemy's orange in brightness as well as hue.
 const TEAM_THIRD_COLORBLIND := Color("#F7EE8A")
+const TEAM_FOURTH := Color("#3FBF5A")
+const TEAM_FOURTH_COLORBLIND := Color("#E58AC0")
 
 const RIM_STRENGTH: float = 0.5
 const RIM_TINT: float = 0.6
@@ -300,6 +302,8 @@ static func team_color(team: int) -> Color:
 	var colorblind: bool = SettingsManager.get_colorblind()
 	if team == GameManager.Team.THIRD:
 		return TEAM_THIRD_COLORBLIND if colorblind else TEAM_THIRD
+	if team == GameManager.Team.FOURTH:
+		return TEAM_FOURTH_COLORBLIND if colorblind else TEAM_FOURTH
 	return TEAM_ENEMY_COLORBLIND if colorblind else TEAM_ENEMY
 
 

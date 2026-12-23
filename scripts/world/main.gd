@@ -4,7 +4,7 @@ const DEFAULT_MAP: MapDefinition = preload("res://scripts/resources/maps/default
 const LEGACY_MAP: MapDefinition = preload("res://scripts/resources/maps/legacy.tres")
 
 ## How the scene names each side's nodes.
-const SIDE_NAMES: Array[String] = ["Player", "Enemy", "Third"]
+const SIDE_NAMES: Array[String] = ["Player", "Enemy", "Third", "Fourth"]
 
 # The authored wide board; a derived scene may override the export, and the
 # "wide" request keeps it. Only an explicit "legacy" launch intent swaps in
@@ -23,7 +23,7 @@ func _enter_tree() -> void:
 	if map_definition == null:
 		map_definition = DEFAULT_MAP
 	if GameManager.world_profile_request == "round":
-		map_definition = RoundMap.roll(_resolve_seed())
+		map_definition = RoundMap.roll(_resolve_seed(), GameManager.teams.size())
 	elif GameManager.random_layout_request and GameManager.world_profile_request != "legacy":
 		# Random HQ / mine placement per side, rolled from the map seed so a
 		# pinned seed replays the same layout.
@@ -35,8 +35,8 @@ func _enter_tree() -> void:
 	# Buildings keep their cell-corner origin; mine entries honor the profile
 	# (cell-centered on the surface band for wide, corner-origin row-0 cells
 	# for the legacy main layout).
-	if GameManager.Team.THIRD in GameManager.teams:
-		_add_third_side()
+	for team in GameManager.teams.slice(2):
+		_add_side(team)
 	for team in GameManager.teams:
 		var side: String = SIDE_NAMES[team]
 		_place_layout_node("World/%sBuilding" % side, map_definition.keep_cell(team), false)
@@ -53,20 +53,20 @@ func _resolve_seed() -> int:
 	return GameManager.map_seed
 
 
-## The scene holds two sides; the round map brings a third keep, mine entrance
-## and commander.
-func _add_third_side() -> void:
+## The scene holds two sides; every further one brings its own keep, mine
+## entrance and commander.
+func _add_side(team: GameManager.Team) -> void:
 	var keep: Node2D = preload("res://scenes/building.tscn").instantiate()
-	keep.name = "ThirdBuilding"
-	keep.team = GameManager.Team.THIRD
+	keep.name = SIDE_NAMES[team] + "Building"
+	keep.team = team
 	$World.add_child(keep)
 	var entry: Node2D = preload("res://scenes/mine_entry.tscn").instantiate()
-	entry.name = "ThirdMineEntry"
-	entry.team = GameManager.Team.THIRD
+	entry.name = SIDE_NAMES[team] + "MineEntry"
+	entry.team = team
 	$World.add_child(entry)
 	var commander := AIController.new()
-	commander.name = "ThirdCommander"
-	commander.team = GameManager.Team.THIRD
+	commander.name = SIDE_NAMES[team] + "Commander"
+	commander.team = team
 	get_node("AIController").add_sibling.call_deferred(commander)
 
 
