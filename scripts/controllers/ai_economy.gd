@@ -118,7 +118,7 @@ func _run_economy() -> void:
 		# Industrial (Revamp Phase 8): fast expand — a bigger mining crew.
 		var faction: FactionData = FactionManager.get_faction(ai.team)
 		if faction != null and faction.faction_id == "industrial":
-			miner_target += 2
+			miner_target += 1
 		# Interleave: never queue a miner behind another queued miner —
 		# economy and army grow in parallel. The old miners-first-then-
 		# fighters rule starved the early army for minutes on a fresh match's

@@ -105,7 +105,7 @@ func test_industrial_ai_fields_a_bigger_mining_crew() -> void:
 	_drain_enemy_queue()
 	_set_enemy_coin(50)  # below the L2 reserve: no upgrade, miner level stays 1
 	# Pin the crew at the DEFAULT quota (5 + level*2 = 7): a factionless AI
-	# stops here, Industrial keeps going (target 9).
+	# stops here, Industrial keeps going (target 8).
 	while _ai._count_miners() < 7:
 		_spawn_unit("res://scripts/resources/units/miner.tres", ENEMY, Vector2(430 + _ai._count_miners() * 8, 16))
 	FactionManager.enemy_faction_id = "industrial"

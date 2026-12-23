@@ -79,12 +79,15 @@ func test_industrial_cost_overrides() -> void:
 	assert_eq(FactionManager.get_unit_cost(PLAYER, "dragon"), 400, "dragon has no override")
 
 
-func test_arcane_cost_multiplier() -> void:
+func test_unit_cost_multiplier() -> void:
+	# No faction uses the multiplier right now, so the test sets one.
 	FactionManager.set_player_faction("arcane")
-	var mult: float = FactionManager.get_faction(PLAYER).unit_cost_mult
-	assert_gt(mult, 1.0, "arcane units cost more")
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "swordsman"), roundi(100 * mult))
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "miner"), roundi(50 * mult))
+	var faction: FactionData = FactionManager.get_faction(PLAYER)
+	var saved: float = faction.unit_cost_mult
+	faction.unit_cost_mult = 1.2
+	assert_eq(FactionManager.get_unit_cost(PLAYER, "swordsman"), 120)
+	assert_eq(FactionManager.get_unit_cost(PLAYER, "miner"), 60)
+	faction.unit_cost_mult = saved
 	FactionManager.set_player_faction("industrial")
 
 
@@ -142,15 +145,17 @@ func test_the_menu_text_matches_the_numbers() -> void:
 		data[id] = load("res://scripts/resources/factions/%s.tres" % id)
 		text[id] = "\n".join(data[id].highlights)
 	var pct := func(mult: float) -> int: return absi(roundi((mult - 1.0) * 100.0))
-	assert_string_contains(text.arcane, "Wizards +%d%% damage" % pct.call(data.arcane.wizard_dmg_mult))
-	assert_string_contains(text.arcane, "cost +%d%% more" % pct.call(data.arcane.unit_cost_mult))
+	assert_string_contains(text.arcane, "Wizards +%d%%, swordsmen +%d%%, archers +%d%% damage" % [pct.call(data.arcane.wizard_dmg_mult),
+		pct.call(data.arcane.swordsman_dmg_mult), pct.call(data.arcane.archer_dmg_mult)])
+	assert_eq(data.arcane.unit_cost_mult, 1.0, "the text lists no price change")
 	assert_string_contains(text.brute, "Swordsmen +%d%% HP" % pct.call(data.brute.swordsman_hp_mult))
 	assert_string_contains(text.brute, "mine %d%% slower, carry %d less" % [pct.call(data.brute.miner_mining_mult), -data.brute.miner_carry_bonus])
 	var costs: Dictionary = data.industrial.cost_overrides
 	assert_string_contains(text.industrial, "%d/%d/%dg, +%dg and +%d miner" % [costs.swordsman, costs.archer, costs.wizard,
 		data.industrial.starting_gold_bonus, data.industrial.starting_miner_bonus])
-	assert_string_contains(text.industrial, "+%d%% mining, +%d carry, +%d%% ore gold" % [pct.call(data.industrial.miner_mining_mult),
-		data.industrial.miner_carry_bonus, pct.call(data.industrial.miner_ore_yield_mult)])
+	assert_string_contains(text.industrial, "+%d%% mining, +%d%% ore gold" % [pct.call(data.industrial.miner_mining_mult),
+		pct.call(data.industrial.miner_ore_yield_mult)])
+	assert_eq(data.industrial.miner_carry_bonus, 0, "the text lists no carry bonus")
 
 
 func test_neutral_faction_keeps_base_stats() -> void:
