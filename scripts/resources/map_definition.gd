@@ -231,9 +231,7 @@ func randomized(layout_seed: int) -> MapDefinition:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout_seed
 	var player := _roll_side(rng, -1)
-	# Same walk from mine to keep for both: it decides how fast gold comes in.
-	var walk := Vector2(player.base + Vector2i(0, -3)).distance_to(Vector2(player.mine))
-	var enemy := _roll_side(rng, 1, walk)
+	var enemy := _roll_equal_side(rng, player)
 	copy.player_building_cell = player.base
 	copy.player_mine_cell = player.mine
 	copy.enemy_building_cell = enemy.base
@@ -242,33 +240,54 @@ func randomized(layout_seed: int) -> MapDefinition:
 	return copy
 
 
+## The east side for a rolled west side: elsewhere, but with the same walk from
+## mine to keep and the mine on the same row, so the ladder is as long too. Both
+## decide how fast gold comes in.
+func _roll_equal_side(rng: RandomNumberGenerator, west: Dictionary) -> Dictionary:
+	var row: int = west.mine.y
+	var walk := Vector2(west.base + Vector2i(0, -3)).distance_to(Vector2(west.mine))
+	for _attempt in range(256):
+		var base := Vector2i(grid_x_max - rng.randi_range(BASE_EDGE_MIN, BASE_EDGE_MAX), _roll_base_row(rng))
+		var down: float = row - (base.y - 3)
+		if absf(down) > walk:
+			continue
+		var across: float = sqrt(walk * walk - down * down) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var mine := Vector2i(base.x + roundi(across), row)
+		if _is_mine_spot(mine, base, grid_x_max):
+			return {"base": base, "mine": mine}
+	return {"base": Vector2i(-west.base.x, west.base.y), "mine": Vector2i(-west.mine.x, row)}
+
+
+## Footprint rows are base_y-5 .. base_y-1.
+func _roll_base_row(rng: RandomNumberGenerator) -> int:
+	return rng.randi_range(surface_top() + BASE_HEIGHT_CELLS + BASE_TOP_MARGIN, -BASE_ROW_MARGIN + 1)
+
+
+func _is_mine_spot(at: Vector2i, base: Vector2i, edge: int) -> bool:
+	if at.y < surface_top() + BASE_TOP_MARGIN + 1 or at.y > -1:
+		return false
+	if absi(at.x - edge) < MINE_EDGE_MIN or absi(at.x) < MINE_MIDFIELD_MIN:
+		return false
+	# Clear of the HQ footprint (cols base.x-3..base.x+2, rows
+	# base.y-5..base.y-1) plus a two-cell apron.
+	return not (at.x >= base.x - 5 and at.x <= base.x + 4 and at.y >= base.y - 7 and at.y <= base.y + 1)
+
+
 ## Picks one side's HQ cell and mine cell. side: -1 = west (player), 1 = east.
-## `walk` fixes the distance between them (0 = roll that too).
-func _roll_side(rng: RandomNumberGenerator, side: int, walk: float = 0.0) -> Dictionary:
-	var top := surface_top()
+func _roll_side(rng: RandomNumberGenerator, side: int) -> Dictionary:
 	var edge := grid_x_min if side < 0 else grid_x_max
 	var inward := -side
 	var base_x := edge + inward * rng.randi_range(BASE_EDGE_MIN, BASE_EDGE_MAX)
-	# Footprint rows are base_y-5 .. base_y-1.
-	var base_y_lo := top + BASE_HEIGHT_CELLS + BASE_TOP_MARGIN
-	var base_y_hi := -BASE_ROW_MARGIN + 1
-	var base_y := rng.randi_range(base_y_lo, base_y_hi)
+	var base_y := _roll_base_row(rng)
 	var center := Vector2(base_x, base_y - 3)
 	var mine := Vector2i(base_x + inward * 10, base_y - 3)
 	for _attempt in range(256):
 		var angle := rng.randf() * TAU
-		var dist := walk if walk > 0.0 else rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
+		var dist := rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
 		var at := Vector2i((center + Vector2(cos(angle), sin(angle)) * dist).round())
-		if at.y < top + BASE_TOP_MARGIN + 1 or at.y > -1:
-			continue
-		if absi(at.x - edge) < MINE_EDGE_MIN or absi(at.x) < MINE_MIDFIELD_MIN:
-			continue
-		# Clear of the HQ footprint (cols base_x-3..base_x+2, rows
-		# base_y-5..base_y-1) plus a two-cell apron.
-		if at.x >= base_x - 5 and at.x <= base_x + 4 and at.y >= base_y - 7 and at.y <= base_y + 1:
-			continue
-		mine = at
-		break
+		if _is_mine_spot(at, Vector2i(base_x, base_y), edge):
+			mine = at
+			break
 	return {"base": Vector2i(base_x, base_y), "mine": mine}
 
 
