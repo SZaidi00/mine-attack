@@ -610,7 +610,8 @@ func _update_faction_hint() -> void:
 			text += "   Best: %d:%02d (wave %d)" % [int(best) / 60, int(best) % 60, SettingsManager.get_endless_best_wave(key)]
 		_faction_hint.text = text
 	elif _wants_three_sides():
-		_faction_hint.text = "You against the two other factions, and they against each other. The last keep standing wins"
+		_faction_hint.text = "You against the two other factions, and they against each other. The last keep standing wins. Brute earns %d%% more gold here" \
+				% roundi((Constants.ROUND_FACTION_INCOME["brute"] - 1.0) * 100.0)
 	else:
 		_faction_hint.text = "The enemy's faction is hidden — scout their base to identify it"
 

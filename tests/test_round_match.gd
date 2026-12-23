@@ -129,3 +129,28 @@ func test_a_miner_sent_to_the_crater_works_it_until_it_is_empty() -> void:
 func test_the_training_queue_stays_clear_of_the_minimap() -> void:
 	var hud: Control = _main.get_node("UI/HUD")
 	assert_gte(hud.get_node("QueuePanel").offset_top, hud.get_node("Minimap").offset_bottom)
+
+
+func test_brute_earns_more_only_in_a_three_way_match() -> void:
+	var side: GameManager.Team = GameManager.Team.THIRD
+	var was: String = FactionManager.third_faction_id
+	var enemy_was: String = FactionManager.enemy_faction_id
+	FactionManager.third_faction_id = "brute"
+	var more: float = Constants.ROUND_FACTION_INCOME["brute"]
+	assert_eq(FactionManager.get_income_multiplier(side), more)
+	var miner: Unit = Unit.allies(get_tree(), side)[0]
+	miner.carried_coin = 50
+	var before: int = EconomyManager.get_coin(side)
+	for keep in get_tree().get_nodes_in_group("buildings"):
+		if keep.team == side:
+			keep.deposit(miner)
+	assert_eq(EconomyManager.get_coin(side) - before, roundi(50 * more * GameManager.get_ai_coin_multiplier(side)))
+	var sides: Array[GameManager.Team] = GameManager.teams
+	GameManager.teams = [GameManager.Team.PLAYER, GameManager.Team.ENEMY]
+	FactionManager.enemy_faction_id = "brute"
+	assert_eq(FactionManager.get_income_multiplier(GameManager.Team.ENEMY), 1.0, "a duel keeps its balance")
+	GameManager.teams = sides
+	FactionManager.enemy_faction_id = enemy_was
+	FactionManager.third_faction_id = "industrial"
+	assert_eq(FactionManager.get_income_multiplier(side), 1.0)
+	FactionManager.third_faction_id = was

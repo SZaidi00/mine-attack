@@ -1022,6 +1022,9 @@ const ROUND_CRATER_GOLD: int = 3
 const ROUND_CRATER_GOLD_COIN: int = 180
 const ROUND_CRATER_GOLD_HP: int = 240
 const ROUND_CRATER_GOLD_BAGS: int = 3
+## Three-faction matches only: gold delivered at the keep, times this. They last
+## long enough for Brute's thin economy to lose them.
+const ROUND_FACTION_INCOME: Dictionary = { "brute": 1.2 }
 const ROUND_CRATER_RADIUS: float = 7.0
 const ROUND_WALL_THICKNESS: int = 3
 const ROUND_TUNNEL_WIDTH: int = 2

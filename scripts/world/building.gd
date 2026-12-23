@@ -529,9 +529,10 @@ func deposit(unit: Node2D) -> void:
 	var carried: int = unit.get("carried_coin")
 	if carried > 0:
 		# AI difficulty scales deposit income (rates, never rules); players 1.0.
-		var amount: int = carried
+		var rate: float = FactionManager.get_income_multiplier(team)
 		if GameManager.is_ai_team(team):
-			amount = roundi(carried * GameManager.get_ai_coin_multiplier(team))
+			rate *= GameManager.get_ai_coin_multiplier(team)
+		var amount: int = roundi(carried * rate)
 		DebugLog.log_command("Building %d" % get_instance_id(), "deposit", "team=%s amount=%d" % [GameManager.team_key(team).to_upper(), amount])
 		EconomyManager.add_coin(team, amount)
 		EconomyManager.mine_coin(team, amount)

@@ -5,8 +5,7 @@ one standing wins. It is a new mode. The 1v1 game stays as it is.
 
 Status: playable. Tick "Three factions" on the faction screen (3D and first person,
 not endless). Stages 1 and 2 are done, stage 4 is built, and stage 3 (whom the
-commanders attack) is built and just meets its balance goals, with Brute at the
-lower edge. To watch
+commanders attack) is built and meets its balance goals. To watch
 three commanders without playing: `tools/war_sim/war_sim.tscn -- --round`.
 
 ![Map sketch](map.svg)
@@ -183,14 +182,14 @@ longest took 16 minutes.
 
 | | Wins | | Wins | | Wins |
 |---|---|---|---|---|---|
-| Arcane | 33% | Left mine | 25% | Blue | 30% |
-| Brute | 25% | Middle mine | 37% | Red | 37% |
-| Industrial | 42% | Right mine | 38% | Purple | 33% |
+| Arcane | 37% | Left mine | 25% | Blue | 37% |
+| Brute | 35% | Middle mine | 40% | Red | 28% |
+| Industrial | 28% | Right mine | 35% | Purple | 35% |
 
-With 60 matches each figure can be off by about 12 points. Brute is the weak spot:
-it was the first side out in 29 of 60 and mines a third less gold than
-Industrial. The first side out was fought by both others for most of the opening
-four minutes in fewer than a third of the first 51 matches.
+With 60 matches each figure can be off by about 12 points. Brute earns 20% more gold
+in this mode only (`Constants.ROUND_FACTION_INCOME`). Without that, on the same maps,
+it won 25% (Arcane 33%, Industrial 42%). The left mine won 25% both times, so it may
+be slightly worse than the other two.
 
 ### 4. First person and the interface
 

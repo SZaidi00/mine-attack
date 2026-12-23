@@ -57,6 +57,14 @@ func get_unit_cost(team: GameManager.Team, unit_id: String) -> int:
 	return faction.get_unit_cost(unit_id, Constants.COSTS[unit_id])
 
 
+## Times the gold a side delivers at its keep.
+func get_income_multiplier(team: GameManager.Team) -> float:
+	var faction := get_faction(team)
+	if faction == null or GameManager.teams.size() < 3:
+		return 1.0
+	return Constants.ROUND_FACTION_INCOME.get(faction.faction_id, 1.0)
+
+
 func get_starting_coin(team: GameManager.Team) -> int:
 	var faction := get_faction(team)
 	return Constants.STARTING_COIN + (faction.starting_gold_bonus if faction else 0)
