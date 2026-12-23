@@ -24,11 +24,12 @@ the fixes below (`6d40825`).
   rows is about ±15% (combat plays out differently each run). I only call something a
   regression when both runs agree.
 - "stress" = 100 extra live units per team on the surface (the 200-unit cap), reveal-all on.
-  On the valley board the camera starts over the player's base at `(-1744,-496)` while the
-  stress units spawn at columns −19…20 (midfield), as before. That means fewer stress units
-  are on screen than on the 101×20 board, which is why Potato/Standard stress rows draw
-  *fewer* calls on the branch. The stress rows are not a pure like-for-like comparison of
-  on-screen work; the idle, underground and Tab rows are.
+  **Caveat for the main tables below:** the bench spawned stress units from the back rows
+  of the surface band forward. On the valley board those rows are mountains, so the
+  "Branch" and "Fixed" stress rows in the main tables had units buried in rock. The bench
+  now spawns on open ground (`CapturePilot.stress_cells()`), and the stress rows were
+  re-measured; see "Stress rows with units on open ground" below. Compare stress against
+  that section. The idle, underground and Tab rows are unaffected.
 - Columns: **avg / p95 / p99 / max** = wall-clock frame ms (16.7 ms = 60 fps, 33 ms =
   30 fps). **>33 ms** = frames slower than 30 fps out of 1500. **GPU** = measured GPU ms.
   **load** = the `BENCH load:` ms.
@@ -128,6 +129,37 @@ A third random-layout 10× run on the fixed branch (during the A* check below) g
 17.81 ms avg, p95 33.65, 71 frames over 33 ms. That row's stutter swings between 50 and
 313 frames across five runs, with no section probe tracking it (see "What's left").
 
+## Stress rows with units on open ground (re-measured 2026-12-23)
+
+Same machine and settings, branch at `c39de17` plus the bench spawn fix; two runs
+each, `run 1 / run 2`. "Before" is the `4af2525` baseline from the tables above, whose
+101×20 board had no mountains, so its units were already on open ground.
+
+| Run | Before avg | Fixed avg | Before p95 | Fixed p95 | >33 ms Before → Fixed | GPU ms B / F | draw calls B / F |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Stress (auto = Fancy) | 18.40 / 22.22 | 18.37 / 17.75 | 24.95 / 35.10 | 27.12 / 27.03 | 1, 82 → 6, 8 | 4.74 / 5.44 | 2312 / 2639 |
+| Stress, Potato | 18.15 / 18.91 | 15.67 / 16.08 | 25.08 / 24.61 | 25.09 / 24.76 | 3, 1 → 3, 3 | 1.88 / 2.06 | 1682 / 1260 |
+| Stress, Standard | 19.69 / 19.16 | 17.06 / 17.46 | 28.03 / 26.40 | 25.94 / 26.13 | 21, 7 → 4, 6 | 2.46 / 3.79 | 1356 / 1118 |
+| Stress, Fancy | 19.78 / 19.19 | 18.17 / 17.92 | 27.42 / 25.57 | 26.69 / 27.11 | 7, 2 → 4, 9 | 3.82 / 5.13 | 2351 / 2597 |
+| Stress 2× | 18.47 / 17.27 | **20.07 / 20.43** | 27.01 / 25.00 | **29.97 / 30.46** | 10, 13 → **23, 20** | 5.06 / 5.72 | 1752 / 2523 |
+| Stress 3× | 21.77 / 16.37 | **22.00 / 22.33** | 30.51 / 25.26 | **33.49 / 33.54** | 27, 3 → **64, 63** | 6.07 / 5.92 | 2049 / 2361 |
+| Stress 10× | 23.96 / 24.56 | 18.95 / 20.47 | 36.38 / 37.18 | 33.60 / 39.10 | 111, 125 → 83, 190 | 3.73 / 4.69 | 1624 / 1715 |
+| Compat stress | 21.16 / 21.75 | 20.89 | 28.30 / 28.08 | 29.63 | 9, 11 → 18 | 5.62 / 6.10 | — |
+| Compat stress, Potato | 20.49 / 20.31 | 18.28 | 26.62 / 25.81 | 27.42 | 6, 3 → 10 | 3.38 / 3.05 | — |
+| Compat stress, Standard | 21.00 / 20.21 | 19.48 | 27.55 / 26.33 | 28.36 | 12, 3 → 8 | 4.36 / 4.34 | — |
+| Random layout, stress | (n/a) | 18.57 | (n/a) | 27.48 | 6 | 5.40 | 2646 |
+| Random layout, stress 10× | (n/a) | 21.09 | (n/a) | 38.46 | 214 | 4.99 | 1966 |
+
+(Compat and random-layout rows: one run each.) At 1× the valley now matches or beats the
+baseline. **At 2× and 3× it is clearly slower, and both runs agree**: about +2–3 ms avg,
++4–8 ms p95, and two to three times as many frames over 33 ms. The Probe3D sections point
+at terrain chunk rebuilds. On the stress board each rebuilt chunk costs 10–12 ms (before:
+4–6 ms), and the first full build is 268–277 ms (before: 149–168 ms). Each chunk
+rebuild lands in one frame, well over the 2 ms `REBUILD_BUDGET_USEC`, because the budget
+is checked between chunks, not inside one. `sim_fog_recompute` (2.6 vs 1.9–2.5 ms) and
+`unit_sync` (2.6 vs 1.4–2.3 ms) are also up a little with more units alive. I haven't
+fixed this here; it's the next thing to look at.
+
 ## What was slow, and what changed
 
 Biggest first.
@@ -193,10 +225,10 @@ What I measured and left alone:
 - **Underground: 3.11 vs 2.85 ms; underground at 3×: 4.49 vs 3.81 ms** (one run each).
   The Probe3D sections explain about 0.2 ms of the 3× gap (more chunk and fog-overlay
   rebuilds over the wider board) and GPU +0.18 ms. The rest is unprobed sim work at 3×.
-- **Stress at 2×/3× still has more >33 ms frames** (2×: 10, 13 → 15, 13; 3×: 27, 3 →
-  50, 31). These runs end with more live units than the baseline (draw calls 2134/2148 vs
-  2049/1485 at 3×), which fits a bigger board where the armies take longer to meet. That is
-  the likely cause, but I have not confirmed it.
+- **Stress at 2×/3× is slower than the baseline** (3×: 22.0 / 22.3 vs 21.8 / 16.4 ms avg,
+  64 / 63 vs 27 / 3 frames over 33 ms), measured with units on open ground. Most likely
+  cause: terrain chunk rebuilds that cost 10–12 ms each on the valley board (before: 4–6 ms);
+  see the open-ground section above.
 - **Random-layout stress at 10×** is the noisiest row: 50–313 stutter frames across five
   runs, before and after the fixes. The fixed authored layout ran 6 and 76. Neither the
   Probe3D sections nor A* track it; 10× is bound by unprobed sim work.

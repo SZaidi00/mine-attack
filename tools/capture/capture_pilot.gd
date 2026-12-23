@@ -351,26 +351,50 @@ func _spawn_stress_units() -> void:
 	grid.set_reveal_all(GameManager.Team.PLAYER, true)
 	var n: int = int(_config.get("stress_units", 0))
 	var scene: PackedScene = load("res://scenes/unit.tscn")
-	var per_row := 20
+	# Each team spawns on its own half so the bench load persists for the
+	# whole window instead of brawling to death at the midfield line.
+	var cells := {
+		GameManager.Team.PLAYER: stress_cells(grid, GameManager.Team.PLAYER, n),
+		GameManager.Team.ENEMY: stress_cells(grid, GameManager.Team.ENEMY, n),
+	}
 	var spawned := 0
 	var type_idx := 0
 	while spawned < n * 2:
 		var team: GameManager.Team = GameManager.Team.PLAYER if spawned < n else GameManager.Team.ENEMY
 		var i := spawned if team == GameManager.Team.PLAYER else spawned - n
-		var row := GridWorld.SURFACE_TOP + 1 + (i / per_row) % maxi(1, GridWorld.SURFACE_ROWS - 2)
-		# Each team spawns on its own half so the bench load persists for the
-		# whole window instead of brawling to death at the midfield line.
-		var col := (-19 + (i % per_row)) if team == GameManager.Team.PLAYER else (1 + (i % per_row))
+		var team_cells: Array[Vector2i] = cells[team]
+		if team_cells.is_empty():
+			break
+		var cell: Vector2i = team_cells[i % team_cells.size()]
 		var unit: Unit = scene.instantiate()
 		unit.data = load("res://scripts/resources/units/%s.tres" % UNIT_IDS[type_idx % UNIT_IDS.size()]).duplicate(true)
 		type_idx += 1
 		unit.team = team
 		unit.is_underground = false
-		unit.position = grid.grid_to_world(Vector2i(col, row))
+		unit.position = grid.grid_to_world(cell)
 		container.add_child(unit)
 		if team == GameManager.Team.PLAYER and i % 2 == 0:
 			unit.selected = true
 		spawned += 1
+
+
+## Spawn cells for one team's stress units: the 20 columns on its side of
+## midfield (player -19..0, enemy 1..20), surface rows from the back of the
+## band forward, skipping mountain and blocked cells. On the mountain valley
+## the back rows are mountains; spawning there buried units in rock and made
+## the stress rows incomparable with the open 101x20 board. Up to n cells.
+static func stress_cells(grid: GridWorld, team: int, n: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var first_col := -19 if team == GameManager.Team.PLAYER else 1
+	for row in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
+		for col in range(first_col, first_col + 20):
+			var cell := Vector2i(col, row)
+			if grid.is_mountain(cell) or not grid.is_walkable(cell):
+				continue
+			out.append(cell)
+			if out.size() >= n:
+				return out
+	return out
 
 
 func _clear_unit_lineup() -> void:

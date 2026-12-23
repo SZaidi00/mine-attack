@@ -57,3 +57,24 @@ func test_bounded_fog_diff_matches_brute_force() -> void:
 	assert_eq(mismatches, 0, "bounded diff tracks every cell's fog state")
 	GameManager.match_time = saved_time
 	main.free()
+
+
+## The BENCH stress spawn must land on open valley ground on each team's own
+## side: the back rows of the valley board are mountains, and units spawned
+## there were buried in rock.
+func test_stress_spawn_cells_are_open_ground_on_each_side() -> void:
+	var pilot: GDScript = load("res://tools/capture/capture_pilot.gd")
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child(main)
+	var grid: GridWorld = main.get_node("World/GridWorld")
+	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+		var cells: Array[Vector2i] = pilot.stress_cells(grid, team, 100)
+		assert_eq(cells.size(), 100, "a full stress army fits on open ground")
+		var bad := 0
+		for cell in cells:
+			var own_side: bool = cell.x <= 0 if team == GameManager.Team.PLAYER else cell.x >= 1
+			if grid.is_mountain(cell) or not grid.is_walkable(cell) \
+					or not grid.is_surface_row(cell.y) or not own_side:
+				bad += 1
+		assert_eq(bad, 0, "every stress cell is walkable valley ground on its own side")
+	main.free()
