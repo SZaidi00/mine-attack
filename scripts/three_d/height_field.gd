@@ -37,6 +37,8 @@ var revision: int = 0
 ## Surface cells within a structure clearance, strength 0..1 (bilinear-
 ## sampled between cells so the feather stays continuous at corners).
 var _clear: Dictionary = {}  # Vector2i -> float
+## Lattice-corner height memo: Vector2i -> Vector3(height, revision, cell type).
+var _corner_memo: Dictionary = {}
 
 
 func setup(grid: GridWorld) -> void:
@@ -44,6 +46,7 @@ func setup(grid: GridWorld) -> void:
 	# GridWorld resolves the effective seed in _ready (user-pinned, debug, or
 	# rolled once per match), so the dunes are identical for the same map.
 	_seed = maxi(grid.map_seed, 0)
+	_corner_memo.clear()
 
 
 func set_storm_level(level: float) -> void:
@@ -73,6 +76,26 @@ func height_at_cell(cx: float, cy: float) -> float:
 		return 0.0
 	if not _grid.is_surface_row(cell_pos.y):
 		return 0.0
+	# Perf pass: terrain chunks sample every quad corner on each rebuild, and
+	# fog edges re-mesh chunks many times a second while the field itself
+	# only changes on a revision bump. Integer corners are memoized per
+	# (revision, cell type) — the noise below dominated chunk rebuild time.
+	var lattice := cx == float(cell_pos.x) and cy == float(cell_pos.y)
+	if lattice:
+		var memo: Variant = _corner_memo.get(cell_pos)
+		if memo != null:
+			var m: Vector3 = memo
+			if int(m.y) == revision and int(m.z) == cell.type:
+				return m.x
+		# Return the stored (float32) value even on the first call, so every
+		# chunk sharing this corner reads bit-identical heights.
+		var stored := Vector3(_height_uncached(cx, cy, cell_pos, cell), revision, cell.type)
+		_corner_memo[cell_pos] = stored
+		return stored.x
+	return _height_uncached(cx, cy, cell_pos, cell)
+
+
+func _height_uncached(cx: float, cy: float, cell_pos: Vector2i, cell: GridWorld.Cell) -> float:
 	if cell.type == GridWorld.CellType.WALL:
 		# Wall cells keep their packed-snow ridge (the clearance only flattens
 		# the approach); a fine jitter keeps the ridge from reading machined.

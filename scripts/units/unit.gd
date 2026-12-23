@@ -161,6 +161,16 @@ var _stun_timer: float = 0.0
 var _frosted: bool = false
 # Blink (wizard): defensive teleport, 15s cooldown (Arcane: 10s).
 var _blink_timer: float = 0.0
+# Perf pass: an idle fighter whose auto-attack scan found nothing waits this
+# long before scanning again (UnitIdle) instead of rescanning every frame.
+var _idle_scan_cooldown: float = 0.0
+
+# Perf pass: shared snapshot of the "units" group. Target scans run hundreds
+# of times per frame; get_nodes_in_group() allocates a fresh Array per call.
+# Membership changes (_ready joins, _die leaves, tree exit) mark it dirty.
+# Callers iterate it read-only and still filter on DEAD/team as before.
+static var _roster: Array = []
+static var _roster_dirty: bool = true
 # Arcane Shot (Arcane archer): piercing-arrow cooldown (8s).
 var _arcane_shot_timer: float = 0.0
 # Volley (Industrial archer): group-fire cooldown (12s).
@@ -206,6 +216,24 @@ func _init() -> void:
 	_init_helpers()
 
 
+## Every Unit in the "units" group (shared, read-only snapshot).
+static func roster(tree: SceneTree) -> Array:
+	if _roster_dirty or tree == null:
+		if tree == null:
+			return []
+		_roster = tree.get_nodes_in_group("units")
+		_roster_dirty = false
+	return _roster
+
+
+static func mark_roster_dirty() -> void:
+	_roster_dirty = true
+
+
+func _exit_tree() -> void:
+	_roster_dirty = true
+
+
 func _ready() -> void:
 	if data == null:
 		data = preload("res://scripts/resources/units/swordsman.tres")
@@ -228,6 +256,7 @@ func _ready() -> void:
 	_apply_research_bonuses()
 	hp = data.max_hp
 	add_to_group("units")
+	_roster_dirty = true
 	_add_hover_area()
 	add_to_group(team_name())
 	_movement_offset = Vector2(randf_range(-8, 8), randf_range(-6, 6))
@@ -320,6 +349,8 @@ func _process(delta: float) -> void:
 		_stun_timer -= delta
 		return
 
+	if _idle_scan_cooldown > 0.0:
+		_idle_scan_cooldown -= delta
 	if _hit_flash_timer > 0:
 		_hit_flash_timer -= delta
 		if _hit_flash_timer <= 0:
@@ -727,6 +758,7 @@ func _die() -> void:
 	# window (undead never leave one — no recursive raising).
 	_maybe_spawn_corpse()
 	remove_from_group("units")
+	_roster_dirty = true
 	remove_from_group(team_name())
 	EconomyManager.remove_population(team, data.population)
 	MatchStats.record_unit_death(team)

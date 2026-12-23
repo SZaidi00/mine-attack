@@ -22,6 +22,10 @@ class_name StructureModelLoader
 extends RefCounted
 
 
+## Model path -> _MeshScan of a fresh instance (see instantiate()).
+static var _scan_cache: Dictionary = {}
+
+
 ## Instantiate the GLB for a manifest key. team drives the accent rebind
 ## (hidden-enemy grey until the faction is identified).
 static func instantiate(key: String, team: int = GameManager.Team.PLAYER) -> Dictionary:
@@ -39,8 +43,13 @@ static func instantiate(key: String, team: int = GameManager.Team.PLAYER) -> Dic
 		return {}
 
 	# Combined mesh-space AABB + tri count over all descendants.
-	var acc := _MeshScan.new()
-	_scan(instance, Transform3D.IDENTITY, acc)
+	# Perf pass: fixed per model file; the tri count reads every surface back
+	# from the renderer, so scan once per path (see UnitModelLoader).
+	var acc: _MeshScan = _scan_cache.get(path)
+	if acc == null:
+		acc = _MeshScan.new()
+		_scan(instance, Transform3D.IDENTITY, acc)
+		_scan_cache[path] = acc
 	if not acc.has_bounds:
 		push_warning("StructureModelLoader: %s has no meshes" % key)
 		instance.free()

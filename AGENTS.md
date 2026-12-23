@@ -294,7 +294,7 @@ mine-attack/
 │   │                  # unexplored information)
 │   └── world/         # grid_world.gd + helper modules (incl. grid_caves.gd), building.gd, mine_entry.gd,
 │                      # ladder.gd, lantern.gd, tower.gd, wall_segment.gd, trap.gd
-├── tests/             # GUT test suite (101 test scripts; wave_helpers.gd is a shared helper)
+├── tests/             # GUT test suite (102 test scripts; wave_helpers.gd is a shared helper)
 ├── tools/             # export_all.sh, serve_web.py, gen_engineer_sprites.gd,
 │                      # gen_crawler_sprites.gd, gen_unit_glbs.py (R7 deterministic
 │                      # sculpted/textured unit GLBs), gen_prop_glbs.py
@@ -713,6 +713,8 @@ Launches `tools/capture/capture_driver.tscn` instead of the main menu, starts a 
 
 Perf BENCH mode (3D perf pass): `STRESS_UNITS=100 BENCH=30 SHOTS="" tools/capture/run_capture.sh /tmp/bench` spawns 100 extra units per team (real, live units — the 200-unit ceiling both teams at cap) and, after 30 sim-seconds, prints the Probe3D per-section script-time averages (unit sync, terrain/fog rebuilds, sim fog recompute, ring hover scan). GPU frame times under software GL are meaningless (see below), but script milliseconds are comparable across runs — this is the regression-gate number. On macOS dev machines without xvfb, run the driver directly with the same flags, windowed.
 
+Real-GPU bench matrix (smoothness perf pass, 2026-12): `GODOT=/path/to/Godot tools/capture/run_bench.sh /tmp/bench` runs the driver **windowed** on the machine's own GPU (macOS, Windows Git Bash, Linux desktop) with `--fixed-fps 60 --disable-vsync`, so wall-clock frame times, GPU time and hitches are real. The matrix covers idle, the 200-unit stress match per preset (`--quality potato|standard|fancy`, a per-run override that is never persisted), underground, repeated Tab toggles, and 2×/3×/10× game speed (run length and shot times are scaled by the speed so every run covers the same `BENCH_SEC` × 60 frames; the first 300 frames are a warm-up and not counted). It prints a summary table (avg/p95/p99/max frame ms, frames over 33 ms, GPU ms, draw calls); each `<run>.log` also carries the Probe3D section averages and `BENCH hitch:` lines for any frame over 50 ms. In bench mode, shots only pose the camera (no PNG readback, which would read as a 0.4 s hitch).
+
 Hard requirements, learned the hard way in headless/CI environments (full notes in `tools/capture/README.md`):
 
 - Use `--rendering-driver opengl3` — software Vulkan (lavapipe) presents **blank frames**. OpenGL also matches the web build's `gl_compatibility` preset.
@@ -788,6 +790,8 @@ VERSION_OVERRIDE=v0.2.0 git push origin main
 - **Viewport stretch:** logical UI is 1920×1080; camera base zoom adapts to physical window size.
 - **HUD root is a Control, not a CanvasLayer:** it applies UI scale via its own `scale` + a fixed-offset virtual rect (`window_size / ui_scale`), re-fit on window resize. Don't re-anchor the HUD root or assume canvas-layer behavior; parent `UI` in `main.tscn` is the CanvasLayer. The root MUST keep `mouse_filter = IGNORE` — as a full-window Control it would otherwise swallow every click (default STOP) and starve `PlayerController._unhandled_input` (selection, commands, structure placement); interactive children set their own filters.
 - **Settings tests write `user://settings.cfg` for real:** tests that flip settings (volume, accessibility, key bindings) restore the prior values in `after_all` — follow `tests/test_settings_volume.gd`.
+- **SettingsManager caches `settings.cfg` in memory (perf pass):** getters no longer re-read the file (touch-mode checks run per frame and per input event). Setters write through to disk; code or tests that edit `SettingsManager.CONFIG_PATH` directly must call `SettingsManager.reload_from_disk()` afterwards (see `tests/test_play_mode_setting.gd`).
+- **Perf-pass caches (tests in `tests/test_perf_pass.gd`):** `Unit.roster(tree)` is a shared read-only snapshot of the `units` group (dirtied on `_ready`/`_die`/tree exit) — iterate it, never mutate it, and keep the DEAD/team filters. Idle fighters whose auto-attack scan finds nothing wait `UnitIdle.IDLE_SCAN_INTERVAL` (0.1–0.15 s, game time) before rescanning, and wizards re-check Blink threats every 0.1 s. `ResearchManager.get_stat_bonus` is memoized per team on a hash of `_levels`. `HeightField3D` memoizes lattice corners per revision, so any change to the field's output must bump `revision`. Unit/structure model loaders cache per-path mesh scans and skeletal clip validation; unit and structure model geometry must stay immutable once loaded. Terrain3D keeps the last built chunk meshes per view so a Tab swap is instant, then refreshes chunks under the frame budget.
 
 ## Useful files to read first
 

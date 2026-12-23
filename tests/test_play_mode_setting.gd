@@ -29,9 +29,11 @@ func test_default_is_3d_when_nothing_stored() -> void:
 		var prior: Variant = cfg.get_value("video", "play_mode", "")
 		cfg.erase_section_key("video", "play_mode")
 		cfg.save(SettingsManager.CONFIG_PATH)
+		SettingsManager.reload_from_disk()
 		assert_eq(SettingsManager.get_play_mode(), "3d", "no stored value reads the default")
 		cfg.set_value("video", "play_mode", prior)
 		cfg.save(SettingsManager.CONFIG_PATH)
+		SettingsManager.reload_from_disk()
 	else:
 		assert_eq(SettingsManager.get_play_mode(), "3d", "no stored value reads the default")
 
@@ -41,6 +43,7 @@ func test_invalid_stored_value_falls_back_to_3d() -> void:
 	cfg.load(SettingsManager.CONFIG_PATH)
 	cfg.set_value("video", "play_mode", "vr")
 	cfg.save(SettingsManager.CONFIG_PATH)
+	SettingsManager.reload_from_disk()
 	assert_eq(SettingsManager.get_play_mode(), "3d")
 
 

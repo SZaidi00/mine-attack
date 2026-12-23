@@ -61,6 +61,9 @@ var _chunk_x_starts: Array[int] = []
 var _chunk_y_starts: Array[int] = []
 var _dirty: Dictionary = {}  # Vector2i chunk coord -> true
 var _dirty_all := false
+## Per view (false = surface, true = underground): chunk key -> [mesh, glow
+## mesh] as last built in that view; see set_underground_view().
+var _view_meshes: Dictionary = {false: {}, true: {}}
 var _underground_view := false
 var _accum := 0.0
 var _fog_accum := 0.0
@@ -288,7 +291,22 @@ func set_underground_view(underground: bool) -> void:
 	if _underground_view == underground:
 		return
 	_underground_view = underground
-	_mark_all_dirty()
+	# Perf pass: each view keeps its last built chunk meshes, so a Tab swap
+	# shows the new layer at once instead of rebuilding every chunk in one
+	# frame (a visible stall, worst on slower Macs). Everything is then
+	# re-queued so cells/fog that changed meanwhile and the decorations catch
+	# up over the next frames under REBUILD_BUDGET_USEC.
+	var cache: Dictionary = _view_meshes[underground]
+	if not _chunks.is_empty() and cache.size() == _chunks.size():
+		for key in _chunks:
+			var meshes: Array = cache[key]
+			(_chunks[key] as MeshInstance3D).mesh = meshes[0]
+			(_glow_chunks[key] as MeshInstance3D).mesh = meshes[1]
+		_queue_all()
+		return
+	# First visit to this view: build it in one frame (the other view's cache
+	# stays valid, so this happens once per layer per match).
+	_dirty_all = true
 	_accum = REBUILD_INTERVAL  # The new layer shows on the next frame.
 
 
@@ -324,9 +342,12 @@ func _on_wall_hp_changed(_current: int, _maximum: int) -> void:
 		_dirty[_chunk_key_for(pos)] = true
 
 
-## Rebuild everything in one frame: layer switches and quality changes only.
+## Rebuild everything in one frame: first layer switches and quality changes
+## only. Drops the per-view mesh caches (their look may no longer apply).
 func _mark_all_dirty() -> void:
 	_dirty_all = true
+	_view_meshes[false].clear()
+	_view_meshes[true].clear()
 
 
 ## Rebuild everything, spread over the next frames.
@@ -357,7 +378,10 @@ func _process(delta: float) -> void:
 	# tick only dirties the chunks those changed cells fall in (the old
 	# unconditional full sweep rebuilt all 16 chunks every 0.5s for the whole
 	# match). A slow full backstop covers the signal-less mutations.
-	_fog_accum += delta
+	# Refresh cadences run on real time (see Presentation3D.real_delta) so
+	# high game speeds don't multiply the re-mesh rate.
+	var real := Presentation3D.real_delta(delta)
+	_fog_accum += real
 	if _fog_accum >= FOG_REFRESH_INTERVAL:
 		_fog_accum = 0.0
 		if _grid != null and _grid.player_fog_revision != _seen_fog_revision:
@@ -368,12 +392,12 @@ func _process(delta: float) -> void:
 			else:
 				for cell in changed:
 					_mark_cell_dirty(cell)
-	_backstop_accum += delta
+	_backstop_accum += real
 	if _backstop_accum >= BACKSTOP_INTERVAL:
 		_backstop_accum = 0.0
 		_queue_all()
 	if _dirty_all:
-		_accum += delta
+		_accum += real
 		if _accum < REBUILD_INTERVAL:
 			return
 		_accum = 0.0
@@ -409,6 +433,8 @@ func _rebuild_chunk(key: Vector2i) -> void:
 	else:
 		_rebuild_surface_chunk(key, x_start, y_start)
 	detail.rebuild_chunk(key, x_start, y_start, _underground_view, _snow_level, height_field)
+	_view_meshes[_underground_view][key] = [
+		(_chunks[key] as MeshInstance3D).mesh, (_glow_chunks[key] as MeshInstance3D).mesh]
 
 
 func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:

@@ -43,8 +43,16 @@ func _update_vision(team: GameManager.Team) -> void:
 				remembered[iy] = now
 				seen[iy] = false
 
+	# Perf pass: crowded armies put many sources on the same cell with the
+	# same radius and layer; each distinct circle only needs stamping once.
+	var stamped: Dictionary = {}
 	for source in _get_vision_sources(team):
-		_reveal_circle(team, source[0], source[1], source[2])
+		var cell: Vector2i = source[0]
+		var key: int = (((cell.x + 2048) * 8192 + (cell.y + 2048)) * 256 + int(source[1])) * 4 + int(source[2])
+		if stamped.has(key):
+			continue
+		stamped[key] = true
+		_reveal_circle(team, cell, source[1], source[2])
 
 	if team == GameManager.Team.PLAYER:
 		# Ghost tracking: an enemy that was visible last frame but is not now
@@ -201,12 +209,15 @@ func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer
 	# their own layer: the surface band, or everything below it.
 	var top: int = grid.Y_MIN + 1 if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND else grid.SURFACE_TOP
 	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX
-	for x in range(maxi(center.x - radius, grid.X_MIN), mini(center.x + radius, grid.X_MAX) + 1):
+	var x_min: int = grid.X_MIN
+	var surface_top: int = grid.SURFACE_TOP
+	var r2: int = radius * radius
+	for x in range(maxi(center.x - radius, x_min), mini(center.x + radius, grid.X_MAX) + 1):
 		var dx := x - center.x
-		var reach := int(sqrt(float(radius * radius - dx * dx)))
-		var column: Array = vision[x - grid.X_MIN]
-		for y in range(maxi(center.y - reach, top), mini(center.y + reach, bottom) + 1):
-			column[y - grid.SURFACE_TOP] = true
+		var reach := int(sqrt(float(r2 - dx * dx)))
+		var column: Array = vision[x - x_min]
+		for y in range(maxi(center.y - reach, top) - surface_top, mini(center.y + reach, bottom) - surface_top + 1):
+			column[y] = true
 
 
 func _prune_unit_ghosts() -> void:

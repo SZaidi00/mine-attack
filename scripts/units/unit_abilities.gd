@@ -31,6 +31,8 @@ func apply_stun(duration: float) -> void:
 func try_blink() -> void:
 	var threat: Unit = unit._vision._nearest_melee_threat(40.0)
 	if threat == null:
+		# Perf pass: re-check shortly instead of scanning every frame.
+		unit._blink_timer = 0.1
 		return
 	var away: Vector2 = unit.global_position - threat.global_position
 	if away.length_squared() < 0.001:
@@ -142,7 +144,7 @@ func on_take_damage_fight_back(attacker: Node2D) -> void:
 
 ## Supply Drop (Industrial): a dragon kill generates coin for its team.
 func on_kill_supply_drop(attacker: Node2D) -> void:
-	if attacker is Unit and is_instance_valid(attacker) and attacker.data != null \
+	if is_instance_valid(attacker) and attacker is Unit and attacker.data != null \
 			and attacker.data.unit_name.to_lower() == "dragon":
 		var attacker_faction: FactionData = FactionManager.get_faction(attacker.team)
 		if attacker_faction != null and attacker_faction.dragon_supply_drop:

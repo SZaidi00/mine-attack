@@ -33,6 +33,15 @@ static var _effects_parent: Node3D = null
 static var _camera: Camera3D = null
 
 
+## Perf pass: unscaled (real) seconds for a frame's game-time delta.
+## Presentation refresh cadences (terrain/fog re-mesh timers) must track real
+## time: at 10x game speed a "every 5 s" sweep would otherwise fire every
+## half real second and re-mesh the board nearly every frame. 0 while paused
+## (time_scale 0), so nothing refreshes during a pause.
+static func real_delta(delta: float) -> float:
+	var scale := Engine.time_scale
+	return delta / scale if scale > 0.0 else 0.0
+
 ## The live 3D shell when it runs the show, else null. Detection mirrors how
 ## the shell itself is identified: the current scene is a Node3D hosting the
 ## World3D presentation rig (never true for the 2D main.tscn). A null tree

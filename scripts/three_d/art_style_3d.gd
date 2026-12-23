@@ -80,9 +80,13 @@ static var quality: Quality = Quality.FANCY
 static var _materials: Dictionary = {}
 
 
-## Web and mobile builds default to Standard; desktop to Fancy.
+## Web, mobile and macOS default to Standard; other desktops to Fancy.
+## Macs run an integrated GPU on a Retina panel (2x pixel density), where
+## Fancy's shadows + SSAO + MSAA were the main source of lag — players can
+## still opt into Fancy from Settings (render_scale_for() then caps the
+## pixel count so it stays playable).
 static func auto_detect_quality() -> Quality:
-	if PlatformInfo.is_low_power():
+	if PlatformInfo.is_low_power() or OS.has_feature("macos"):
 		return Quality.STANDARD
 	return Quality.FANCY
 
@@ -154,6 +158,30 @@ static func render_scale() -> float:
 				return 0.75
 			return 0.85 if OS.has_feature("web") else 1.0
 	return 1.0
+
+
+## 3D pixel budget per preset (pixels actually shaded per frame). Retina and
+## 4K panels have 2-4x the pixels of a 1080p screen; past the budget the 3D
+## render scale drops (FSR upscales) so GPU cost tracks the preset, not the
+## monitor. 1080p screens sit under every budget and render native.
+const PIXEL_BUDGET := {
+	Quality.POTATO: 1440 * 810,
+	Quality.STANDARD: 1920 * 1200,
+	Quality.FANCY: 2560 * 1440,
+}
+## Never render 3D below this fraction of the window (readability floor).
+const MIN_RENDER_SCALE := 0.5
+
+
+## render_scale() capped by the preset's pixel budget for a window of
+## window_px physical pixels.
+static func render_scale_for(window_px: Vector2i) -> float:
+	var s := render_scale()
+	var pixels := float(maxi(window_px.x, 1)) * float(maxi(window_px.y, 1)) * s * s
+	var budget := float(PIXEL_BUDGET.get(quality, PIXEL_BUDGET[Quality.FANCY]))
+	if pixels > budget:
+		s *= sqrt(budget / pixels)
+	return clampf(s, MIN_RENDER_SCALE, 1.0)
 
 
 ## MSAA 2x only on desktop Fancy — on gl_compatibility/web the multisample

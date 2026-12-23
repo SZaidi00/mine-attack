@@ -1,6 +1,9 @@
 class_name UnitIdle
 extends RefCounted
 
+## Seconds an idle fighter waits after an empty auto-attack scan.
+const IDLE_SCAN_INTERVAL := 0.1
+
 var unit: Unit
 
 func _init(u: Unit) -> void:
@@ -16,7 +19,14 @@ func _handle_idle_fighter() -> void:
 			return
 		_return_to_rally_point()
 		return
-	var target = unit._vision._find_auto_attack_target()
+	# Perf pass: a scan that found nothing is retried after a short, per-unit
+	# staggered interval instead of every frame (an idle army at home used to
+	# spend most of the frame here). Retaliation on damage is unaffected.
+	var target = null
+	if unit._idle_scan_cooldown <= 0.0:
+		target = unit._vision._find_auto_attack_target()
+		if target == null:
+			unit._idle_scan_cooldown = IDLE_SCAN_INTERVAL * (1.0 + 0.5 * float(unit.get_instance_id() % 7) / 7.0)
 	if target != null:
 		# Auto-engagement, not an explicit order: remember that (the defend
 		# leash cuts auto-chases short) and keep the hold-post flag that

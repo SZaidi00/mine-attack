@@ -224,9 +224,16 @@ func owns_pause() -> bool:
 	return _paused_by_panel
 
 
+## A signal-driven refresh skipped while hidden (see _request_refresh).
+var _refresh_pending := false
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED:
 		_sync_pause()
+		if _refresh_pending and is_visible_in_tree():
+			_refresh_pending = false
+			_refresh()
 
 
 func _sync_pause() -> void:
@@ -1116,19 +1123,30 @@ func _scan() -> void:
 
 
 func _on_research_changed(_team: GameManager.Team) -> void:
-	_refresh()
+	_request_refresh()
 
 
 func _on_research_queue_changed(_team: GameManager.Team) -> void:
-	_refresh()
+	_request_refresh()
 
 
 func _on_branch_locked(_team: GameManager.Team, _tech_id: String) -> void:
-	_refresh()
+	_request_refresh()
 
 
 func _on_economy_changed(_team: GameManager.Team) -> void:
-	_refresh()
+	_request_refresh()
+
+
+## Perf pass: every miner deposit and income tick (either team) emits
+## coin_changed, and a full refresh restyles every tech card — ~9 ms a pop.
+## While the overlay is closed nobody sees the cards, so the refresh waits
+## for the next open (NOTIFICATION_VISIBILITY_CHANGED).
+func _request_refresh() -> void:
+	if is_visible_in_tree():
+		_refresh()
+	else:
+		_refresh_pending = true
 
 
 # ─── Styling ───

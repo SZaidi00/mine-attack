@@ -39,6 +39,8 @@ var _locked: Dictionary = {}
 var _respec_used: Dictionary = {}
 # Remaining sonar cooldown seconds per team.
 var _sonar_cooldown: Dictionary = {}
+# team -> {&"__hash": levels hash, stat key -> summed bonus}; see get_stat_bonus.
+var _stat_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -47,6 +49,7 @@ func _ready() -> void:
 
 func reset() -> void:
 	_levels = _fresh_levels()
+	_stat_cache.clear()
 	_active = {
 		GameManager.Team.PLAYER: {},
 		GameManager.Team.ENEMY: {},
@@ -363,6 +366,23 @@ func respec(team: GameManager.Team) -> bool:
 ## Level values are per-level increments and sum (e.g. two levels of the same
 ## tech each granting archer_range would add up).
 func get_stat_bonus(team: GameManager.Team, key: String) -> float:
+	# Perf pass: every unit recomputes its research stats each tick, so the
+	# summed bonuses are memoized per team. The cache is keyed on a native
+	# hash of that team's level table, which also catches direct writes to
+	# _levels (tests do this) without any invalidation bookkeeping.
+	var levels_hash: int = _levels[team].hash() if _levels.has(team) else 0
+	var cache: Dictionary = _stat_cache.get(team, {})
+	if int(cache.get(&"__hash", -1)) != levels_hash:
+		cache = {&"__hash": levels_hash}
+		_stat_cache[team] = cache
+	if cache.has(key):
+		return cache[key]
+	var total: float = _compute_stat_bonus(team, key)
+	cache[key] = total
+	return total
+
+
+func _compute_stat_bonus(team: GameManager.Team, key: String) -> float:
 	var total: float = 0.0
 	for tech_id in _Constants.RESEARCH_TECHS:
 		var levels: Dictionary = _Constants.RESEARCH_TECHS[tech_id].levels

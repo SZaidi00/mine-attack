@@ -242,7 +242,9 @@ func color_at_cell(pos: Vector2i) -> Color:
 
 func _process(delta: float) -> void:
 	_update_storm_blend(delta)
-	_accum += delta
+	# Real-time cadence (Presentation3D.real_delta): at high game speed the
+	# overlay still re-meshes at most every REFRESH_INTERVAL real seconds.
+	_accum += Presentation3D.real_delta(delta)
 	if _accum < REFRESH_INTERVAL:
 		return
 	_accum = 0.0

@@ -34,6 +34,8 @@ extends Node
 ##                        survey:X:Y:Z - custom framing + reveal-all for the shot
 ##   --stress-units <n> spawn n extra units per team (surface) once the match
 ##                      is up — the 200-unit perf stress for BENCH runs
+##   --quality <name>   potato | standard | fancy: force a 3D preset for the
+##                      run (not persisted; default = the saved setting)
 ##   --bench <seconds>  run the match for this long (sim-seconds), then print
 ##                      the Probe3D script-time report and quit. Shots are
 ##                      optional in bench mode and still capture if given.
@@ -112,6 +114,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"shots": [],
 		"stress_units": 0,
 		"bench": 0.0,
+		"quality": "",
 	}
 	var i := 0
 	while i < args.size():
@@ -148,6 +151,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				i += 1
 				if i < args.size():
 					config.bench = args[i].to_float()
+			"--quality":
+				i += 1
+				if i < args.size():
+					config.quality = args[i].to_lower()
 		i += 1
 	# Capture mode needs an output dir + shots; bench mode only needs a window.
 	if config.bench <= 0.0 and (config.out.is_empty() or (config.shots as Array).is_empty()):

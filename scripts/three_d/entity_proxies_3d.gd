@@ -64,7 +64,10 @@ func _process(delta: float) -> void:
 	_reconcile_accum += delta
 	if _reconcile_accum >= RECONCILE_INTERVAL:
 		_reconcile_accum = 0.0
+		var reconcile_start := Time.get_ticks_usec() if Probe3D.enabled else 0
 		_reconcile()
+		if Probe3D.enabled:
+			Probe3D.add("proxy_reconcile", (Time.get_ticks_usec() - reconcile_start) / 1000.0)
 	var camera_yaw: float = _camera.global_rotation.y
 	var probe_start := Time.get_ticks_usec() if Probe3D.enabled else 0
 	for p in _unit_proxies:
