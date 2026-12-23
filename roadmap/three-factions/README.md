@@ -120,9 +120,19 @@ the round map, at 1× and 10× speed:
 - match loading time.
 
 **Done when** the three-way match costs at most 1.5 times the 1v1 match per
-frame, in line with the extra units, and adds no new stutters over 50 ms. The first
-things to look at if it does not: research bonuses recalculated for every unit
-on every frame, and AI searches that compare every unit with every other.
+frame, in line with the extra units, and adds no new stutters over 50 ms.
+
+**First pass done (before the round map exists).** Script and engine time per frame
+in the 3D game without drawing, two armies marching into each other on the 1v1
+map, old and new code run side by side on the same Linux machine:
+
+| Units | Before | After |
+|---|---|---|
+| 200 | 29.8 ms | 18.1 ms |
+| 300 | 50.3 ms | 27.9 ms |
+
+Graphics cost is not in these numbers. `stress_300` and `battle_300` in
+`tools/capture/run_bench.sh` measure it on a real graphics card.
 
 Repeat it at the end of stage 3, with the real AI playing.
 
