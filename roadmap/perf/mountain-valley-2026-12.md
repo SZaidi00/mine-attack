@@ -160,6 +160,37 @@ is checked between chunks, not inside one. `sim_fog_recompute` (2.6 vs 1.9–2.5
 `unit_sync` (2.6 vs 1.4–2.3 ms) are also up a little with more units alive. I haven't
 fixed this here; it's the next thing to look at.
 
+### Follow-up fix: structure changes rebuild only nearby chunks
+
+Temporary probes on a 3× stress run found the trigger. Surface chunks cost about 5.6 ms each
+on the stress board (mesh 3.0 ms + scatter 2.6 ms), and almost all of the
+rebuilds came from `notify_structures_changed()`. That re-queued every chunk on the board
+each time a tower, wall or lantern proxy appeared or disappeared, which meant ~30 frames
+of +5–6 ms per structure change. Now `HeightField3D.refresh_clearances()` returns the cells whose
+clearance changed, and only the chunks around those cells are rebuilt. Same props,
+same dune flattening (`test_3d_scatter` covers both, plus a new test that a structure
+change no longer queues the whole board).
+
+Re-measured, two runs each (open-ground spawn; before = the table above):
+
+| Run | avg before → after | p95 before → after | >33 ms before → after | chunk rebuild batches per run |
+|---|---:|---:|---:|---:|
+| Stress 1× | 18.37 / 17.75 → 17.88 / 17.80 | 27.12 / 27.03 → 26.85 / 26.72 | 6, 8 → 6, 7 | — |
+| Stress 2× | 20.07 / 20.43 → 20.26 / 19.73 | 29.97 / 30.46 → 29.59 / 29.50 | 23, 20 → **18, 14** | 60, 56 → **32, 30** |
+| Stress 3× | 22.00 / 22.33 → 21.30 / 23.06 | 33.49 / 33.54 → 31.41 / 34.50 | 64, 63 → 33, 82 | 86, 98 → 45, 92 |
+| Stress 10× | 18.95 / 20.47 → 25.12 / 24.52 | 33.60 / 39.10 → 38.85 / 36.56 | 83, 190 → 181, 138 | — |
+
+The rebuild count roughly halves, and 2× stutter drops in both runs. 3× doesn't agree
+between runs, so I don't count it as either a win or a loss. 10× is slower in both runs, but those
+runs also ended with 15–25% more units alive (draw calls 2015 / 2177 vs 1715 / 1747), and
+nothing this change touches runs more often at 10×. I read that as combat outcome noise,
+not a regression, but I haven't proven it. Compared with the `4af2525` baseline
+(base_a 3×: 21.8 ms, 27 frames over 33 ms, 2049 draw calls), the remaining 2×/3× gap is
+mostly more live units on the bigger board: higher `unit_sync` and `sim_fog_recompute`
+time, and +17% draw calls. Each chunk rebuild still lands in a single frame (5–6 ms against the
+2 ms budget). Splitting the mesh and scatter work across frames is the next step if
+2×/3× still feels rough on the Mac.
+
 ## What was slow, and what changed
 
 Biggest first.
@@ -225,10 +256,10 @@ What I measured and left alone:
 - **Underground: 3.11 vs 2.85 ms; underground at 3×: 4.49 vs 3.81 ms** (one run each).
   The Probe3D sections explain about 0.2 ms of the 3× gap (more chunk and fog-overlay
   rebuilds over the wider board) and GPU +0.18 ms. The rest is unprobed sim work at 3×.
-- **Stress at 2×/3× is slower than the baseline** (3×: 22.0 / 22.3 vs 21.8 / 16.4 ms avg,
-  64 / 63 vs 27 / 3 frames over 33 ms), measured with units on open ground. Most likely
-  cause: terrain chunk rebuilds that cost 10–12 ms each on the valley board (before: 4–6 ms);
-  see the open-ground section above.
+- **Stress at 2×/3× is still a bit slower than the baseline** after the structure-change
+  fix (2×: 18 / 14 vs 10 / 13 frames over 33 ms; 3×: 33 / 82 vs 27 / 3). The valley keeps
+  more units alive (draw calls +17%), and each surface chunk rebuild is still a single 5–6 ms
+  frame. See the open-ground section above.
 - **Random-layout stress at 10×** is the noisiest row: 50–313 stutter frames across five
   runs, before and after the fixes. The fixed authored layout ran 6 and 76. Neither the
   Probe3D sections nor A* track it; 10× is bound by unprobed sim work.

@@ -272,13 +272,13 @@ func _chunk_key_for(pos: Vector2i) -> Vector2i:
 ## EntityProxies3D emits structure_set_changed when a reconcile spawns or
 ## culls a structure proxy; the height field's clearance stamps only need a
 ## re-run at those moments (plus the first rebuild batch after setup).
-## The re-stamp runs inside a rebuild batch, so a structure change must also
-## dirty the chunks — otherwise the dune re-flattening and the plan-07 prop
-## scatter re-filter would wait for the 5s backstop instead of landing with
-## the next batch.
+## The next _process re-stamps and dirties only the chunks around cells
+## whose clearance changed (dune re-flattening and the plan-07 prop scatter
+## re-filter). Perf (mountain valley): this used to re-queue every chunk, and
+## on the valley board one structure change cost ~30 frames of 5-6 ms chunk
+## rebuilds — the 2x/3x stress stutter.
 func notify_structures_changed() -> void:
 	_clearances_dirty = true
-	_queue_all()
 
 
 ## Public alias for the full-dirty mark (live quality switches, external
@@ -404,6 +404,16 @@ func _process(delta: float) -> void:
 		# re-queues every chunk anyway (set_underground_view).
 		if _underground_view:
 			_queue_all()
+	# Structure placements mid-match re-stamp their clearances before the
+	# batch samples heights — gated on the entity proxies actually
+	# spawning/culling a structure proxy (main_3d wires the signal). Only the
+	# chunks around cells whose clearance changed are rebuilt.
+	if _clearances_dirty and height_field != null:
+		_clearances_dirty = false
+		var cleared := height_field.refresh_clearances()
+		if not _dirty_all:
+			for cell in cleared:
+				_mark_cell_dirty(cell)
 	if _dirty_all:
 		_accum += real
 		if _accum < REBUILD_INTERVAL:
@@ -411,12 +421,6 @@ func _process(delta: float) -> void:
 		_accum = 0.0
 	elif _dirty.is_empty():
 		return
-	# Structure placements mid-match re-stamp their clearances before the
-	# batch samples heights — gated on the entity proxies actually
-	# spawning/culling a structure proxy (main_3d wires the signal).
-	if _clearances_dirty and height_field != null:
-		_clearances_dirty = false
-		height_field.refresh_clearances()
 	var started := Time.get_ticks_usec()
 	var full := _dirty_all
 	if _dirty_all:
