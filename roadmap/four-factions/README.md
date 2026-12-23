@@ -1,0 +1,50 @@
+# Four factions on one map
+
+One human against three AI commanders, four factions on the map at once, and a
+new faction, Wild, that lives off the forests. It builds on
+[three factions](../three-factions/README.md); 1v1 and three sides stay playable.
+
+## Stages
+
+1. **The fourth side and its map.** Built. The menu offers 2, 3 or 4 sides.
+2. **Wild**: numbers, abilities, look, AI strategy.
+3. **Balance**: Wild in 1v1 and with three sides first, then with four.
+4. **Performance** on a real Mac, 300 units on the field plus one player on foot.
+
+People playing against each other is not part of this. It needs networking, and
+much of the game assumes one human on the blue side.
+
+## The map
+
+Four keeps in a square around the crater, a forest between every two neighbours,
+and four mines side by side underground with a tunnel that joins the outer two.
+
+- A side has two neighbours and one rival across the crater, about 1.4 times as
+  far away. That is the same for everyone.
+- Marches of the same kind differ by at most 5.5%. With three sides it is 4%. All
+  gates face the same way, so in a square a march north is up to three cells
+  shorter than the one back. Checked on 180 maps:
+  `tools/round_map_check.tscn -- 0 180 4`.
+- The board is a little larger (147 by 116 cells on the surface, up from 133 by
+  104), each mine a little narrower (32 columns, down from 39).
+- A side may have 75 units, not 100 (`Constants.MAX_UNITS_FOUR_SIDES`), so that
+  the total stays at 300. To be raised if performance allows.
+
+## Wild
+
+| | What is special |
+|---|---|
+| Miners | Chop faster and carry more wood, dig gold more slowly |
+| Lumber camps | Cheaper, and slowly replant the trees around them |
+| Swordsmen | *Ambush*: hidden while standing still among trees, stronger first hit |
+| Archers | *Poison*: damage over time, no healing meanwhile |
+| Wizards | *Mend*: heal nearby allies |
+| Dragon | Breathes poison, not fire, so its own forest does not burn |
+| Weakness | Fire, and felled trees |
+
+## Balance goals
+
+- 1v1: every faction wins 35-65% overall.
+- Three sides: every faction and mine wins 25-42% (an even share is 33%).
+- Four sides: every faction and mine wins 17-33% (an even share is 25%).
+- No match hits the time limit.
