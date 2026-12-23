@@ -96,6 +96,15 @@
 <path d="M470 609 l7 16 h-14 z" fill="#2f6b4f"/>
 <path d="M450 587 l7 16 h-14 z" fill="#2f6b4f"/>
 <path d="M470 585 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M531 321 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M556 330 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M575 352 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M408 356 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M404 330 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M413 302 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M501 447 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M480 458 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M458 445 l7 16 h-14 z" fill="#2f6b4f"/>
 <circle cx="480" cy="385" r="52" fill="#6d5a4e"/><circle cx="480" cy="385" r="34" fill="#4a3b33"/>
 <rect x="497" y="380" width="10" height="10" fill="#f0b429" transform="rotate(45 502 385)"/>
 <rect x="489" y="397" width="10" height="10" fill="#f0b429" transform="rotate(45 494 402)"/>
@@ -104,7 +113,7 @@
 <rect x="455" y="370" width="10" height="10" fill="#f0b429" transform="rotate(45 460 375)"/>
 <rect x="470" y="358" width="10" height="10" fill="#f0b429" transform="rotate(45 475 363)"/>
 <rect x="489" y="363" width="10" height="10" fill="#f0b429" transform="rotate(45 494 368)"/>
-<text x="480" y="459" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">Crater: surface gold</text>
+<text x="480" y="522" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">Crater: surface gold</text>
 <rect x="271" y="471" width="44" height="44" rx="5" fill="#2f6fd6"/>
 <text x="293" y="533" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">West keep</text>
 <path d="M328 572 v-13 a15 15 0 0 1 30 0 v13 z" fill="#14202f" stroke="#2f6fd6" stroke-width="4"/>

@@ -27,8 +27,11 @@ Status: design only. Nothing here is built.
   direction, so a triangle that looks even may not be.
 - **Middle:** a crater with gold lying on the surface. It runs out, and it is
   the reason to leave home early. All other gold is underground.
+- **Crater trees:** a few trees scattered around the crater, the same number
+  towards each side. They are extra timber for whoever holds the middle, and
+  dragons can burn them. The three roads in stay clear.
 - **Forests:** one small home grove per side, and one larger forest between
-  each pair of keeps.
+  each pair of keeps, besides the crater trees.
 
 ### Underground
 
@@ -37,7 +40,8 @@ That alone would be unfair: the middle mine would have two neighbours to defend
 against and the outer ones only one.
 
 The fix is a **ring tunnel** joining the two outer ends. Every mine then has a
-wall to break through on both sides and can be raided from both.
+wall to break through on both sides and can be raided from both. The ring tunnel
+starts walled off like the others, so all three mines start equally safe.
 
 A mine's place underground no longer has to match its place on the surface. Each
 mine entrance stores which shaft it leads to.
@@ -125,10 +129,8 @@ Third side on the scoreboard, minimap, end screen and faction picker.
 - **Balance has to be measured twice.** A faction that is fair in 1v1 may not be
   in a three-way war: Industrial gains most from being left alone.
 
-## To decide
+## Decided
 
-1. **What happens to a fallen side's mine?** Proposed: open to both survivors.
-   The alternative is that it collapses, which keeps the map simpler but shrinks
-   it as the match goes on.
-2. **Is the ring tunnel open from the start?** Proposed: walled like the others,
-   so all three mines start equally safe.
+- A fallen side's mine stays open to both survivors.
+- The ring tunnel starts walled off.
+- The crater has surface gold, with a few trees around it.
