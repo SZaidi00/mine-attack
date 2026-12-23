@@ -20,7 +20,8 @@ const REBUILD_INTERVAL: float = 0.15
 ## diff actually bumped player_fog_revision (was: unconditional full rebuild).
 const FOG_REFRESH_INTERVAL: float = 0.5
 ## Slow full-sweep backstop for the signal-less cell mutations (cave-in
-## restore, ore respawn, depletion tint) the fog diff can't see.
+## restore, ore respawn, depletion tint) the fog diff can't see. Underground
+## view only: every such mutation is below the surface band.
 const BACKSTOP_INTERVAL: float = 5.0
 const CHUNK_COLS: int = 26
 const CHUNK_ROWS: int = 8
@@ -395,7 +396,14 @@ func _process(delta: float) -> void:
 	_backstop_accum += real
 	if _backstop_accum >= BACKSTOP_INTERVAL:
 		_backstop_accum = 0.0
-		_queue_all()
+		# Perf (mountain valley): the signal-less mutations this sweep exists
+		# for (cave-in restore, ore respawn, depletion tint, cave carving)
+		# are all underground, and the surface view draws surface rows only.
+		# The valley board doubled the surface chunks, so sweeping them every
+		# 5 s became the largest idle cost; switching to the underground view
+		# re-queues every chunk anyway (set_underground_view).
+		if _underground_view:
+			_queue_all()
 	if _dirty_all:
 		_accum += real
 		if _accum < REBUILD_INTERVAL:
