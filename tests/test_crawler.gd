@@ -64,7 +64,7 @@ func after_each() -> void:
 
 func _cleanup_crawlers() -> void:
 	for u in get_tree().get_nodes_in_group("units"):
-		if u.data != null and (u.data.is_crawler or u.data.unit_name.to_lower() == "crawler"):
+		if u.data != null and (u.data.is_crawler or u.data.id == "crawler"):
 			u.free()
 
 

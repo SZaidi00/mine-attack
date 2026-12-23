@@ -373,6 +373,12 @@ func get_stat_bonus(team: GameManager.Team, key: String) -> float:
 	return total
 
 
+## Changes whenever anything about the side's research does (also when a test
+## writes _levels directly).
+func levels_stamp(team: GameManager.Team) -> int:
+	return _levels[team].hash()
+
+
 func _compute_stat_bonus(team: GameManager.Team, key: String) -> float:
 	var total: float = 0.0
 	for tech_id in _Constants.RESEARCH_TECHS:

@@ -118,7 +118,7 @@ func _pick_scout() -> Unit:
 	for unit in ai.get_tree().get_nodes_in_group(ai._combat.team_name()):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		if unit.data.unit_name.to_lower() != "swordsman":
+		if unit.data.id != "swordsman":
 			continue
 		if unit.is_underground:
 			continue

@@ -179,7 +179,7 @@ func get_vision_multiplier() -> float:
 func get_unit_vision_multiplier(unit: Unit) -> float:
 	if not is_snowstorm_active():
 		return 1.0
-	if unit.data.unit_name.to_lower() == "dragon" \
+	if unit.data.id == "dragon" \
 			and (ResearchManager.has_branch(unit.team, "tempest_wings") or ResearchManager.has_branch(unit.team, "storm_dragon")):
 		return 1.0
 	var mult: float = _Constants.SNOWSTORM_VISION_MULT + ResearchManager.get_stat_bonus(unit.team, "vision_in_storm_mult")
@@ -199,7 +199,7 @@ func get_lantern_vision_multiplier(team: GameManager.Team) -> float:
 ## True when the unit is immune to snowstorm movement, vision, and exposure
 ## penalties (Tempest Wings / Storm Dragon dragons).
 func is_unit_weather_immune(unit: Unit) -> bool:
-	if unit.data.unit_name.to_lower() != "dragon":
+	if unit.data.id != "dragon":
 		return false
 	return ResearchManager.has_branch(unit.team, "tempest_wings") or ResearchManager.has_branch(unit.team, "storm_dragon")
 

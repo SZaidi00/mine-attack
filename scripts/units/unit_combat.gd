@@ -157,7 +157,7 @@ func get_incoming_dps() -> float:
 func can_be_damaged_by(attacker: Node2D) -> bool:
 	if unit.data == null:
 		return true
-	var is_dragon: bool = unit.data.unit_name.to_lower() == "dragon"
+	var is_dragon: bool = unit.data.id == "dragon"
 	var is_scout: bool = unit.data.is_scout
 	if not is_dragon and not is_scout:
 		return true
@@ -172,7 +172,7 @@ func can_be_damaged_by(attacker: Node2D) -> bool:
 	var atk_data: UnitData = attacker.data
 	if atk_data == null:
 		return false
-	var unit_id: String = atk_data.unit_name.to_lower()
+	var unit_id: String = atk_data.id
 	# Dragons: only archers and wizards.
 	if is_dragon:
 		return unit_id == "archer" or unit_id == "wizard"
@@ -229,8 +229,8 @@ func _pick_retaliation_target(attacker: Node2D) -> Unit:
 		return attacker
 	var best: Unit = null
 	var best_dist: float = unit.data.sight_range * unit.data.sight_range
-	for u in unit.get_tree().get_nodes_in_group("units"):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	for u: Unit in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter or u.is_underground != unit.is_underground:
 			continue
@@ -276,7 +276,7 @@ func _spawn_heal_popup(amount: int) -> void:
 func _uses_fireball() -> bool:
 	if unit.data == null:
 		return false
-	var unit_id: String = unit.data.unit_name.to_lower()
+	var unit_id: String = unit.data.id
 	return unit_id == "wizard" or unit_id == "dragon"
 
 
@@ -389,7 +389,7 @@ func _process_attack(delta: float) -> void:
 		if unit.data.is_fighter and not unit.is_underground and ResearchManager.has_branch(unit.team, "surface_war"):
 			hit_damage = roundi(hit_damage * Constants.SURFACE_WAR_DMG_MULT)
 		# Siege Master (Revamp Phase 6): swordsmen deal bonus damage to buildings.
-		if unit._target_building != null and unit.data.unit_name.to_lower() == "swordsman" and ResearchManager.has_branch(unit.team, "siege_master"):
+		if unit._target_building != null and unit.data.id == "swordsman" and ResearchManager.has_branch(unit.team, "siege_master"):
 			hit_damage = roundi(hit_damage * Constants.SIEGE_MASTER_BUILDING_DMG_MULT)
 		if unit.data.attack_range <= 35.0:
 			# Melee
@@ -414,7 +414,7 @@ func _spawn_projectile(target_pos: Vector2, hit_damage: int = -1) -> void:
 	AudioManager.play("blast" if fireball else "bow", spawn_pos, -6.0)
 	if fireball:
 		# 3D shell: cast flare at the caster's hands (no-op in 2D).
-		var dragon: bool = unit.data.unit_name.to_lower() == "dragon"
+		var dragon: bool = unit.data.id == "dragon"
 		ProjectileProxies3D.cast_flash(unit.get_tree(), spawn_pos,
 			Color(1.0, 0.45, 0.1) if dragon else Color(1.0, 0.62, 0.22))
 	var proj: Node2D = _PROJECTILE_SCENE.instantiate()
@@ -423,7 +423,7 @@ func _spawn_projectile(target_pos: Vector2, hit_damage: int = -1) -> void:
 	proj.set("damage", hit_damage if hit_damage >= 0 else roundi(unit.data.damage_per_hit))
 	proj.set("is_fireball", fireball)
 	# Dragons breathe fire: same splash as a fireball, flame-breath visuals.
-	proj.set("is_dragon_flame", unit.data.unit_name.to_lower() == "dragon")
+	proj.set("is_dragon_flame", unit.data.id == "dragon")
 	proj.set("speed", unit.data.projectile_speed)
 	proj.set("aoe_radius", unit.data.aoe_radius)
 	proj.set("target_position", target_pos)

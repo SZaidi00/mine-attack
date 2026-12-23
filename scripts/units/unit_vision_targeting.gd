@@ -15,7 +15,7 @@ func get_vision_radius() -> int:
 		return 0
 	if unit.data.is_miner:
 		return Constants.VISION_MINER_UNDERGROUND if unit.is_underground else Constants.VISION_MINER_SURFACE
-	match unit.data.unit_name.to_lower():
+	match unit.data.id:
 		"swordsman":
 			return Constants.VISION_SWORDSMAN
 		"archer":
@@ -52,7 +52,7 @@ func _team_can_see(world_pos: Vector2) -> bool:
 ## Longbow (Revamp Phase 6): archers blind-fire into fog — their targeting
 ## skips the visibility gate.
 func _has_blind_fire() -> bool:
-	return unit.data.unit_name.to_lower() == "archer" and ResearchManager.has_branch(unit.team, "longbow")
+	return unit.data.id == "archer" and ResearchManager.has_branch(unit.team, "longbow")
 
 
 func _team_dir() -> int:
@@ -112,10 +112,13 @@ func _find_auto_attack_target():
 		var best_dist: float = limit * limit
 		var my_pos: Vector2 = unit.get_combat_position()
 		var blind_fire: bool = _has_blind_fire()
-		for u in Unit.roster(unit.get_tree()):
-			if u.team == unit.team or u._state == Unit.State.DEAD:
+		for u in Unit.foes(unit.get_tree(), unit.team):
+			if u._state == Unit.State.DEAD:
 				continue
 			if u.is_underground != unit.is_underground:
+				continue
+			# Sideways alone too far: no need for the exact distance.
+			if absf(u.global_position.x - my_pos.x) > limit:
 				continue
 			var d: float = my_pos.distance_squared_to(u.get_combat_position())
 			if d > best_dist:
@@ -164,8 +167,8 @@ func _find_auto_attack_target():
 		var best: Unit = null
 		var best_dist: float = unit.data.sight_range * unit.data.sight_range
 		var team_dir: int = _team_dir()
-		for u in Unit.roster(unit.get_tree()):
-			if u.team == unit.team or u._state == Unit.State.DEAD:
+		for u in Unit.foes(unit.get_tree(), unit.team):
+			if u._state == Unit.State.DEAD:
 				continue
 			if not u.data.is_miner and not u.data.is_engineer:
 				continue
@@ -195,8 +198,8 @@ func _find_crawler_target() -> Unit:
 		return null
 	var best: Unit = null
 	var best_dist: float = unit.data.sight_range * unit.data.sight_range
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
 		if not u.is_underground:
 			continue
@@ -220,8 +223,8 @@ func _find_rally_target() -> Unit:
 		return null
 	var best: Unit = null
 	var best_dist: float = unit.data.sight_range * unit.data.sight_range
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
 		if u.is_underground:
 			continue
@@ -282,8 +285,8 @@ func _pick_splash_target(max_dist: float) -> Unit:
 	var best_score: float = -INF
 	var best_d2: float = INF
 	var max_d2: float = max_dist * max_dist
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter:
 			continue
@@ -301,7 +304,7 @@ func _pick_splash_target(max_dist: float) -> Unit:
 		var score: float = 1.0
 		var aoe_d2: float = unit.data.aoe_radius * unit.data.aoe_radius
 		var u_pos: Vector2 = u.global_position
-		for other in Unit.roster(unit.get_tree()):
+		for other: Unit in UnitCrowd.near(unit.get_tree(), u_pos, unit.data.aoe_radius):
 			if other == u or other.team == unit.team or other._state == Unit.State.DEAD:
 				continue
 			if other.is_underground != u.is_underground:
@@ -321,8 +324,9 @@ func _pick_splash_target(max_dist: float) -> Unit:
 func _nearest_melee_threat(max_dist: float) -> Unit:
 	var best: Unit = null
 	var best_d2: float = max_dist * max_dist
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	var my_x: float = unit.global_position.x
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if absf(u.global_position.x - my_x) > max_dist or u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter or u.data.attack_range > 35.0:
 			continue

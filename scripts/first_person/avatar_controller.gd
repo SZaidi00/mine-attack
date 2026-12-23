@@ -274,7 +274,7 @@ func _credit_kill(victim: Unit) -> void:
 	if victim._state != Unit.State.DEAD:
 		return
 	kills += 1
-	var id: String = victim.data.unit_name.to_lower()
+	var id: String = victim.data.id
 	bounty_earned.emit(int(Constants.FP_BOUNTY.get(id, 8)), "%s down" % id.capitalize())
 
 

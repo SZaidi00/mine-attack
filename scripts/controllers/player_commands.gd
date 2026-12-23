@@ -587,7 +587,7 @@ func set_raise_mode(mode: String) -> void:
 		if not is_instance_valid(u):
 			continue
 		var data = u.get("data")
-		if data != null and data.unit_name.to_lower() == "wizard" and not data.is_undead:
+		if data != null and data.id == "wizard" and not data.is_undead:
 			wizards.append(u)
 	if wizards.is_empty():
 		DebugLog.log_reject("PlayerController", "set_raise_mode", "no wizards selected")

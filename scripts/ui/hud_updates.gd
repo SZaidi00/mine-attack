@@ -82,7 +82,7 @@ func _sync_raise_button(pc: PlayerController) -> void:
 			if not is_instance_valid(u):
 				continue
 			var data = u.get("data")
-			if data != null and data.unit_name.to_lower() == "wizard" and not data.is_undead:
+			if data != null and data.id == "wizard" and not data.is_undead:
 				visible_now = true
 				mode = u.get("_raise_mode")
 				break

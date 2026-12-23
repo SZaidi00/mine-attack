@@ -93,7 +93,7 @@ func update_belief_from_vision(team: GameManager.Team) -> void:
 		if belief == null:
 			belief = UnitBelief.new()
 			units[unit.get_instance_id()] = belief
-		belief.unit_id = unit.data.unit_name.to_lower()
+		belief.unit_id = unit.data.id
 		belief.last_seen_position = unit.global_position
 		belief.last_seen_time = GameManager.match_time
 		belief.estimated_hp = unit.hp

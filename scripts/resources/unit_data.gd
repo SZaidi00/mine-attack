@@ -1,7 +1,10 @@
 class_name UnitData
 extends Resource
 
-@export var unit_name: String = "Unit"
+@export var unit_name: String = "Unit":
+	set(value):
+		unit_name = value
+		id = value.to_lower()
 @export var is_miner: bool = false
 @export var is_fighter: bool = false
 @export var is_scout: bool = false
@@ -15,6 +18,10 @@ extends Resource
 @export var cost: int = 100
 @export var train_time: float = 5.0
 @export var population: int = 1
+
+## unit_name in lower case ("swordsman", "wizard", ...), the key used in every
+## balance table. Kept ready because it is read many times per unit per frame.
+var id: String = "unit"
 
 @export var player_textures: Array[Texture2D]
 @export var enemy_textures: Array[Texture2D]

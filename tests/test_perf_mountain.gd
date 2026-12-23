@@ -60,6 +60,60 @@ func test_bounded_fog_diff_matches_brute_force() -> void:
 	main.free()
 
 
+# Merging overlapping vision circles must light exactly the cells that drawing
+# them one by one lights, and leave the same memories behind.
+func test_merged_vision_matches_circle_by_circle() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child(main)
+	var grid: GridWorld = main.get_node("World/GridWorld")
+	var fog: GridFogOfWar = grid._fog
+	var team := GameManager.Team.PLAYER
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	fog._init_vision_maps()
+	var circles: Array = []
+	var before: Dictionary = {}
+	var wrong_cells := 0
+	var wrong_memories := 0
+	for step in range(40):
+		# A few circles move, the rest stay: columns are both kept and redrawn.
+		for k in range(4):
+			var circle := [Vector2i(rng.randi_range(GridWorld.X_MIN - 3, GridWorld.X_MAX + 3),
+				rng.randi_range(GridWorld.SURFACE_TOP - 3, GridWorld.Y_MAX + 3)), rng.randi_range(1, 11),
+				[GridWorld.VISION_LAYER_BOTH, GridWorld.VISION_LAYER_SURFACE, GridWorld.VISION_LAYER_UNDERGROUND][k % 3]]
+			if circles.size() < 40:
+				circles.append(circle)
+			else:
+				circles[rng.randi_range(0, 39)] = circle
+		var now := float(step)
+		fog._restamp(team, grid._vision_maps[team], grid._memory_maps[team], circles, now)
+		fog._stamped[team] = {}
+		var expected: Dictionary = {}
+		for circle: Array in circles:
+			var center: Vector2i = circle[0]
+			var radius: int = circle[1]
+			for x in range(center.x - radius, center.x + radius + 1):
+				for y in range(center.y - radius, center.y + radius + 1):
+					var surface: bool = y <= GridWorld.Y_MIN
+					if (Vector2i(x, y) - center).length_squared() <= radius * radius \
+							and x >= GridWorld.X_MIN and x <= GridWorld.X_MAX and y >= GridWorld.SURFACE_TOP and y <= GridWorld.Y_MAX \
+							and not (circle[2] == GridWorld.VISION_LAYER_SURFACE and not surface) \
+							and not (circle[2] == GridWorld.VISION_LAYER_UNDERGROUND and surface):
+						expected[Vector2i(x, y)] = true
+		for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
+			for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
+				var cell := Vector2i(x, y)
+				if fog._is_cell_visible(team, cell) != expected.has(cell):
+					wrong_cells += 1
+				if before.has(cell) and not expected.has(cell) \
+						and grid._memory_maps[team][x - GridWorld.X_MIN][y - GridWorld.SURFACE_TOP] != now:
+					wrong_memories += 1
+		before = expected
+	assert_eq(wrong_cells, 0)
+	assert_eq(wrong_memories, 0, "a cell that just went dark is remembered from now")
+	main.free()
+
+
 ## The BENCH stress spawn must land on open valley ground on each team's own
 ## side: the back rows of the valley board are mountains, and units spawned
 ## there were buried in rock.

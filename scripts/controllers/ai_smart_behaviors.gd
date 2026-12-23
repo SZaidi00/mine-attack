@@ -154,7 +154,7 @@ func _sample_player_composition() -> void:
 	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		var unit_id: String = unit.data.unit_name.to_lower()
+		var unit_id: String = unit.data.id
 		if counts.has(unit_id):
 			counts[unit_id] += 1
 			total += 1
@@ -445,7 +445,7 @@ func _simulate_combat(duration: float = -1.0) -> float:
 	for unit in ai.get_tree().get_nodes_in_group("units"):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		var unit_id: String = unit.data.unit_name.to_lower()
+		var unit_id: String = unit.data.id
 		var bucket: Dictionary = {
 			"hp": float(unit.hp),
 			"dps": float(unit.data.damage_per_hit) / maxf(unit.data.attack_cooldown, 0.05),

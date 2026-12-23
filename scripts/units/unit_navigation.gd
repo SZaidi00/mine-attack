@@ -84,10 +84,13 @@ func _compute_separation() -> Vector2:
 	var sep: Vector2 = Vector2.ZERO
 	var radius: float = 22.0
 	var radius_sq: float = radius * radius
-	for u in unit.get_tree().get_nodes_in_group(unit.team_name()):
-		if u == unit or u._state == Unit.State.DEAD:
+	var pos: Vector2 = unit.global_position
+	# A little wider than the radius: neighbours moved since the frame began.
+	for u: Unit in UnitCrowd.near(unit.get_tree(), pos, radius + 6.0):
+		# The player's first-person body pushes nobody around.
+		if u == unit or u.team != unit.team or u.avatar or u._state == Unit.State.DEAD:
 			continue
-		var offset: Vector2 = unit.global_position - u.global_position
+		var offset: Vector2 = pos - u.global_position
 		var dist_sq: float = offset.length_squared()
 		if dist_sq > 0.001 and dist_sq < radius_sq:
 			# Stronger repulsion as units get closer.

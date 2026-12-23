@@ -370,7 +370,7 @@ func _cycle_raise_mode() -> void:
 	for u in pc.get_selected_units():
 		if is_instance_valid(u):
 			var data = u.get("data")
-			if data != null and data.unit_name.to_lower() == "wizard":
+			if data != null and data.id == "wizard":
 				current = u.get("_raise_mode")
 				break
 	var next_mode: String = modes[(modes.find(current) + 1) % modes.size()]

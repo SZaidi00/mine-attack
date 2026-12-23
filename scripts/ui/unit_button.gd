@@ -131,7 +131,7 @@ func _process(delta: float) -> void:
 func _update_counts() -> void:
 	var living: int = 0
 	for unit: Node in get_tree().get_nodes_in_group("player"):
-		if unit is Unit and unit.data != null and unit.data.unit_name.to_lower() == unit_id and unit._state != Unit.State.DEAD:
+		if unit is Unit and unit.data != null and unit.data.id == unit_id and unit._state != Unit.State.DEAD:
 			living += 1
 	var queued: int = 0
 	var building: Node2D = _get_player_building()
