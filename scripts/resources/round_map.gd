@@ -117,6 +117,11 @@ func home_direction(team: GameManager.Team) -> Vector2:
 	return Vector2(_center(keeps[team]) - MIDDLE).normalized()
 
 
+## Rivals come from two sides here, past the middle: guard the back instead.
+func guard_direction(team: GameManager.Team) -> Vector2:
+	return home_direction(team)
+
+
 func gate_direction(team: GameManager.Team) -> int:
 	return -1 if _center(keeps[team]).x > MIDDLE.x else 1
 

@@ -178,6 +178,12 @@ func home_direction(team: GameManager.Team) -> Vector2:
 	return Vector2.LEFT if team == GameManager.Team.PLAYER else Vector2.RIGHT
 
 
+## Where a side's towers and lanterns should rather stand, seen from its keep:
+## towards the middle, where the enemy comes from.
+func guard_direction(team: GameManager.Team) -> Vector2:
+	return -home_direction(team)
+
+
 ## Which side of the keep its gate is on: -1 west, 1 east.
 func gate_direction(team: GameManager.Team) -> int:
 	return -int(home_direction(team).x)

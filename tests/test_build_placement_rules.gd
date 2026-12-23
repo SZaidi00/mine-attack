@@ -168,3 +168,24 @@ func test_the_ai_never_builds_into_its_keep_or_over_the_shaft() -> void:
 			var spot: Vector2i = awareness._pick_lantern_cell(building) if kind == "lantern" else awareness._pick_tower_cell(building)
 			assert_true(awareness.may_build(kind, spot), "%s: the picked spot is legal" % kind)
 		assert_gt(checked, 10)
+
+
+func test_the_ai_guards_the_side_the_enemy_comes_from() -> void:
+	assert_eq(GridWorld.layout.guard_direction(GameManager.Team.PLAYER), Vector2.RIGHT)
+	assert_eq(GridWorld.layout.guard_direction(GameManager.Team.ENEMY), Vector2.LEFT)
+	var awareness: AIAwareness = _main.get_node("AIController")._awareness
+	var keep: Node2D = null
+	for building in get_tree().get_nodes_in_group("buildings"):
+		if building.team == GameManager.Team.ENEMY:
+			keep = building
+	var base: Vector2i = _pc._grid.world_to_grid(keep.global_position)
+	var mine: Vector2i = _pc._grid.world_to_grid(awareness._get_mine_entry().get_surface_position())
+	var reach := func(cell: Vector2i) -> float: return maxf(cell.distance_to(base), cell.distance_to(mine))
+	var spot: Vector2i = awareness._pick_lantern_cell(keep)
+	for x in range(GridWorld.X_MIN, spot.x):
+		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
+			var other := Vector2i(x, y)
+			if reach.call(other) <= reach.call(spot) and awareness.may_build("lantern", other):
+				fail_test("%s covers as much as %s and is further forward" % [other, spot])
+				return
+	pass_test("nothing as good is further forward")

@@ -242,7 +242,7 @@ func may_build(kind: String, cell: Vector2i) -> bool:
 ## the base and the mine entrance (a tower between them covers both), with a
 ## small bonus toward the map center so the defense meets waves earlier.
 func _pick_tower_cell(building: Node2D) -> Vector2i:
-	var outward: Vector2 = GridWorld.layout.home_direction(ai.team)
+	var favored: Vector2 = GridWorld.layout.guard_direction(ai.team)
 	var base_cell: Vector2i = ai._grid.world_to_grid(building.global_position)
 	var mine_cell: Vector2i = base_cell
 	var entry: Node2D = _get_mine_entry()
@@ -254,7 +254,7 @@ func _pick_tower_cell(building: Node2D) -> Vector2i:
 		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			var cell := Vector2i(x, y)
 			var score: float = maxf(cell.distance_to(base_cell), cell.distance_to(mine_cell)) \
-				- outward.dot(cell) * 0.05
+				- favored.dot(cell) * 0.05
 			if score < best_score and may_build("tower", cell):
 				best_score = score
 				best = cell
@@ -265,7 +265,7 @@ func _pick_tower_cell(building: Node2D) -> Vector2i:
 ## to the base and the mine entrance (coverage of both), with a small bonus
 ## for cells toward the map center (forward vision against incoming waves).
 func _pick_lantern_cell(building: Node2D) -> Vector2i:
-	var outward: Vector2 = GridWorld.layout.home_direction(ai.team)
+	var favored: Vector2 = GridWorld.layout.guard_direction(ai.team)
 	var base_cell: Vector2i = ai._grid.world_to_grid(building.global_position)
 	var mine_cell: Vector2i = base_cell
 	var entry: Node2D = _get_mine_entry()
@@ -277,7 +277,7 @@ func _pick_lantern_cell(building: Node2D) -> Vector2i:
 		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			var cell := Vector2i(x, y)
 			var score: float = maxf(cell.distance_to(base_cell), cell.distance_to(mine_cell)) \
-				- outward.dot(cell) * 0.1
+				- favored.dot(cell) * 0.1
 			if score < best_score and may_build("lantern", cell):
 				best_score = score
 				best = cell
