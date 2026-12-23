@@ -3,12 +3,30 @@ extends RefCounted
 
 var grid: GridWorld
 
+## The circles each team's vision was last stamped from. While they stay the
+## same so does the vision, and the whole pass is skipped.
+var _stamped: Dictionary = {}
+var _enemy_turn: bool = false
+
+
 func _init(g: GridWorld) -> void:
 	grid = g
 
 
+## One side per frame, in turn: nobody notices one frame of delay, and it
+## halves the most expensive part of the simulation.
+func tick() -> void:
+	if _enemy_turn or not _stamped.has(GameManager.Team.ENEMY):
+		_update_vision(GameManager.Team.ENEMY)
+	if not _enemy_turn or not _stamped.has(GameManager.Team.PLAYER):
+		_update_vision(GameManager.Team.PLAYER)
+		_detect_player_fog_changes()
+	_enemy_turn = not _enemy_turn
+
+
 ## Fog of War: both teams' maps start fully fogged (never seen).
 func _init_vision_maps() -> void:
+	_stamped.clear()
 	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
 		var vision_cols: Array = []
 		var memory_cols: Array = []
@@ -33,6 +51,22 @@ func _update_vision(team: GameManager.Team) -> void:
 	var memory: Array = grid._memory_maps[team]
 	var now: float = GameManager.match_time
 
+	# Perf pass: crowded armies put many sources on the same cell with the
+	# same radius and layer; each distinct circle only needs stamping once.
+	var circles: Dictionary = {}
+	for source in _get_vision_sources(team):
+		var cell: Vector2i = source[0]
+		circles[(((cell.x + 2048) * 8192 + (cell.y + 2048)) * 256 + int(source[1])) * 4 + int(source[2])] = source
+	var last: Dictionary = _stamped.get(team, {})
+	if circles.size() != last.size() or not circles.has_all(last.keys()):
+		_restamp(team, vision, memory, circles.values(), now)
+		_stamped[team] = circles
+
+	if team == GameManager.Team.PLAYER:
+		_track_ghosts(team, now)
+
+
+func _restamp(team: GameManager.Team, vision: Array, memory: Array, sources: Array, now: float) -> void:
 	for ix in range(vision.size()):
 		var seen: Array = vision[ix]
 		# Perf (mountain valley): native find/rfind bound the rows to walk
@@ -46,39 +80,32 @@ func _update_vision(team: GameManager.Team) -> void:
 				remembered[iy] = now
 				seen[iy] = false
 
-	# Perf pass: crowded armies put many sources on the same cell with the
-	# same radius and layer; each distinct circle only needs stamping once.
-	var stamped: Dictionary = {}
-	for source in _get_vision_sources(team):
-		var cell: Vector2i = source[0]
-		var key: int = (((cell.x + 2048) * 8192 + (cell.y + 2048)) * 256 + int(source[1])) * 4 + int(source[2])
-		if stamped.has(key):
-			continue
-		stamped[key] = true
-		_reveal_circle(team, cell, source[1], source[2])
+	for source: Array in sources:
+		_reveal_circle(team, source[0], source[1], source[2])
 
-	if team == GameManager.Team.PLAYER:
-		# Ghost tracking: an enemy that was visible last frame but is not now
-		# leaves a frozen silhouette at its current position. Units that died
-		# in view are skipped — a corpse fades, it does not become a "?".
-		var now_visible: Dictionary = {}
-		for unit in grid.get_tree().get_nodes_in_group("enemy"):
-			if unit._state == Unit.State.DEAD:
-				continue
-			var id: int = unit.get_instance_id()
-			if _is_cell_visible(team, grid.world_to_grid(unit.global_position)):
-				now_visible[id] = true
-			elif grid._prev_visible_enemies.has(id):
-				grid._unit_ghosts[id] = {
-					"pos": unit.global_position,
-					"unit_name": unit.data.unit_name,
-					"expires": now + grid._Constants.FOG_MEMORY_DURATION,
-				}
-		grid._prev_visible_enemies = now_visible
-		# A ghost whose cell is visible again is redundant — the real unit shows.
-		for id in grid._unit_ghosts.keys():
-			if _is_cell_visible(team, grid.world_to_grid(grid._unit_ghosts[id].pos)):
-				grid._unit_ghosts.erase(id)
+
+func _track_ghosts(team: GameManager.Team, now: float) -> void:
+	# Ghost tracking: an enemy that was visible last frame but is not now
+	# leaves a frozen silhouette at its current position. Units that died
+	# in view are skipped — a corpse fades, it does not become a "?".
+	var now_visible: Dictionary = {}
+	for unit in grid.get_tree().get_nodes_in_group("enemy"):
+		if unit._state == Unit.State.DEAD:
+			continue
+		var id: int = unit.get_instance_id()
+		if _is_cell_visible(team, grid.world_to_grid(unit.global_position)):
+			now_visible[id] = true
+		elif grid._prev_visible_enemies.has(id):
+			grid._unit_ghosts[id] = {
+				"pos": unit.global_position,
+				"unit_name": unit.data.unit_name,
+				"expires": now + grid._Constants.FOG_MEMORY_DURATION,
+			}
+	grid._prev_visible_enemies = now_visible
+	# A ghost whose cell is visible again is redundant — the real unit shows.
+	for id in grid._unit_ghosts.keys():
+		if _is_cell_visible(team, grid.world_to_grid(grid._unit_ghosts[id].pos)):
+			grid._unit_ghosts.erase(id)
 
 
 ## 3D perf: per-cell player fog-state change detection. _update_vision runs

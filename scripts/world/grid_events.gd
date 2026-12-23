@@ -300,7 +300,7 @@ func force_full_rise(layers: int) -> void:
 ## recedes cells the tide has left behind. Called every frame while creeping.
 func _apply_lava_tide() -> void:
 	var tide_top: int = ceili(_lava_y_tide)
-	var new_flooded: Array[Vector2i] = []
+	var new_flooded: Dictionary[Vector2i, bool] = {}
 	for x in range(grid.X_MIN, grid.X_MAX + 1):
 		var col_top: int = maxi(_lava_top_at_x(x), tide_top)
 		for y in range(col_top, grid.Y_MAX + 1):
@@ -320,16 +320,16 @@ func _apply_lava_tide() -> void:
 				grid._cell_flash[pos] = 0.6
 				_kill_unit_in_cell(pos)
 				_destroy_lantern_in_cell(pos)
-			new_flooded.append(pos)
+			new_flooded[pos] = true
 	# Recede any cells that are no longer in the tide.
 	for pos: Vector2i in _lava_flooded_cells:
-		if pos in new_flooded:
+		if new_flooded.has(pos):
 			continue
 		var cell: GridWorld.Cell = grid._cells.get(pos)
 		if cell == null or cell.type != GridWorld.CellType.LAVA:
 			continue
 		_recede_cell(pos)
-	_lava_flooded_cells = new_flooded
+	_lava_flooded_cells.assign(new_flooded.keys())
 	grid.queue_redraw()
 
 

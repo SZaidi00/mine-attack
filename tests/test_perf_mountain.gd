@@ -36,6 +36,7 @@ func test_bounded_fog_diff_matches_brute_force() -> void:
 	rng.seed = 99
 	var mismatches := 0
 	for step in range(60):
+		fog._stamped.clear()  # the circles below bypass the unchanged-sources check
 		fog._update_vision(GameManager.Team.PLAYER)
 		for k in range(rng.randi_range(0, 4)):
 			var center := Vector2i(rng.randi_range(GridWorld.X_MIN, GridWorld.X_MAX),

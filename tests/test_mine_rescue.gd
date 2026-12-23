@@ -179,3 +179,39 @@ func test_no_route_from_tunnel_to_tunnel_over_the_surface() -> void:
 	assert_gt(_grid.find_path(unit.global_position, home, PLAYER).size(), 0, "precondition: the open map does connect the shafts")
 	assert_eq(unit._navigation.route_to(home).size(), 0)
 	assert_false(unit._mining.rescue.can_reach_ladder())
+
+
+# ─── Looking for the next cell ───
+
+## The outward search must find what checking every cell of the side finds.
+func test_the_survey_matches_a_full_search() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in range(60):
+		_dig(Vector2i(rng.randi_range(GridWorld.X_MIN + 1, -3), rng.randi_range(1, 14)))
+	var ores: Array = _grid._cells.keys().filter(func(at: Vector2i) -> bool:
+		return at.x < -2 and _grid.get_cell(at).type == GridWorld.CellType.ORE)
+	for round_no in range(12):
+		var unit: Unit = _miner(Vector2i(rng.randi_range(GridWorld.X_MIN + 1, -3), rng.randi_range(1, 14)))
+		unit.data.miner_level = 1 + round_no % 3
+		if round_no >= 4:  # the first rounds know of no ore at all
+			_grid.get_cell(ores[rng.randi() % ores.size()]).sonar_revealed[PLAYER] = true
+		var here: Vector2i = _grid.world_to_grid(unit.global_position)
+		var gold: float = INF
+		var faces: Array[float] = []
+		for x in range(GridWorld.X_MIN, -1):
+			for y in range(1, GridWorld.Y_MAX + 1):
+				var at := Vector2i(x, y)
+				var cell: GridWorld.Cell = _grid.get_cell(at)
+				if cell == null or not GridMining._is_diggable_type(cell.type) \
+						or not unit._mining._can_dig(at, cell, unit.get_effective_miner_level(), unit.get_instance_id()):
+					continue
+				if cell.type != GridWorld.CellType.DIRT and (cell.hp < cell.max_hp or cell.sonar_revealed.get(PLAYER, false)) and not GridMining.is_depleted(cell):
+					gold = minf(gold, here.distance_to(at))
+				else:
+					faces.append(here.distance_to(at))
+		faces.sort()
+		var found: Dictionary = unit._mining._survey()
+		assert_eq(here.distance_to(found.gold) if found.gold != UnitMining.NO_CELL else INF, gold, "round %d: nearest known ore" % round_no)
+		assert_eq(found.blind.map(func(at: Vector2i) -> float: return here.distance_to(at)), faces.slice(0, found.blind.size()), "round %d: nearest faces" % round_no)
+		assert_eq(found.blind.size(), mini(UnitMining._BLIND_CHOICES, faces.size()))

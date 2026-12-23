@@ -282,14 +282,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	# Fog of War: recompute both teams' vision every frame (frozen once the
-	# match ends, like the units). Redraw every frame so the fog edge tracks
+	# Fog of War: keep both teams' vision current (frozen once the match
+	# ends, like the units). Redraw every frame so the fog edge tracks
 	# moving units smoothly.
 	if GameManager.game_active:
 		var probe_start := Time.get_ticks_usec() if Probe3D.enabled else 0
-		_fog._update_vision(GameManager.Team.PLAYER)
-		_fog._detect_player_fog_changes()
-		_fog._update_vision(GameManager.Team.ENEMY)
+		_fog.tick()
 		_fog._prune_unit_ghosts()
 		if Probe3D.enabled:
 			Probe3D.add("sim_fog_recompute", (Time.get_ticks_usec() - probe_start) / 1000.0)
