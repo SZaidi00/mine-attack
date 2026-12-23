@@ -167,6 +167,14 @@ func apply_ambush(hit_damage: int) -> int:
 	return roundi(hit_damage * Constants.AMBUSH_DAMAGE_MULT)
 
 
+func process_mend(delta: float) -> void:
+	if unit._faction == null or not unit._faction.wizard_mend or unit.data.id != "wizard":
+		return
+	unit._mend_timer -= delta
+	if unit._mend_timer <= 0.0:
+		mend()
+
+
 ## Mend (Wild wizard): heal the worst wounded allies in reach. Poison blocks it.
 func mend() -> void:
 	unit._mend_timer = 0.5  # nobody hurt: look again soon

@@ -236,6 +236,15 @@ func test_wizards_mend_the_worst_wounded_but_not_the_poisoned() -> void:
 	assert_eq(wizard._mend_timer, Constants.MEND_INTERVAL_SEC)
 
 
+func test_the_first_person_wizard_mends_too() -> void:
+	var player: Unit = _unit("wizard", PLAYER, _open_ground())
+	player.avatar = true
+	var ally: Unit = _unit("swordsman", PLAYER, _open_ground())
+	ally.hp = 50
+	_wait(player, 0.2)
+	assert_eq(ally.hp, 50 + Constants.MEND_HP)
+
+
 func test_mending_never_overheals() -> void:
 	var wizard: Unit = _unit("wizard", PLAYER, _open_ground())
 	wizard.hp = wizard.data.max_hp - 1

@@ -425,6 +425,7 @@ func _process(delta: float) -> void:
 
 	# The player's own body: AvatarController does the rest.
 	if avatar:
+		_abilities.process_mend(delta)
 		return
 
 	if _flee_timer > 0:
@@ -493,10 +494,7 @@ func _process(delta: float) -> void:
 			_abilities.update_ambush(delta)
 		match data.id:
 			"wizard":
-				if _faction != null and _faction.wizard_mend:
-					_mend_timer -= delta
-					if _mend_timer <= 0.0:
-						_abilities.mend()
+				_abilities.process_mend(delta)
 				# Blink: teleport away from a point-blank melee threat (15s
 				# cooldown, 10s for Arcane).
 				_blink_timer -= delta

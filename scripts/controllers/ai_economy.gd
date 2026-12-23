@@ -210,7 +210,8 @@ func _pick_fighter_to_train(budget: int) -> String:
 
 ## Faction-flavored target composition (Revamp Phase 8, revamp.md 9.2):
 ## Arcane rushes wizards, Brute masses swordsmen, Industrial floods cheap
-## bodies, Wild leans on its poison archers. Factionless AIs (tests, sandbox) keep the balanced default mix.
+## bodies, Wild leans on its poison archers. Factionless AIs (tests, sandbox)
+## keep the balanced default mix.
 func _faction_army_mix() -> Dictionary:
 	var faction: FactionData = FactionManager.get_faction(ai.team)
 	if faction == null:
