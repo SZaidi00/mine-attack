@@ -231,7 +231,7 @@ func _get_unit_target_world(unit: Unit) -> Vector2:
 
 
 func _team_color(team: GameManager.Team) -> Color:
-	return GameManager.COLOR_PLAYER if team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	return GameManager.team_color(team)
 
 
 func _is_on_screen(screen_pos: Vector2) -> bool:

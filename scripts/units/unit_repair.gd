@@ -60,7 +60,7 @@ func _handle_idle_engineer() -> void:
 func _find_repair_target() -> Node2D:
 	var best: Node2D = null
 	var best_d2: float = INF
-	var own_side: float = -1.0 if unit.team == GameManager.Team.PLAYER else 1.0
+	var own_side: float = GameManager.map_side(unit.team)
 	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for structure in unit.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != unit.team:

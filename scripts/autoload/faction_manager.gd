@@ -21,11 +21,9 @@ const IDENTIFY_RANGE_CELLS: float = 8.0
 
 var player_faction_id: String = ""
 var enemy_faction_id: String = ""
+var third_faction_id: String = ""
 
-var _identified: Dictionary = {
-	GameManager.Team.PLAYER: false,
-	GameManager.Team.ENEMY: false,
-}
+var _identified: Dictionary = GameManager.per_team(false)
 
 
 func set_player_faction(faction_id: String) -> void:
@@ -38,8 +36,7 @@ func pick_random_enemy_faction() -> void:
 
 
 func get_faction(team: GameManager.Team) -> FactionData:
-	var faction_id: String = player_faction_id if team == GameManager.Team.PLAYER else enemy_faction_id
-	return FACTIONS.get(faction_id)
+	return FACTIONS.get([player_faction_id, enemy_faction_id, third_faction_id][team])
 
 
 ## Faction-modified purchase cost; base costs live in Constants.COSTS.
@@ -114,5 +111,4 @@ func identify_faction(team: GameManager.Team) -> void:
 ## Per-match state. Faction picks survive (same pattern as GameManager
 ## difficulty); only the scouting knowledge resets.
 func reset() -> void:
-	_identified[GameManager.Team.PLAYER] = false
-	_identified[GameManager.Team.ENEMY] = false
+	_identified = GameManager.per_team(false)

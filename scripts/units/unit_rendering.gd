@@ -61,7 +61,7 @@ func _get_unit_texture() -> Texture2D:
 
 
 func draw() -> void:
-	var color: Color = GameManager.COLOR_PLAYER if unit.team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	var color: Color = GameManager.team_color(unit.team)
 	var sprite_texture: Texture2D = _get_unit_texture()
 	var scale_factor: float = unit.data.draw_scale if unit.data != null and unit.data.draw_scale > 0.0 else 1.0
 	var altitude: float = unit.get_flight_altitude()

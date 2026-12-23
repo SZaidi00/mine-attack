@@ -1,6 +1,8 @@
 extends Node
 
-enum Team { PLAYER, ENEMY }
+## PLAYER is always the side the human is on. Which sides are in the match is
+## `teams`; never assume there are exactly two.
+enum Team { PLAYER, ENEMY, THIRD }
 enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 
 # AI difficulty modifiers, keyed by Difficulty. Fair-play rule (EASY through
@@ -67,6 +69,7 @@ const _AI_OPENER_WEIGHTS: Dictionary = {
 
 const COLOR_PLAYER: Color = Color("#3B82F6")
 const COLOR_ENEMY: Color = Color("#B91C1C")
+const COLOR_THIRD: Color = Color("7b3fc4")
 const COLOR_ICE: Color = Color("#DCECF5")
 const COLOR_STEEL: Color = Color("#5A6570")
 const COLOR_RUST: Color = Color("#C45C26")
@@ -190,6 +193,67 @@ func hit_stop(scale: float, duration_sec: float) -> void:
 	Engine.time_scale = scale
 
 
+## The sides playing this match, and those already knocked out of it.
+var teams: Array[Team] = [Team.PLAYER, Team.ENEMY]
+var fallen_teams: Array[Team] = []
+
+
+## Everyone `team` fights: all other sides still standing.
+func enemies_of(team: Team) -> Array[Team]:
+	var out: Array[Team] = []
+	for other in teams:
+		if other != team and not other in fallen_teams:
+			out.append(other)
+	return out
+
+
+## The one opponent an AI measures itself against.
+func rival_of(team: Team) -> Team:
+	var enemies: Array[Team] = enemies_of(team)
+	return enemies[0] if not enemies.is_empty() else team
+
+
+## Which way a side lies from the middle of the map: -1 west, 1 east.
+func map_side(team: Team) -> int:
+	return -1 if team == Team.PLAYER else 1
+
+
+func team_color(team: Team) -> Color:
+	return [COLOR_PLAYER, COLOR_ENEMY, COLOR_THIRD][team]
+
+
+## Scene-tree group of a side's units, also its key in match logs.
+func team_key(team: Team) -> String:
+	return ["player", "enemy", "third"][team]
+
+
+## All units hostile to `team`, dead ones included.
+func get_enemy_units(team: Team) -> Array[Node]:
+	var out: Array[Node] = []
+	for other in teams:
+		if other != team:
+			out.append_array(get_tree().get_nodes_in_group(team_key(other)))
+	return out
+
+
+## A fresh dictionary holding `value` for every side; containers are copied.
+func per_team(value: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	for team in teams:
+		out[team] = value.duplicate(true) if value is Array or value is Dictionary else value
+	return out
+
+
+## A keep fell: that side is out, and the last one standing wins.
+func eliminate(team: Team) -> void:
+	if not game_active or team in fallen_teams:
+		return
+	fallen_teams.append(team)
+	var standing: Array[Team] = teams.filter(func(t: Team) -> bool: return not t in fallen_teams)
+	if standing.size() == 1:
+		declare_winner(standing[0])
+
+
 func declare_winner(winner: Team) -> void:
 	if not game_active:
 		return
@@ -264,6 +328,7 @@ func is_ai_team(team: Team) -> bool:
 
 func reset() -> void:
 	game_active = true
+	fallen_teams.clear()
 	match_time = 0.0
 	_slowmo_end_msec = -1
 	_hitstop_end_msec = -1

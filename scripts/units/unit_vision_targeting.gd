@@ -56,7 +56,7 @@ func _has_blind_fire() -> bool:
 
 
 func _team_dir() -> int:
-	return -1 if unit.team == GameManager.Team.PLAYER else 1
+	return GameManager.map_side(unit.team)
 
 
 func _is_enemy_underground(world_pos: Vector2) -> bool:

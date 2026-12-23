@@ -36,7 +36,7 @@ func try_blink() -> void:
 		return
 	var away: Vector2 = unit.global_position - threat.global_position
 	if away.length_squared() < 0.001:
-		away = Vector2.LEFT if unit.team == GameManager.Team.PLAYER else Vector2.RIGHT
+		away = Vector2(GameManager.map_side(unit.team), 0)
 	away = away.normalized()
 	for dist: float in [96.0, 64.0, 32.0]:
 		var dest: Vector2 = unit.global_position + away * dist

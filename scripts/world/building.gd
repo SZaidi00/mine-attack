@@ -476,7 +476,7 @@ func _spawn_front(_unit_id: String, data: UnitData, paid_cost: int = -1) -> void
 
 ## The spot in front of the base where units appear, without the scatter.
 func _spawn_position_center() -> Vector2:
-	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
+	var dir: float = -GameManager.map_side(team)
 	# Multi-row bands spawn on the base's middle lane; the legacy 1-row board
 	# keeps its original origin-height spawn.
 	var spawn_y: float = _front_row_world_y() if GridWorld.SURFACE_ROWS > 1 else global_position.y
@@ -501,7 +501,7 @@ func _front_row_world_y() -> float:
 func _add_deposit_point() -> void:
 	_deposit_point = Marker2D.new()
 	_deposit_point.name = "DepositPoint"
-	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
+	var dir: float = -GameManager.map_side(team)
 	# On the base's middle lane, just outside the front edge facing the mine
 	# (the wide profile centers the base in the band; legacy clamps to row 0,
 	# yielding the same 32px offset as before).
@@ -529,7 +529,7 @@ func deposit(unit: Node2D) -> void:
 		var amount: int = carried
 		if GameManager.is_ai_team(team):
 			amount = roundi(carried * GameManager.get_ai_coin_multiplier(team))
-		DebugLog.log_command("Building %d" % get_instance_id(), "deposit", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", amount])
+		DebugLog.log_command("Building %d" % get_instance_id(), "deposit", "team=%s amount=%d" % [GameManager.team_key(team).to_upper(), amount])
 		EconomyManager.add_coin(team, amount)
 		EconomyManager.mine_coin(team, amount)
 		coin_deposited.emit(team, amount)
@@ -583,8 +583,7 @@ func _fall() -> void:
 	destroyed.emit(team)
 	AudioManager.play("blast", global_position, 2.0)
 	_start_collapse()
-	var winner: GameManager.Team = GameManager.Team.PLAYER if team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
-	GameManager.declare_winner(winner)
+	GameManager.eliminate(team)
 
 
 ## True for a few seconds after the building last took damage — defend-mode
@@ -707,8 +706,7 @@ func cancel_queue(index: int) -> bool:
 ## player units identify the enemy faction, AI units identify the player's).
 func _check_faction_identified() -> void:
 	var range_px: float = FactionManager.IDENTIFY_RANGE_CELLS * GridWorld.CELL_SIZE
-	var opposing_group: String = "enemy" if team == GameManager.Team.PLAYER else "player"
-	for unit in get_tree().get_nodes_in_group(opposing_group):
+	for unit in GameManager.get_enemy_units(team):
 		if unit is Node2D and global_position.distance_to(unit.global_position) <= range_px:
 			FactionManager.identify_faction(team)
 			queue_redraw()

@@ -50,47 +50,28 @@ func _ready() -> void:
 func reset() -> void:
 	_levels = _fresh_levels()
 	_stat_cache.clear()
-	_active = {
-		GameManager.Team.PLAYER: {},
-		GameManager.Team.ENEMY: {},
-	}
-	_queue = {
-		GameManager.Team.PLAYER: [],
-		GameManager.Team.ENEMY: [],
-	}
-	_locked = {
-		GameManager.Team.PLAYER: [],
-		GameManager.Team.ENEMY: [],
-	}
-	_respec_used = {
-		GameManager.Team.PLAYER: false,
-		GameManager.Team.ENEMY: false,
-	}
-	_sonar_cooldown = {
-		GameManager.Team.PLAYER: 0.0,
-		GameManager.Team.ENEMY: 0.0,
-	}
-	research_changed.emit(GameManager.Team.PLAYER)
-	research_changed.emit(GameManager.Team.ENEMY)
-	research_queue_changed.emit(GameManager.Team.PLAYER)
-	research_queue_changed.emit(GameManager.Team.ENEMY)
+	_active = GameManager.per_team({})
+	_queue = GameManager.per_team([])
+	_locked = GameManager.per_team([])
+	_respec_used = GameManager.per_team(false)
+	_sonar_cooldown = GameManager.per_team(0.0)
+	for team in GameManager.teams:
+		research_changed.emit(team)
+		research_queue_changed.emit(team)
 
 
 func _fresh_levels() -> Dictionary:
 	var per_team: Dictionary = {}
 	for tech_id in _Constants.RESEARCH_TECHS:
 		per_team[tech_id] = 0
-	return {
-		GameManager.Team.PLAYER: per_team.duplicate(),
-		GameManager.Team.ENEMY: per_team.duplicate(),
-	}
+	return GameManager.per_team(per_team)
 
 
 func _process(delta: float) -> void:
 	# Research and cooldowns freeze on pause/game-over, same as training.
 	if not GameManager.game_active:
 		return
-	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+	for team in GameManager.teams:
 		# Pull the next queued order when the slot is free.
 		if not is_researching(team) and not _queue[team].is_empty():
 			_start_next_from_queue(team)
@@ -120,10 +101,19 @@ func _process(delta: float) -> void:
 
 
 func _team_name(team: GameManager.Team) -> String:
-	return "PLAYER" if team == GameManager.Team.PLAYER else "ENEMY"
+	return GameManager.team_key(team).to_upper()
 
 
 # ─── Research API ───
+
+## The best bonus any of these sides has: for effects everyone shares, such as
+## storm warnings.
+func best_stat_bonus(teams: Array[GameManager.Team], stat: String) -> float:
+	var best: float = 0.0
+	for team in teams:
+		best = maxf(best, get_stat_bonus(team, stat))
+	return best
+
 
 func get_level(team: GameManager.Team, tech_id: String) -> int:
 	return _levels[team].get(tech_id, 0)

@@ -35,7 +35,7 @@ func _wants_camp() -> bool:
 
 
 func _side() -> int:
-	return 1 if ai.team == GameManager.Team.ENEMY else -1
+	return GameManager.map_side(ai.team)
 
 
 func _wood_in_reach(camps: Array[LumberCamp]) -> int:

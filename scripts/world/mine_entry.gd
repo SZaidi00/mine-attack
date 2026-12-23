@@ -102,7 +102,7 @@ func deposit(unit: Node2D) -> void:
 		return
 	var carried: int = unit.get("carried_coin")
 	if carried > 0:
-		DebugLog.log_command("MineEntry %d" % get_instance_id(), "deposit", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", carried])
+		DebugLog.log_command("MineEntry %d" % get_instance_id(), "deposit", "team=%s amount=%d" % [GameManager.team_key(team).to_upper(), carried])
 		EconomyManager.add_coin(team, carried)
 		EconomyManager.mine_coin(team, carried)
 		coin_deposited.emit(team, carried)

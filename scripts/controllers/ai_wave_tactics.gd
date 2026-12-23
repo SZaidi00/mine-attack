@@ -177,5 +177,5 @@ static func _is_ranged(unit: Unit) -> bool:
 func _own_dir() -> int:
 	var home: Node2D = ai._combat._get_building()
 	if home == null:
-		return 1 if ai.team == GameManager.Team.ENEMY else -1
+		return GameManager.map_side(ai.team)
 	return 1 if home.global_position.x >= 0.0 else -1

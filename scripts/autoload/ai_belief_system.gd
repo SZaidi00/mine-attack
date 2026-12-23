@@ -38,12 +38,9 @@ func _ready() -> void:
 ## Per-match state: beliefs reference unit instance ids and a grid that only
 ## live for one scene, so everything clears between matches.
 func reset() -> void:
-	_believed_cells = { GameManager.Team.PLAYER: {}, GameManager.Team.ENEMY: {} }
-	_believed_units = { GameManager.Team.PLAYER: {}, GameManager.Team.ENEMY: {} }
-	_believed_faction = {
-		GameManager.Team.PLAYER: "unknown",
-		GameManager.Team.ENEMY: "unknown",
-	}
+	_believed_cells = GameManager.per_team({})
+	_believed_units = GameManager.per_team({})
+	_believed_faction = GameManager.per_team("unknown")
 	_tick = 0.0
 
 
@@ -58,9 +55,9 @@ func _process(delta: float) -> void:
 	_tick += delta
 	if _tick >= UPDATE_INTERVAL:
 		_tick = 0.0
-		update_belief_from_vision(GameManager.Team.ENEMY)
-		if GameManager.is_ai_team(GameManager.Team.PLAYER):
-			update_belief_from_vision(GameManager.Team.PLAYER)
+		for team in GameManager.teams:
+			if GameManager.is_ai_team(team):
+				update_belief_from_vision(team)
 
 
 ## Refresh one team's beliefs from its live vision: visible cells are copied
@@ -131,7 +128,7 @@ func get_believed_faction(team: GameManager.Team) -> String:
 ## Hard intel beats inference: once a scout identifies the faction for real,
 ## the truth is returned. Needs 3+ fresh sightings for any guess.
 func infer_enemy_faction(team: GameManager.Team) -> String:
-	var their_team: GameManager.Team = GameManager.Team.PLAYER if team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
+	var their_team: GameManager.Team = GameManager.rival_of(team)
 	if FactionManager.is_faction_identified(their_team):
 		var faction: FactionData = FactionManager.get_faction(their_team)
 		if faction != null:

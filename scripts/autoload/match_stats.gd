@@ -64,15 +64,13 @@ func _process(delta: float) -> void:
 
 
 func _sample_timeline() -> void:
-	_timeline.append({
-		"t": int(GameManager.match_time - _start_time),
-		"player_coin": EconomyManager.get_coin(GameManager.Team.PLAYER),
-		"enemy_coin": EconomyManager.get_coin(GameManager.Team.ENEMY),
-		"player_pop": EconomyManager.get_population(GameManager.Team.PLAYER),
-		"enemy_pop": EconomyManager.get_population(GameManager.Team.ENEMY),
-		"player_base_hp": _base_hp_fraction(GameManager.Team.PLAYER),
-		"enemy_base_hp": _base_hp_fraction(GameManager.Team.ENEMY),
-	})
+	var sample: Dictionary = { "t": int(GameManager.match_time - _start_time) }
+	for team in GameManager.teams:
+		var key: String = GameManager.team_key(team)
+		sample[key + "_coin"] = EconomyManager.get_coin(team)
+		sample[key + "_pop"] = EconomyManager.get_population(team)
+		sample[key + "_base_hp"] = _base_hp_fraction(team)
+	_timeline.append(sample)
 
 
 ## Current base HP as a 0-1 fraction (1.0 when the base is missing or undamaged).
@@ -109,14 +107,8 @@ func reset() -> void:
 	var ef: FactionData = FactionManager.get_faction(GameManager.Team.ENEMY)
 	player_faction = pf.faction_id if pf != null else ""
 	enemy_faction = ef.faction_id if ef != null else ""
-	_units_lost = {
-		GameManager.Team.PLAYER: 0,
-		GameManager.Team.ENEMY: 0,
-	}
-	_damage_dealt = {
-		GameManager.Team.PLAYER: 0,
-		GameManager.Team.ENEMY: 0,
-	}
+	_units_lost = GameManager.per_team(0)
+	_damage_dealt = GameManager.per_team(0)
 	_timeline = []
 	_sample_elapsed = 0.0
 	_start_time = GameManager.match_time
@@ -159,9 +151,8 @@ func get_damage_dealt(team: GameManager.Team) -> int:
 ## double-counted here.
 func build_summary(winner: GameManager.Team) -> Dictionary:
 	var teams: Dictionary = {}
-	for team: GameManager.Team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
-		var key: String = "player" if team == GameManager.Team.PLAYER else "enemy"
-		teams[key] = {
+	for team in GameManager.teams:
+		teams[GameManager.team_key(team)] = {
 			"units_trained": EconomyManager.get_units_trained(team),
 			"units_lost": get_units_lost(team),
 			"coin_mined": EconomyManager.get_coin_mined(team),
@@ -173,7 +164,7 @@ func build_summary(winner: GameManager.Team) -> Dictionary:
 	if _timeline.is_empty() or int(_timeline[-1].get("t", -1)) < end_t:
 		_sample_timeline()
 	return {
-		"winner": "player" if winner == GameManager.Team.PLAYER else "enemy",
+		"winner": GameManager.team_key(winner),
 		"duration_sec": int(GameManager.match_time - _start_time),
 		"difficulty": difficulty,
 		"adaptive_difficulty": adaptive_difficulty,

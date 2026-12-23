@@ -60,7 +60,7 @@ func threats_near(building: Node2D) -> Array:
 	var result: Array = []
 	var r2: float = _Constants.ENEMY_DEFENSE_RADIUS * _Constants.ENEMY_DEFENSE_RADIUS
 	# The first-person player is in no team group; a lone raider still counts.
-	var raiders: Array = ai.get_tree().get_nodes_in_group(_other_team_name())
+	var raiders: Array = GameManager.get_enemy_units(ai.team)
 	for avatar in ai.get_tree().get_nodes_in_group("fp_avatar"):
 		if avatar.team != ai.team:
 			raiders.append(avatar)
@@ -141,7 +141,3 @@ func _free_candidates(building: Node2D) -> Array:
 	var home: Vector2 = building.global_position
 	pool.sort_custom(func(a, b): return a.global_position.distance_squared_to(home) < b.global_position.distance_squared_to(home))
 	return pool
-
-
-func _other_team_name() -> String:
-	return "player" if ai.team == GameManager.Team.ENEMY else "enemy"

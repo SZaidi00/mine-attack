@@ -52,7 +52,7 @@ func _run_awareness(delta: float) -> void:
 ## mix. Skipped while an own pigeon patrols (it refreshes intel on its own)
 ## and while the army is defending (home needs every body).
 func _run_scouting() -> void:
-	var their_team: GameManager.Team = GameManager.Team.PLAYER if ai.team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
+	var their_team: GameManager.Team = GameManager.rival_of(ai.team)
 	if FactionManager.is_faction_identified(their_team):
 		_run_rescouting()
 		return
@@ -242,7 +242,7 @@ func may_build(kind: String, cell: Vector2i) -> bool:
 ## the base and the mine entrance (a tower between them covers both), with a
 ## small bonus toward the map center so the defense meets waves earlier.
 func _pick_tower_cell(building: Node2D) -> Vector2i:
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
+	var team_dir: int = GameManager.map_side(ai.team)
 	var base_cell: Vector2i = ai._grid.world_to_grid(building.global_position)
 	var mine_cell: Vector2i = base_cell
 	var entry: Node2D = _get_mine_entry()
@@ -265,7 +265,7 @@ func _pick_tower_cell(building: Node2D) -> Vector2i:
 ## to the base and the mine entrance (coverage of both), with a small bonus
 ## for cells toward the map center (forward vision against incoming waves).
 func _pick_lantern_cell(building: Node2D) -> Vector2i:
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
+	var team_dir: int = GameManager.map_side(ai.team)
 	var base_cell: Vector2i = ai._grid.world_to_grid(building.global_position)
 	var mine_cell: Vector2i = base_cell
 	var entry: Node2D = _get_mine_entry()

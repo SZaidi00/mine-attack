@@ -54,7 +54,7 @@ static func error(grid: GridWorld, team: GameManager.Team, kind: String, cell: V
 
 ## The columns of the central wall belong to nobody.
 static func on_own_half(team: GameManager.Team, cell: Vector2i) -> bool:
-	return cell.x >= 2 if team == GameManager.Team.ENEMY else cell.x <= -2
+	return cell.x * GameManager.map_side(team) >= 2
 
 
 ## Anything built on the cell, by either side: occupancy is physical.

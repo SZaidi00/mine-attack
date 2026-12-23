@@ -89,22 +89,19 @@ func _run_focus_fire() -> void:
 
 
 func _update_aggression_level() -> void:
-	var player_fighters: int = 0
-	var enemy_fighters: int = 0
+	var their_team: GameManager.Team = GameManager.rival_of(ai.team)
+	var my_fighters: int = 0
+	var their_fighters: int = 0
 	for unit in ai.get_tree().get_nodes_in_group("units"):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		if unit.team == GameManager.Team.PLAYER:
-			player_fighters += 1
-		else:
-			enemy_fighters += 1
-
-	var my_fighters: int = enemy_fighters if ai.team == GameManager.Team.ENEMY else player_fighters
-	var their_fighters: int = player_fighters if ai.team == GameManager.Team.ENEMY else enemy_fighters
+		if unit.team == ai.team:
+			my_fighters += 1
+		elif unit.team == their_team:
+			their_fighters += 1
 
 	# Economic lookahead: coin-mined rates (per second) for both teams,
 	# resampled from the EconomyManager totals each tick.
-	var their_team: GameManager.Team = GameManager.Team.PLAYER if ai.team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
 	var my_mined: int = EconomyManager.get_coin_mined(ai.team)
 	var their_mined: int = EconomyManager.get_coin_mined(their_team)
 	if ai._last_ai_mined >= 0:
@@ -154,8 +151,7 @@ func _update_aggression_level() -> void:
 func _sample_player_composition() -> void:
 	var counts: Dictionary = { "swordsman": 0, "archer": 0, "wizard": 0, "dragon": 0 }
 	var total: int = 0
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
 		var unit_id: String = unit.data.unit_name.to_lower()
@@ -335,8 +331,7 @@ func _manage_raid() -> void:
 	# vision radius): if the defense shows up in force, the raid goes home
 	# instead of trading 3 fighters for a miner.
 	var defenders: int = 0
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD or unit.is_underground:
 			continue
 		if unit.global_position.distance_to(camp) <= _Constants.ENEMY_RAID_RETREAT_RADIUS:
@@ -402,8 +397,7 @@ func _run_bait() -> void:
 		# Spring the trap once an enemy fighter engages the bait. (A local
 		# fighter-only loop: _nearest_enemy_unit would also see the enemy's
 		# own deposit-trip miners, which walk past bait all day.)
-		var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-		for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+		for unit in GameManager.get_enemy_units(ai.team):
 			if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 				continue
 			if unit.global_position.distance_to(ai._bait_miner.global_position) <= 300.0:
@@ -427,7 +421,7 @@ func _run_bait() -> void:
 	if total < ai._combat._wave_threshold(target_building) + 2 or candidate == null:
 		return
 	var bait_point: Vector2 = target_building.global_position
-	bait_point.x += 250.0 if ai.team == GameManager.Team.ENEMY else -250.0
+	bait_point.x += 250.0 * GameManager.map_side(ai.team)
 	candidate.move_to(bait_point)
 	if candidate._state == Unit.State.MOVE:
 		ai._bait_miner = candidate

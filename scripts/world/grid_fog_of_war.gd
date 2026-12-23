@@ -6,28 +6,30 @@ var grid: GridWorld
 ## The circles each team's vision was last stamped from. While they stay the
 ## same so does the vision, and the whole pass is skipped.
 var _stamped: Dictionary = {}
-var _enemy_turn: bool = false
+var _turn: int = 0
 
 
 func _init(g: GridWorld) -> void:
 	grid = g
 
 
-## One side per frame, in turn: nobody notices one frame of delay, and it
-## halves the most expensive part of the simulation.
+## One side per frame, in turn: nobody notices the delay, and it keeps the most
+## expensive part of the simulation the same however many sides play.
 func tick() -> void:
-	if _enemy_turn or not _stamped.has(GameManager.Team.ENEMY):
-		_update_vision(GameManager.Team.ENEMY)
-	if not _enemy_turn or not _stamped.has(GameManager.Team.PLAYER):
-		_update_vision(GameManager.Team.PLAYER)
-		_detect_player_fog_changes()
-	_enemy_turn = not _enemy_turn
+	for i in range(GameManager.teams.size()):
+		var team: GameManager.Team = GameManager.teams[i]
+		if i != _turn and _stamped.has(team):
+			continue
+		_update_vision(team)
+		if team == GameManager.Team.PLAYER:
+			_detect_player_fog_changes()
+	_turn = (_turn + 1) % GameManager.teams.size()
 
 
 ## Fog of War: both teams' maps start fully fogged (never seen).
 func _init_vision_maps() -> void:
 	_stamped.clear()
-	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+	for team in GameManager.teams:
 		var vision_cols: Array = []
 		var memory_cols: Array = []
 		for x in range(grid.X_MIN, grid.X_MAX + 1):
@@ -89,7 +91,7 @@ func _track_ghosts(team: GameManager.Team, now: float) -> void:
 	# leaves a frozen silhouette at its current position. Units that died
 	# in view are skipped — a corpse fades, it does not become a "?".
 	var now_visible: Dictionary = {}
-	for unit in grid.get_tree().get_nodes_in_group("enemy"):
+	for unit in GameManager.get_enemy_units(team):
 		if unit._state == Unit.State.DEAD:
 			continue
 		var id: int = unit.get_instance_id()

@@ -70,9 +70,8 @@ func _run_crawlers() -> void:
 ## lost mining time.
 func _detect_threats() -> Array:
 	var threats: Array = []
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	var team_dir: int = GameManager.map_side(ai.team)
+	for unit in GameManager.get_enemy_units(ai.team):
 		if unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if not _is_combat_threat(unit):
@@ -253,8 +252,7 @@ func _hunt_order(raider: Unit) -> void:
 func _nearest_visible_enemy_miner(pos: Vector2) -> Unit:
 	var best: Unit = null
 	var best_d2: float = INF
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_miner or unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if not ai._grid.is_visible_to(ai.team, unit.global_position):
@@ -270,8 +268,7 @@ func _nearest_visible_enemy_miner(pos: Vector2) -> Unit:
 ## live vision only (fog-honest: unknown numbers don't scare the raid off).
 func _visible_enemy_crawlers() -> int:
 	var n: int = 0
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_crawler or unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if ai._grid.is_visible_to(ai.team, unit.global_position):

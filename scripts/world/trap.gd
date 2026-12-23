@@ -60,7 +60,7 @@ func _draw() -> void:
 		var dir: Vector2 = Vector2.RIGHT.rotated(i * TAU / 5.0)
 		draw_line(dir * 4.0, dir * 9.0, Color(0.85, 0.85, 0.9), 2.0)
 	# Team marker dot at the center.
-	var team_color: Color = GameManager.COLOR_PLAYER if team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	var team_color: Color = GameManager.team_color(team)
 	draw_circle(Vector2.ZERO, 2.5, team_color)
 
 	# Selection highlight ring.

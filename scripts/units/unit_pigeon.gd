@@ -77,7 +77,7 @@ func _move_toward(target: Vector2, delta: float) -> void:
 
 
 func _pick_enemy_target() -> Vector2:
-	var team_dir: float = -1.0 if unit.team == GameManager.Team.PLAYER else 1.0
+	var team_dir: float = GameManager.map_side(unit.team)
 	var base_x: float = team_dir * (GridWorld.X_MAX - 5) * GridWorld.CELL_SIZE
 	var enemy_building: Node2D = unit._get_enemy_building()
 	if enemy_building != null:
@@ -96,7 +96,7 @@ func _pick_home_target() -> Vector2:
 		return tower.global_position + Vector2(randf_range(-30.0, 30.0), randf_range(-10.0, 10.0))
 	var building: Node2D = unit._friendly_building()
 	if building != null:
-		var dir: float = -1.0 if unit.team == GameManager.Team.PLAYER else 1.0
+		var dir: float = GameManager.map_side(unit.team)
 		return building.global_position + Vector2(dir * 80.0, 0.0)
 	return unit.global_position
 

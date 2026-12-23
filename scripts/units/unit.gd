@@ -887,7 +887,7 @@ func _on_view_mode_changed(mode: PlayerController.ViewMode) -> void:
 
 
 func team_name() -> String:
-	return "player" if team == GameManager.Team.PLAYER else "enemy"
+	return GameManager.team_key(team)
 
 
 func _nearest_friendly_mine_entry() -> Node2D:

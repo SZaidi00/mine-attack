@@ -3,7 +3,9 @@
 A free-for-all where Arcane, Brute and Industrial each hold a keep, and the last
 one standing wins. It is a new mode. The 1v1 game stays as it is.
 
-Status: design only. Nothing here is built.
+Status: stage 1 has started. The shared state, the AI's list of enemies, fog and
+the end of the match handle any number of sides (`GameManager.teams`). Nothing
+is playable yet.
 
 ![Map sketch](map.svg)
 
@@ -91,8 +93,9 @@ The game assumes two sides nearly everywhere:
 
 - One list of the sides in the match, and one place that answers "who are my
   enemies?". About a dozen places now work it out as "the other one".
-- Two different ideas share the name "player": *the side you are on* and *the
-  first side*. They have to be separated before a third side can exist.
+- The human is always on the first side, so the interface can keep asking about
+  "the player". What has to go is code that reads "first side" as "left half of
+  the map".
 - The match ends when one side is left, not when any keep falls.
 
 **Done when:** the whole test suite passes, tests only change where they set up
