@@ -86,7 +86,7 @@ This produces `build/MineAttack.html`, `build/MineAttack.app`, `build/MineAttack
 - **R**: open the research panel. **K / Delete**: disband selected units.
 - **WASD / Arrow keys**: pan camera. **Mouse wheel**: zoom.
 - **Tab**: toggle surface / underground camera view.
-- **Space / Esc**: pause menu.
+- **Space / Esc**: pause menu, with a **unit guide** (what every unit does, its numbers and what beats it) and the how-to-play page. Hovering a training button shows the same card.
 - **F3**: debug overlay (debug builds).
 
 ## First-person mode
@@ -155,7 +155,7 @@ The battlefield changes over time:
 - **Snowstorms** reduce vision and movement; surface units take frost damage. Get miners underground or back to the mine entry until the storm passes (underground units and buildings are safe).
 - **Volcano eruptions** rain meteors on the surface, leaving burning ground that damages units.
 - **Lava rises** from the bottom of the mine, forcing you upward and eventually turning flooded cells into new ore.
-- **Cave-ins** drop 3×3 rock blocks that deal damage and push units.
+- **Cave-ins** drop 3×3 rock blocks that deal damage and push units. A miner cut off from its ladder calls **SOS** and digs for the exit; up to two miners with room in their bags dig in to meet it.
 
 ### Research
 Open the research panel with **R** to advance along mutually-exclusive branches. Completing a tech locks its alternative, but you can respec once per match for 500 gold. Research unlocks traps, burning-ground spells, stronger surface combat, guerrilla tactics, and siege master upgrades.

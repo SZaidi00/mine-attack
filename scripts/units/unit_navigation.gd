@@ -110,15 +110,26 @@ func _kite_away_from(threat_pos: Vector2, delta: float) -> void:
 		unit.global_position = next_pos
 
 
-func _repath(target_world: Vector2) -> void:
+## The way this unit would walk to a point (empty: there is none).
+func route_to(target_world: Vector2) -> PackedVector2Array:
 	# Team is passed so own walls never block their builder (Phase 3 seals).
 	# Crawlers are underground-only: once inside the mine they path through
 	# tunnels exclusively — the surface row is sealed for their queries so a
 	# raid can never shortcut over the top past the central wall.
 	if unit.data != null and unit.data.is_crawler and unit.is_underground:
-		unit._path = unit._grid.find_path_underground(unit.global_position, target_world, unit.team)
-	else:
-		unit._path = unit._grid.find_path(unit.global_position, target_world, unit.team, unit.get_flight_altitude() > 0.0)
+		return unit._grid.find_path_underground(unit.global_position, target_world, unit.team)
+	var route: PackedVector2Array = unit._grid.find_path(unit.global_position, target_world, unit.team, unit.get_flight_altitude() > 0.0)
+	# From tunnel to tunnel nobody walks over the surface: up there the unit
+	# would still count as underground and nothing could touch it.
+	if unit.is_underground and target_world.y >= GridWorld.CELL_SIZE:
+		for point: Vector2 in route:
+			if point.y < GridWorld.CELL_SIZE:
+				return unit._grid.find_path_underground(unit.global_position, target_world, unit.team)
+	return route
+
+
+func _repath(target_world: Vector2) -> void:
+	unit._path = route_to(target_world)
 	unit._path_index = 0
 	# Skip the first point if it is the current cell or if moving to it would
 	# send us backward relative to the overall target direction (can happen when
@@ -174,7 +185,7 @@ func _line_open(a: Vector2, b: Vector2) -> bool:
 
 func _nearest_adjacent_world(grid_pos: Vector2i) -> Vector2:
 	var best: Vector2 = unit._grid.grid_to_world(grid_pos)
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var adj: Vector2i = grid_pos + off
 		if not unit._grid.is_solid(adj):

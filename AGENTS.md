@@ -478,7 +478,7 @@ First-person mode (main-menu "First Person" button → `GameManager.first_person
 - `first_person_view.gd`, `view_model_3d.gd`, `ore_faces_3d.gd` — camera, input, hands, and gold on the tunnel walls. Exist only under the 3D shell. `main_3d.gd` asks `drives_camera()` each frame and falls back to the battlefield rig while the player is down.
 - `first_person_hud.gd`, `first_person_reticle.gd` — HUD on CanvasLayer 0. The RTS HUD stays alive underneath (it owns pause and results) and its other panels are hidden each frame.
 - `Presentation3D.rock_height` replaces the `ROCK_HEIGHT` constant for anything that sits on or beside rock: tunnels are taller in this mode.
-- Tools: `tools/war_sim/run.sh "<seeds>" [jobs] [--player] [--difficulty n] [--factions a:b] [--openers a:b]` plays full matches headless and prints results; `tools/capture/first_person_capture.tscn` takes screenshots.
+- Tools: `tools/war_sim/run.sh "<seeds>" [jobs] [--player] [--difficulty n] [--factions a:b] [--openers a:b] [--timeline]` plays full matches headless and prints results; `tools/capture/first_person_capture.tscn` takes screenshots.
 
 ### `scripts/world/`
 
@@ -498,6 +498,7 @@ First-person mode (main-menu "First Person" button → `GameManager.first_person
 - `mine_entry.gd` — ladder teleport positions.
 - `ladder.gd` — ladder visuals/positioning.
 - `corpse.gd` — raisable corpse marker (Necromancy): spawned where a surface swordsman/archer/dragon dies, self-expires after `NECRO_CORPSE_DURATION`, code-drawn with a necromantic shimmer; group `corpses`.
+- `structure.gd` — `Structure`, the base of towers, walls, lanterns and lumber camps: hit points, build timer, repair, demolish and salvage. A subclass names its group in `_group()` and its currency in `pays_in_timber()`. Loop over `Structure.GROUPS` (or `PLACEABLE_GROUPS`, which adds traps) instead of listing groups. Prices and limits with research applied come from `FactionManager.get_structure_cost(team, kind)` / `get_structure_limit(team, kind)`.
 - `lantern.gd` / `tower.gd` / `wall_segment.gd` / `trap.gd` — placeable structures; a selected tower shows its attack range as a gold disc. Walls track chain links to 4-adjacent same-team walls (`_connections`, refreshed group-wide on spawn/destroy) that drive the post-and-rails look (plan 16).
 
 ### `scripts/units/`
@@ -506,6 +507,7 @@ First-person mode (main-menu "First Person" button → `GameManager.first_person
   - `unit_commands.gd` — move (`station_at` = a player move order: fighters hold the destination as a post — they engage enemies near it, leashed to `UNIT_DEFEND_LEASH_RANGE`, then walk back; AI/internal moves use plain `move_to`), attack, mine, deposit, climb, stop, kill, garrison, rally commands, plus the Shift-queued waypoint queue (`queue_order` / `execute_next_queued_order`; dead targets are skipped, at most one order pops per IDLE tick). Siege paths blocked by enemy walls redirect to breaching the nearest wall.
   - `unit_combat.gd` — damage, retaliation, projectiles, DPS window. Sieging units retaliate against towers shooting them. Auto-engaged chases (`_auto_engaged`) break at the midfield line (world x=0): idle units never pursue into the enemy half. `take_damage` also drives the presentation layer: combat involving the player team pulses `AudioManager.combat_pulse` (dynamic music), and a player miner taking attacker damage reports a HUD threat alert (`_notify_player_threat`).
   - `unit_lumber.gd` — `UnitLumber`, the logger half of a miner: chop, carry to the nearest camp or keep, next tree. `Unit.job` (`NONE`/`MINE`/`TIMBER`) says which half runs; `carried_timber` and `carried_coin` are separate loads.
+  - `mine_rescue.gd` — `MineRescue`: a full miner with no route to its ladder sets `Unit.trapped`, digs toward the ladder, and up to two free miners (`Unit.rescuing`) dig in from outside. `GridWorld.miner_trapped` / `miner_freed` drive the toast, edge arrow, minimap ring and SOS label.
   - `unit_mining.gd` — idle miner handling, ore seeking, exhausted/blacklist logic; a swing that leaves the target untouched (the cell turned undiggable mid-dig) drops and blacklists it. Surface miners only go back down on their own while `Unit.has_mine_job` is true: any mine order sets it, a surface move or an exit order clears it (never on AI-run teams).
   - `unit_navigation.gd` — path following, repathing, separation, kiting, flee, walkability. Flyers (dragon/pigeon on the surface) string-pull their A* path into straight open-line legs (`_smooth_flyer_path`; enemy walls and base footprints still block).
   - `unit_abilities.gd` — faction abilities (blink, volley, swarm, rune blade, berserk, arcane shot, heavy bolt, crush, mana burn, miner reveal, supply drop, fight back — which also triggers against crawlers). Crush additionally fires `GameManager.hit_stop` for impact.
@@ -536,6 +538,7 @@ First-person mode (main-menu "First Person" button → `GameManager.first_person
 - `match_graph.gd` — post-game coin/population charts from the MatchStats timeline.
 - `research_panel.gd` — Doctrine Deck research overlay: spatial branch map with tech cards (icon, state badge, discipline-colored accent, active progress strip) and elbow/OR-dashed connectors, persistent detail rail (cost/time/prereq/exclusion + action button) and footer queue chips with cancel/respec/scan. The header's active research uses an R8 `UIProgressDial`.
 - `training_queue_panel.gd` — Frosted Steel production module: active training with an R8 brass-ringed progress dial, scrollable queued-items list, capacity readout, Pause/Resume and Clear actions.
+- `unit_card.gd` — `UnitCard`: role text, tips, icons and live numbers for every unit; builds the hover card of the training buttons. `unit_guide.gd` — `UnitGuide`: the same cards as a pause-menu page. A new unit needs an entry in `UnitCard.ICONS`, `ROLES` and `UnitGuide.UNITS`.
 - `unit_button.gd` — training buttons; cost/time labels and the affordability gate read the building's `get_train_cost`/`get_train_time` so research discounts (e.g. Broodmother's dragon discount) show immediately, refreshed via `ResearchManager.research_completed`/`research_changed`.
 - `layer_indicator.gd` — underground layer accessibility indicator.
 - `threat_alert_layer.gd` — canvas-drawn threat layer on the HUD root: one fading arrow per active threat (clamped to a screen-edge inset rect, pointing at off-screen threats; on-screen threats get a diamond), aged out over 4s; world→HUD conversion divides by the HUD root's UI scale.

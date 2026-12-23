@@ -166,6 +166,8 @@ func draw() -> void:
 		if SettingsManager.get_colorblind() and unit.team == GameManager.Team.ENEMY:
 			unit.draw_rect(bar_rect, Color.WHITE, false, 1.0)
 
+	if unit.trapped:
+		unit.draw_string(ThemeDB.fallback_font, Vector2(-20.0, body_top - 24.0), "SOS", HORIZONTAL_ALIGNMENT_CENTER, 40.0, 14, Color(1.0, 0.35, 0.2))
 	# Cargo readout above miners: carried / capacity, shown while hauling and
 	# whenever the miner is hovered or selected.
 	if unit.data.is_miner and (unit.carried_coin > 0 or unit.carried_timber > 0 or unit.selected or unit.hovered):

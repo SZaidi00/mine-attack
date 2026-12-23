@@ -175,6 +175,7 @@ func deposit_coin() -> void:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "deposit_coin", "cargo empty")
 		return
 	unit._clear_target()
+	unit.rescuing = null  # off home: another miner may answer that call
 	if unit.is_underground:
 		# Deposits happen at the building on the surface; climb the ladder out,
 		# then _handle_idle_miner sends us to the deposit point.
@@ -470,6 +471,10 @@ func _process_climb_up(delta: float) -> void:
 		if unit._path.is_empty():
 			unit._navigation._repath(ladder_bottom)
 			if unit._path.is_empty():
+				# Miners dig themselves out. Nobody else can, so they squeeze by.
+				if unit.data.is_miner and not unit.avatar:
+					unit._mining.rescue.call_for_help()
+					return
 				unit._path.append(ladder_bottom)
 		unit._navigation._follow_path(delta)
 		return

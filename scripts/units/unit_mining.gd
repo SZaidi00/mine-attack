@@ -7,9 +7,11 @@ const _UNREACHABLE_FORGET_MS: int = 10000
 const _EXHAUSTED_RETRY_SEC: float = 5.0
 
 var unit: Unit
+var rescue: MineRescue
 
 func _init(u: Unit) -> void:
 	unit = u
+	rescue = MineRescue.new(u)
 
 
 func _process_mine(delta: float) -> void:
@@ -18,7 +20,7 @@ func _process_mine(delta: float) -> void:
 		# Already mined; idle or find next ore.
 		unit._set_state(Unit.State.IDLE, "cell mined")
 		return
-	if unit.carried_coin >= unit.data.carry_capacity:
+	if unit.carried_coin >= unit.data.carry_capacity and not unit.trapped:
 		unit._commands.deposit_coin()
 		return
 	if unit.get_effective_miner_level() < cell.miner_level_required:
@@ -83,6 +85,8 @@ func _handle_idle_miner() -> void:
 			unit._commands.climb_down_ladder()
 	elif unit._pending_mine_cell != Vector2i(-9999, -9999):
 		unit._commands.mine_cell(unit._pending_mine_cell)
+	elif rescue.answer_call():
+		pass
 	elif unit._mine_exhausted:
 		_idle_near_mine_entry()
 	else:
@@ -177,6 +181,10 @@ func _find_and_mine() -> void:
 ## A tile was destroyed (by anyone). It may have opened a new route or ore
 ## pocket, so drop the exhausted flag and forget any blacklist for that cell.
 func _on_cell_destroyed(grid_pos: Vector2i) -> void:
+	if unit.trapped and rescue.can_reach_ladder():
+		rescue.end_distress()
+		unit._release_claim()
+		unit._set_state(Unit.State.IDLE, "way out is open")
 	unit._mine_exhausted = false
 	unit._unreachable_cells.erase(grid_pos)
 

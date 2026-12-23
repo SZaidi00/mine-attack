@@ -81,6 +81,10 @@ var _unreachable_cells: Dictionary = {}
 # Set when a seek scan found no diggable target; the miner waits near the
 # surface entry and retries periodically instead of thrashing down and up.
 var _mine_exhausted: bool = false
+## Cut off from the ladder and calling for help (MineRescue).
+var trapped: bool = false
+## The trapped miner this one is digging toward.
+var rescuing: Unit = null
 var _exhausted_retry_timer: float = 0.0
 # Set when a mine command arrives while the miner is on the surface: digging
 # is only allowed from inside the mine, so the miner rides the ladder down
@@ -428,7 +432,9 @@ func _process(delta: float) -> void:
 			if _exhausted_retry_timer <= 0.0:
 				_mine_exhausted = false
 		if _state == State.IDLE and not shelter_in_place and not possessed:
-			if job == Job.TIMBER:
+			if trapped:
+				_mining.rescue.process_trapped(delta)
+			elif job == Job.TIMBER:
 				_lumber.handle_idle(delta)
 			else:
 				_mining._handle_idle_miner()
@@ -886,7 +892,7 @@ func team_name() -> String:
 
 func _nearest_friendly_mine_entry() -> Node2D:
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for entry in get_tree().get_nodes_in_group("mine_entries"):
 		if entry.get("team") == team:
 			var d: float = global_position.distance_squared_to(entry.global_position)
@@ -905,7 +911,7 @@ func _friendly_building() -> Node2D:
 
 func _nearest_friendly_tower() -> Node2D:
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for tower in get_tree().get_nodes_in_group("towers"):
 		if tower.get("team") == team:
 			var d: float = global_position.distance_squared_to(tower.global_position)

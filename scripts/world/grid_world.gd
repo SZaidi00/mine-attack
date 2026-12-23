@@ -27,6 +27,9 @@ signal lava_risen(layers: int)
 signal lava_receded()
 signal cave_in_warning(seconds: float, center: Vector2i)
 signal cave_in_occurred(center: Vector2i)
+# A miner lost its way to the ladder, or got it back (MineRescue).
+signal miner_trapped(unit: Unit)
+signal miner_freed(unit: Unit)
 ## A sealed treasure cave was broken into (GridCaves): the cave Dictionary and
 ## the team whose dig opened it.
 signal cave_opened(cave: Dictionary, team: int)

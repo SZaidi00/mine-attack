@@ -103,7 +103,7 @@ func _pick_home_target() -> Vector2:
 
 func _nearest_friendly_tower() -> Node2D:
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for tower in unit.get_tree().get_nodes_in_group("towers"):
 		if tower.team == unit.team:
 			var d: float = unit.global_position.distance_squared_to(tower.global_position)

@@ -75,7 +75,9 @@ func randomized(layout_seed: int) -> MapDefinition:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout_seed
 	var player := _roll_side(rng, -1)
-	var enemy := _roll_side(rng, 1)
+	# Same walk from mine to keep for both: it decides how fast gold comes in.
+	var walk := Vector2(player.base + Vector2i(0, -3)).distance_to(Vector2(player.mine))
+	var enemy := _roll_side(rng, 1, walk)
 	copy.player_building_cell = player.base
 	copy.player_mine_cell = player.mine
 	copy.enemy_building_cell = enemy.base
@@ -85,7 +87,8 @@ func randomized(layout_seed: int) -> MapDefinition:
 
 
 ## Picks one side's HQ cell and mine cell. side: -1 = west (player), 1 = east.
-func _roll_side(rng: RandomNumberGenerator, side: int) -> Dictionary:
+## `walk` fixes the distance between them (0 = roll that too).
+func _roll_side(rng: RandomNumberGenerator, side: int, walk: float = 0.0) -> Dictionary:
 	var top := surface_top()
 	var edge := grid_x_min if side < 0 else grid_x_max
 	var inward := -side
@@ -96,9 +99,9 @@ func _roll_side(rng: RandomNumberGenerator, side: int) -> Dictionary:
 	var base_y := rng.randi_range(base_y_lo, base_y_hi)
 	var center := Vector2(base_x, base_y - 3)
 	var mine := Vector2i(base_x + inward * 10, base_y - 3)
-	for _attempt in range(64):
+	for _attempt in range(256):
 		var angle := rng.randf() * TAU
-		var dist := rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
+		var dist := walk if walk > 0.0 else rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
 		var at := Vector2i((center + Vector2(cos(angle), sin(angle)) * dist).round())
 		if at.y < top + BASE_TOP_MARGIN + 1 or at.y > -1:
 			continue

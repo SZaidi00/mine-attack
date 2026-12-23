@@ -222,6 +222,8 @@ func _draw_entities() -> void:
 			continue
 		if not is_entity_shown(unit, true):
 			continue
+		if unit.get("trapped") == true and unit.team == GameManager.Team.PLAYER:
+			draw_arc(world_to_map(unit.global_position), 4.0, 0.0, TAU, 12, Color(1.0, 0.45, 0.2), 1.5, true)
 		_draw_dot(world_to_map(unit.global_position), unit.team, 2.5)
 
 

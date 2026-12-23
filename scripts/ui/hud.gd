@@ -96,6 +96,8 @@ var _threats: Array = []  # { pos: Vector2, kind: String, age: float }
 var last_threat_pos: Variant = null
 var _threat_layer: ThreatAlertLayer = null
 var _last_ping_msec: int = -100000
+const _TRAPPED_TOAST_COOLDOWN: float = 20.0
+var _last_trapped_toast: float = -1000.0
 var _ping_count: int = 0  # test hook: how many pings have actually sounded
 var _ui_scale: float = 1.0
 # Last seen player-building HP, so hp_changed can tell damage from regen.
@@ -631,6 +633,17 @@ func report_threat(world_pos: Vector2, kind: String) -> void:
 	_threat_layer.queue_redraw()
 
 
+## Distress call from the mine (MineRescue): an edge arrow to every trapped
+## miner, one toast per incident.
+func _on_miner_trapped(unit: Unit) -> void:
+	if unit.team != GameManager.Team.PLAYER:
+		return
+	report_threat(unit.global_position, "trapped")
+	if GameManager.match_time - _last_trapped_toast >= _TRAPPED_TOAST_COOLDOWN:
+		_last_trapped_toast = GameManager.match_time
+		show_toast("Miners trapped! Digging them out", "Mine")
+
+
 func _update_threat_layer(delta: float) -> void:
 	if _threat_layer == null:
 		return
@@ -724,6 +737,7 @@ func _build_lava_banner() -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid != null:
 		grid.lava_warning_started.connect(_on_lava_warning_started)
+		grid.miner_trapped.connect(_on_miner_trapped)
 		grid.lava_risen.connect(_on_lava_risen)
 
 
@@ -1318,6 +1332,10 @@ func show_toast(title: String, eyebrow: String = "") -> void:
 	title_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
 	title_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
 	vbox.add_child(title_label)
+	# Below the worker panel, however tall that is right now.
+	var column: Control = _job_panel.get_parent() as Control if _job_panel != null else null
+	if column != null:
+		_toast_container.position.y = column.position.y + column.get_combined_minimum_size().y + 12.0
 	_toast_container.add_child(toast)
 	toast.modulate.a = 0.0
 	var tween := create_tween()
