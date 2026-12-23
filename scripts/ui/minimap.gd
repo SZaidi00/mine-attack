@@ -14,6 +14,7 @@ extends Control
 const UIThemeTokens = preload("res://scripts/ui/ui_theme_tokens.gd")
 
 const _REDRAW_INTERVAL: float = 0.25
+const _ROUND_HEIGHT: float = 170.0
 
 const _DIRT_BY_LAYER: Dictionary = {
 	1: GameManager.COLOR_DIRT_1,
@@ -47,11 +48,15 @@ var _terrain_texture: ImageTexture = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(220, 64)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_cols = GridWorld.X_MAX - GridWorld.X_MIN + 1
 	_y_top = GridWorld.SURFACE_TOP
-	_rows = GridWorld.Y_MAX - _y_top + 1
+	_rows = GridWorld.LAST_ROW - _y_top + 1
+	# The long narrow valley gets a flat strip, the round map its true shape.
+	if _cols < 2 * _rows:
+		custom_minimum_size = Vector2(_ROUND_HEIGHT * _cols / _rows, _ROUND_HEIGHT)
+		offset_left = offset_right - custom_minimum_size.x
+		offset_bottom = offset_top + custom_minimum_size.y
 	_grid = get_node_or_null("/root/Main/World/GridWorld")
 	_camera = get_node_or_null("/root/Main/Camera2D")
 	var timer := Timer.new()
@@ -86,7 +91,7 @@ func map_to_world(map_pos: Vector2) -> Vector2:
 	var x_min: float = GridWorld.X_MIN * Constants.TILE_SIZE
 	var x_max: float = (GridWorld.X_MAX + 1) * Constants.TILE_SIZE
 	var y_min: float = _y_top * Constants.TILE_SIZE
-	var y_max: float = (GridWorld.Y_MAX + 1) * Constants.TILE_SIZE
+	var y_max: float = (GridWorld.LAST_ROW + 1) * Constants.TILE_SIZE
 	return Vector2(clampf(world.x, x_min, x_max), clampf(world.y, y_min, y_max))
 
 
@@ -272,7 +277,7 @@ static func clip_to_layer(footprint: PackedVector2Array, underground: bool) -> P
 		return footprint
 	var ts := float(GridWorld.CELL_SIZE)
 	var band_top: float = ts if underground else GridWorld.SURFACE_TOP * ts
-	var band_bottom: float = (GridWorld.Y_MAX + 1) * ts if underground else ts
+	var band_bottom: float = (GridWorld.LAST_ROW + 1) * ts if underground else ts
 	var tl := footprint[0]
 	var tr := footprint[1]
 	var br := footprint[2]

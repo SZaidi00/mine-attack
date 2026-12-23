@@ -76,28 +76,28 @@ func damage_cell(grid_pos: Vector2i, damage: int, miner_level: int) -> int:
 
 
 func _damage_wall(grid_pos: Vector2i, damage: int, miner_level: int) -> int:
-	# Only the central wall uses the shared HP pool.
-	if not grid._central_wall_cells.has(grid_pos):
+	# Only the walls between mines can be broken.
+	var wall: MineWall = grid.get_mine_wall(grid_pos)
+	if wall == null:
 		return 0
 
 	# Walls take reduced damage from low-level miners.
-	var applied: int = max(1, damage * miner_level)
-	grid._wall_hp -= applied
-	grid.wall_hp_changed.emit(grid._wall_hp, grid._wall_max_hp)
+	wall.hp = maxi(0, wall.hp - maxi(1, damage * miner_level))
+	grid.wall_hp_changed.emit(wall.hp, wall.max_hp)
 
-	if grid._wall_hp <= 0:
-		for pos in grid._central_wall_cells:
+	if not wall.stands():
+		for pos in wall.cells:
 			grid._cells.erase(pos)
+			grid._wall_at.erase(pos)
 			grid._astar.set_point_solid(pos, false)
 			# One-time breach explosion: a long dust burst over every wall cell
 			# (they are erased from _cells, so the destroy-burst draw pass picks
 			# them up) while the corridor opens.
 			grid._cell_flash[pos] = 0.6
-		grid._central_wall_cells.clear()
-		grid._wall_hp = 0
-		DebugLog.log_command("GridWorld", "wall_breach", "central wall destroyed — corridor open")
+		DebugLog.log_command("GridWorld", "wall_breach", "mines %s joined" % str(wall.teams))
 		grid.queue_redraw()
 		grid.cell_destroyed.emit(grid_pos)
+		grid.wall_breached.emit(grid_pos)
 	else:
 		grid.queue_redraw()
 	return 0

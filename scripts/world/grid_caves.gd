@@ -29,11 +29,13 @@ func _init(g: GridWorld) -> void:
 
 ## Carves the (still sealed) caves into the freshly generated map. Uses its
 ## own RNG seeded from the map seed so the ore layout stream is untouched.
-func generate(player_mine_x: int, enemy_mine_x: int = 0x7fffffff) -> void:
-	# Caves are mirrored, so the enemy shaft's clearance is checked on the
-	# player side at its mirrored column (random layouts put the two shafts at
-	# different distances from midfield).
-	var mirrored_enemy_x: int = -enemy_mine_x if enemy_mine_x != 0x7fffffff else player_mine_x
+func generate(layout: MapDefinition) -> void:
+	var copies: Array[Dictionary] = layout.mine_copies()
+	# One set of caves for every mine. Keep clear of all the shafts at once:
+	# random layouts put them in different places.
+	var shafts: Array[int] = []
+	for copy: Dictionary in copies:
+		shafts.append((layout.shaft_column(copy.team) - copy.shift) * copy.flip)
 	caves.clear()
 	_cave_of.clear()
 	_opened_cells.clear()
@@ -47,16 +49,16 @@ func generate(player_mine_x: int, enemy_mine_x: int = 0x7fffffff) -> void:
 		bands.append(Constants.CAVE_BAND_DEEP)
 	var placed: Array[Vector2i] = []
 	for band: Vector2i in bands:
-		var shape := _pick_cave(band, player_mine_x, mirrored_enemy_x, placed)
+		var shape := _pick_cave(band, layout.cave_columns(), shafts, placed)
 		if shape.is_empty():
 			continue
 		placed.append(shape.center)
-		_add_cave(shape, GameManager.Team.PLAYER, 1)
-		_add_cave(shape, GameManager.Team.ENEMY, -1)
+		for copy: Dictionary in copies:
+			_add_cave(shape, copy)
 
 
-## Picks one cave shape on the player side (x < 0) inside the depth band.
-func _pick_cave(band: Vector2i, mine_x: int, mirrored_enemy_x: int, placed: Array[Vector2i]) -> Dictionary:
+## Picks one cave shape inside the depth band and the given columns.
+func _pick_cave(band: Vector2i, columns: Vector2i, shafts: Array[int], placed: Array[Vector2i]) -> Dictionary:
 	var y_lo: int = maxi(band.x, 2)
 	var y_hi: int = mini(band.y, grid.Y_MAX - 2)
 	if y_hi < y_lo:
@@ -64,14 +66,14 @@ func _pick_cave(band: Vector2i, mine_x: int, mirrored_enemy_x: int, placed: Arra
 	for _attempt in range(40):
 		var rx: int = _rng.randi_range(2, 3)
 		var cy: int = _rng.randi_range(y_lo, y_hi)
-		var x_lo: int = grid.X_MIN + rx + 2
-		var x_hi: int = -Constants.CAVE_WALL_CLEARANCE - rx
+		var x_lo: int = columns.x + rx
+		var x_hi: int = columns.y - rx
 		if x_hi < x_lo:
 			return {}
 		var cx: int = _rng.randi_range(x_lo, x_hi)
 		# Keep the crew's starting patch under the shaft plain rock.
-		if cy <= Constants.CAVE_SHAFT_CLEAR_DEPTH and (absi(cx - mine_x) <= Constants.CAVE_SHAFT_CLEARANCE + rx
-				or absi(cx - mirrored_enemy_x) <= Constants.CAVE_SHAFT_CLEARANCE + rx):
+		if cy <= Constants.CAVE_SHAFT_CLEAR_DEPTH and shafts.any(func(x: int) -> bool:
+				return absi(cx - x) <= Constants.CAVE_SHAFT_CLEARANCE + rx):
 			continue
 		var clash := false
 		for other in placed:
@@ -91,18 +93,18 @@ func _pick_cave(band: Vector2i, mine_x: int, mirrored_enemy_x: int, placed: Arra
 	return {}
 
 
-## Writes one cave into the grid, mirrored by `dir` (1 = player side as
-## picked, -1 = the enemy side's mirror image).
-func _add_cave(shape: Dictionary, team: int, dir: int) -> void:
+## Writes one side's copy of a cave into the grid (MapDefinition.mine_copies).
+func _add_cave(shape: Dictionary, copy: Dictionary) -> void:
+	var dir: int = copy.flip
 	var id: int = caves.size()
 	var center: Vector2i = shape.center
-	center.x *= dir
+	center.x = center.x * dir + copy.shift
 	var layer: int = (center.y - 1) / Constants.ROWS_PER_LAYER + 1
 	var kind: int = Treasure.GEM if layer >= Constants.CAVE_GEM_MIN_LAYER else Treasure.CACHE
 	var interior: Array[Vector2i] = []
 	var floor_cells: Array[Vector2i] = []
 	for p: Vector2i in shape.cells:
-		var pos := Vector2i(p.x * dir, p.y)
+		var pos := Vector2i(p.x * dir + copy.shift, p.y)
 		var cell: GridWorld.Cell = grid._cells.get(pos)
 		if cell == null or cell.is_wall:
 			continue
@@ -133,7 +135,7 @@ func _add_cave(shape: Dictionary, team: int, dir: int) -> void:
 		interior.erase(pos)
 		_cave_of.erase(pos)
 	caves.append({
-		"id": id, "team": team, "center": center, "layer": layer, "kind": kind,
+		"id": id, "team": copy.team, "center": center, "layer": layer, "kind": kind,
 		"cells": interior, "treasure": treasure, "opened": false, "opened_by": -1,
 	})
 

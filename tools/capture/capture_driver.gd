@@ -44,6 +44,7 @@ extends Node
 ##                      run (not persisted; default = the saved setting)
 ##   --random-layout    roll the HQ/mine placement from the seed (MapDefinition
 ##                      .randomized) like a real match
+##   --round            three sides on the round map of the seed
 ##   --bench <seconds>  run the match for this long (sim-seconds), then print
 ##                      the Probe3D script-time report and quit. Also prints a
 ##                      "BENCH load:" line (wall ms from the scene change to
@@ -72,7 +73,7 @@ const CapturePilot := preload("res://tools/capture/capture_pilot.gd")
 const DEFAULT_SEED := 12345
 const VALID_FACTIONS: Array[String] = ["arcane", "brute", "industrial"]
 const VALID_POSES: Array[String] = [
-	"start", "surface", "zoomout", "underground", "breach", "caves", "storm", "volcano",
+	"start", "surface", "zoomout", "overview", "underground", "breach", "caves", "storm", "volcano",
 	"units", "units_underground", "unit_actions", "unit_actions_underground", "base", "dunes", "fortress",
 ]
 
@@ -106,9 +107,9 @@ func _change_scene(pilot: Node) -> void:
 
 
 func _apply_game_config(config: Dictionary) -> void:
-	# Capture (and BENCH) are wide-only: pin the world profile before the shell
-	# loads so the sim's _enter_tree applies the authored valley board.
-	GameManager.set_world_profile_request("wide")
+	# Pin the world profile before the shell loads: the sim's _enter_tree
+	# applies the authored valley board, or the round map with --round.
+	GameManager.set_world_profile_request("round" if config.get("round", false) else "wide")
 	# --random-layout: roll the HQ/mine placement from the seed like a real
 	# match; captures and benches keep the fixed authored layout otherwise.
 	GameManager.set_random_layout_request(bool(config.get("random_layout", false)))
@@ -183,6 +184,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				config.battle = true
 			"--random-layout":
 				config.random_layout = true
+			"--round":
+				config.round = true
 			"--mist-surge":
 				i += 1
 				if i < args.size():

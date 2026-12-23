@@ -374,9 +374,7 @@ func _spawn_meteor() -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid == null:
 		return
-	var x_cell: int = randi_range(GridWorld.X_MIN, GridWorld.X_MAX)
-	var y_cell: int = randi_range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN)
-	var target_pos: Vector2 = grid.grid_to_world(Vector2i(x_cell, y_cell))
+	var target_pos: Vector2 = grid.grid_to_world(GridWorld.layout.random_surface_cell())
 	# A share of the rain homes in on built surface structures (either team).
 	if randf() < _Constants.VOLCANO_STRUCTURE_AIM_CHANCE:
 		var aimed: Node2D = _random_meteor_structure()

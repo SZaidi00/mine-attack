@@ -37,7 +37,7 @@ func _init_vision_maps() -> void:
 		for x in range(grid.X_MIN, grid.X_MAX + 1):
 			var vision_col: Array = []
 			var memory_col: Array = []
-			for y in range(grid.SURFACE_TOP, grid.Y_MAX + 1):
+			for y in range(grid.SURFACE_TOP, grid.LAST_ROW + 1):
 				vision_col.append(false)
 				memory_col.append(-1.0)
 			vision_cols.append(vision_col)
@@ -108,7 +108,7 @@ func _merge_circles(sources: Array) -> Dictionary:
 		var center: Vector2i = source[0]
 		var radius: int = source[1]
 		var top: int = (grid.Y_MIN + 1 if source[2] == GridWorld.VISION_LAYER_UNDERGROUND else surface_top) - surface_top
-		var bottom: int = (grid.Y_MIN if source[2] == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX) - surface_top
+		var bottom: int = (grid.Y_MIN if source[2] == GridWorld.VISION_LAYER_SURFACE else grid.LAST_ROW) - surface_top
 		var row: int = center.y - surface_top
 		var column: int = center.x - grid.X_MIN - radius
 		for reach: int in _circle_reaches(radius):
@@ -355,7 +355,7 @@ func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer
 	# Layer-locked sources (lanterns, built towers, miners, dragons) only light
 	# their own layer: the surface band, or everything below it.
 	var top: int = grid.Y_MIN + 1 if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND else grid.SURFACE_TOP
-	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX
+	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.LAST_ROW
 	var x_min: int = grid.X_MIN
 	var surface_top: int = grid.SURFACE_TOP
 	var r2: int = radius * radius
@@ -375,7 +375,7 @@ func _prune_unit_ghosts() -> void:
 
 
 func _is_cell_visible(team: GameManager.Team, grid_pos: Vector2i) -> bool:
-	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.Y_MAX:
+	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.LAST_ROW:
 		return false
 	if grid._reveal_all.get(team, false):
 		return true
@@ -400,7 +400,7 @@ func is_remembered_by(team: GameManager.Team, world_pos: Vector2) -> bool:
 		return true
 	if grid._reveal_all.get(team, false):
 		return true
-	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.Y_MAX:
+	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.LAST_ROW:
 		return false
 	var last_seen: float = grid._memory_maps[team][grid_pos.x - grid.X_MIN][grid_pos.y - grid.SURFACE_TOP]
 	if last_seen < 0.0:
@@ -433,7 +433,7 @@ func fog_states_rect(team: GameManager.Team, origin: Vector2i, size: Vector2i) -
 	var x_min: int = grid.X_MIN
 	var y_min: int = grid.SURFACE_TOP
 	var from_y := maxi(origin.y, y_min)
-	var to_y := mini(origin.y + size.y - 1, grid.Y_MAX)
+	var to_y := mini(origin.y + size.y - 1, grid.LAST_ROW)
 	for x in range(maxi(origin.x, x_min), mini(origin.x + size.x - 1, grid.X_MAX) + 1):
 		var seen: Array = vision[x - x_min]
 		var remembered: Array = memory[x - x_min]

@@ -133,7 +133,7 @@ func _process_camera(delta: float) -> void:
 	# free to drift past the world into empty space.
 	var half_size: Vector2 = pc.get_viewport().get_visible_rect().size / (2.0 * pc.camera.zoom)
 	var min_pos: Vector2 = Vector2((GridWorld.X_MIN - 2) * GridWorld.CELL_SIZE, (GridWorld.SURFACE_TOP - 4) * GridWorld.CELL_SIZE)
-	var max_pos: Vector2 = Vector2((GridWorld.X_MAX + 3) * GridWorld.CELL_SIZE, (GridWorld.Y_MAX + 4) * GridWorld.CELL_SIZE)
+	var max_pos: Vector2 = Vector2((GridWorld.X_MAX + 3) * GridWorld.CELL_SIZE, (GridWorld.LAST_ROW + 4) * GridWorld.CELL_SIZE)
 	var lo: Vector2 = min_pos + half_size
 	var hi: Vector2 = max_pos - half_size
 	if lo.x <= hi.x:

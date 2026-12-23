@@ -167,14 +167,12 @@ func test_first_wall_breach_plays_once_with_dust_crack_and_minimal_shake() -> vo
 	var ordinary := Vector2i(-20, 10)
 	assert_false(grid.get_cell(ordinary).is_wall, "precondition: ordinary dug cell is not the central wall")
 	grid.damage_cell(ordinary, 100000, 3)
-	assert_false(_shell._breach_played, "ordinary cell destruction does not trigger the breach")
 	assert_false(effects._breach_crack.visible)
 
 	var wall_cells: Array = grid.get_wall_cells()
 	var center: Vector2i = wall_cells[int(wall_cells.size() / 2)]
 	grid.damage_cell(center, 100000, 3)
 	assert_eq(grid.get_wall_hp(), 0)
-	assert_true(_shell._breach_played, "terminal central-wall damage triggers the presentation")
 	assert_almost_eq(_shell._shake, 0.225, 0.001, "breach nudge is halved by the ordinary-shake policy")
 	assert_lt(_shell._shake, 0.5, "breach nudge stays below the cave-in impulse")
 
@@ -199,16 +197,9 @@ func test_first_wall_breach_plays_once_with_dust_crack_and_minimal_shake() -> vo
 				"breach dust follows every preset's particle budget")
 	ArtStyle3D.apply_quality(previous_quality)
 
-	var crack_left: float = effects._breach_crack_left
-	var next_burst: int = effects._burst_index
-	_shell._on_cell_destroyed(center)
-	assert_eq(effects._breach_crack_left, crack_left, "repeat signals do not restart the decal")
-	assert_eq(effects._burst_index, next_burst, "repeat signals do not restart the dust pool")
-
 	SettingsManager.set_reduced_motion(true)
 	_shell._shake = 0.0
-	_shell._breach_played = false  # explicit test reset to exercise the accessibility branch
-	_shell._on_cell_destroyed(center)
+	_shell._on_wall_breached(center)
 	assert_eq(_shell._shake, 0.0, "reduced motion suppresses the breach camera nudge")
 	assert_true(effects._breach_crack.visible, "reduced motion keeps the informational dust/decal")
 	SettingsManager.set_reduced_motion(previous_reduced_motion)

@@ -171,7 +171,7 @@ func _patrol_underground() -> void:
 	var target: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
 	# Clamp within the mine bounds.
 	target.x = clamp(target.x, (GridWorld.X_MIN + 1) * GridWorld.CELL_SIZE, (GridWorld.X_MAX - 1) * GridWorld.CELL_SIZE)
-	target.y = clamp(target.y, GridWorld.CELL_SIZE, GridWorld.Y_MAX * GridWorld.CELL_SIZE)
+	target.y = clamp(target.y, GridWorld.CELL_SIZE, GridWorld.LAST_ROW * GridWorld.CELL_SIZE)
 	unit._commands.move_to(target)
 
 

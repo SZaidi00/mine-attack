@@ -115,7 +115,8 @@ var map_seed: int = -1
 var map_seed_locked: bool = false
 # Launch intent for the next scene load, not per-match state: which world
 # profile the sim applies in main.gd's _enter_tree — "wide" (the 141x32
-# authored 3D mountain valley) or "legacy" (the 81x1 main-style 2D board). The main
+# authored 3D mountain valley), "round" (three sides, RoundMap) or "legacy" (the
+# 81x1 main-style 2D board). The main
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
 var world_profile_request: String = "wide"
@@ -428,7 +429,11 @@ func set_random_layout_request(on: bool) -> void:
 
 
 func set_world_profile_request(request: String) -> void:
-	world_profile_request = "legacy" if request == "legacy" else "wide"
+	world_profile_request = request if request in ["legacy", "round"] else "wide"
+	# Before the match state is reset: every manager keeps books per side.
+	teams = [Team.PLAYER, Team.ENEMY]
+	if world_profile_request == "round":
+		teams.append(Team.THIRD)
 	DebugLog.log_command("GameManager", "set_world_profile_request", world_profile_request)
 
 

@@ -91,7 +91,7 @@ func test_same_seed_rebuilds_the_same_caves() -> void:
 		before.append([c.center, c.cells.size(), c.treasure.size()])
 	var other := GridCaves.new(_grid)
 	var saved_cells: Dictionary = _grid._cells.duplicate()
-	other.generate((_main.get("map_definition") as MapDefinition).player_mine_cell.x)
+	other.generate(_main.get("map_definition"))
 	var after: Array = []
 	for c in other.caves:
 		after.append([c.center, c.cells.size(), c.treasure.size()])

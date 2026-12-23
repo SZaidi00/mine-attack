@@ -150,13 +150,13 @@ func _draw_underground() -> void:
 		_draw_dust_puffs(burst_rect, burst_alpha)
 
 	# Central wall HP bar (only once the wall has taken damage).
-	if grid._wall_hp > 0 and grid._wall_hp < grid._wall_max_hp:
+	if grid.get_wall_hp() > 0 and grid.get_wall_hp() < grid.get_wall_max_hp():
 		var bar_w: float = 200
 		var bar_h: float = 12
 		var bar_x: float = -bar_w / 2.0
 		var bar_y: float = 16
 		grid.draw_rect(Rect2(bar_x, bar_y, bar_w, bar_h), Color.BLACK, true)
-		var wall_pct: float = grid.get_wall_hp_ratio()
+		var wall_pct: float = float(grid.get_wall_hp()) / grid.get_wall_max_hp()
 		grid.draw_rect(Rect2(bar_x, bar_y, bar_w * wall_pct, bar_h), Color.ORANGE_RED, true)
 		grid.draw_rect(Rect2(bar_x, bar_y, bar_w, bar_h), Color.WHITE, false, 1.0)
 

@@ -114,13 +114,8 @@ func _damage_structures(damage: int) -> void:
 
 
 func _is_protected_structure(node: Node) -> bool:
-	# HQ buildings and mine entries are protected from volcano fire.
-	if node.is_in_group("mine_entries"):
-		return true
-	# The two headquarters are the only nodes named PlayerBuilding/EnemyBuilding.
-	if node.name == "PlayerBuilding" or node.name == "EnemyBuilding":
-		return true
-	return false
+	# Keeps and mine entries are protected from volcano fire.
+	return node.is_in_group("mine_entries") or node.is_in_group("buildings")
 
 
 func _draw() -> void:

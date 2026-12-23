@@ -199,7 +199,7 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 	for dy in range(CHUNK_ROWS):
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
-			if pos.y < GridWorld.SURFACE_TOP or pos.y > GridWorld.Y_MAX + 1:
+			if pos.y < GridWorld.SURFACE_TOP or pos.y > GridWorld.LAST_ROW + 1:
 				continue
 			# No decoration on fog-hidden cells; remembered intel is left
 			# plain rather than half-decorated.
@@ -443,7 +443,7 @@ func _populate_underground(key: Vector2i, x_start: int, y_start: int, holder: No
 	for dy in range(CHUNK_ROWS):
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
-			if pos.y < GridWorld.Y_MIN + 1 or pos.y > GridWorld.Y_MAX:
+			if pos.y < GridWorld.Y_MIN + 1 or pos.y > GridWorld.LAST_ROW:
 				continue
 			if fog[dy * CHUNK_COLS + dx] != 2:
 				continue
@@ -508,7 +508,7 @@ func _add_cave_meshes(cave: CaveDetail3D, holder: Node3D, log: Dictionary) -> vo
 func _excavated_neighbor(pos: Vector2i) -> Vector2i:
 	for dir in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 		var n: Vector2i = pos + dir
-		if n.y > GridWorld.Y_MIN and n.y <= GridWorld.Y_MAX \
+		if n.y > GridWorld.Y_MIN and n.y <= GridWorld.LAST_ROW \
 				and n.x >= GridWorld.X_MIN and n.x <= GridWorld.X_MAX \
 				and not _grid.has_cell(n):
 			return dir

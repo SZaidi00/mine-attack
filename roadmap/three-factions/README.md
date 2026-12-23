@@ -3,9 +3,11 @@
 A free-for-all where Arcane, Brute and Industrial each hold a keep, and the last
 one standing wins. It is a new mode. The 1v1 game stays as it is.
 
-Status: stage 1 has started. The shared state, the AI's list of enemies, fog and
-the end of the match handle any number of sides (`GameManager.teams`). Nothing
-is playable yet.
+Status: stage 1 is done, and the map of stage 2 works: `RoundMap` rolls it, three
+commanders fight on it, and each miner reaches their own mine. Still missing in
+stage 2: the gold in the crater. There is no menu entry yet; watch a match with
+`tools/capture/run_capture.sh` (`--round`) or
+`tools/war_sim/war_sim.tscn -- --round`.
 
 ![Map sketch](map.svg)
 
@@ -108,6 +110,11 @@ Round valley, crater, three mines, ring tunnel, minimap and camera limits.
 
 **Done when:** the 5% fairness rule holds on 200 random maps, and every keep can
 reach both others on all of them.
+
+**Measured** with `godot --headless --path . res://tools/round_map_check.tscn` on
+the paths the game finds, 200 maps: none breaks the rule. Largest gap between
+sides: keep to keep 3.9%, keep to mine 3.0%, keep to trees 0.9%. Keeps are 61 to
+64 cells apart.
 
 ### Performance check, before stage 3 starts
 

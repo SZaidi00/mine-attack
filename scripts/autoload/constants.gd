@@ -982,6 +982,25 @@ const GRID_X_MAX: int = 70
 const GRID_Y_MIN: int = 0
 const GRID_Y_MAX: int = 21
 
+# ─── ROUND MAP (three sides, RoundMap) ───
+# A round valley with three keeps in a triangle around a crater. Distances are
+# in cells; walks are measured along the path a unit really takes.
+const ROUND_X_MAX: int = 66            # the board spans -66..66
+const ROUND_ROWS: int = 104            # surface rows
+const ROUND_BOTTOM: int = 24           # mines down to row 21, then rock, then the ring tunnel
+const ROUND_RIM: float = 46.0          # valley radius
+const ROUND_RIM_WOBBLE: float = 2.4    # how far the mountains push in or out
+const ROUND_KEEP_WALK: float = 66.0    # keep to keep
+const ROUND_MINE_WALK := Vector2(8.0, 13.0)  # keep to own mine, rolled per map
+const ROUND_GROVE_WALK: float = 8.0    # keep to the first tree of the home grove
+const ROUND_MAX_SPREAD: float = 0.04   # longest walk may exceed the shortest by this
+const ROUND_HOME_TREES: int = 14
+const ROUND_BORDER_TREES: int = 40     # one forest between each pair of keeps
+const ROUND_CRATER_TREES: int = 3      # per side
+const ROUND_CRATER_RADIUS: float = 7.0
+const ROUND_WALL_THICKNESS: int = 3
+const ROUND_TUNNEL_WIDTH: int = 2
+
 # Walkable surface battlefield: SURFACE_ROWS rows of open ground stacked above
 # row 0 (y in [GRID_Y_MIN - SURFACE_ROWS + 1, GRID_Y_MIN]). Underground stays
 # at y >= 1.

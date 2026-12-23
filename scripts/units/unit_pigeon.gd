@@ -76,18 +76,16 @@ func _move_toward(target: Vector2, delta: float) -> void:
 		unit.global_position += dir.normalized() * step
 
 
+## In front of a rival's keep, a different one each trip when there are two.
 func _pick_enemy_target() -> Vector2:
-	var team_dir: float = GridWorld.layout.home_direction(unit.team).x
-	var base_x: float = team_dir * (GridWorld.X_MAX - 5) * GridWorld.CELL_SIZE
-	var enemy_building: Node2D = unit._get_enemy_building()
-	if enemy_building != null:
-		# Stop in front of the enemy building (on this team's side of it),
-		# not behind it on the enemy's half.
-		base_x = enemy_building.global_position.x + team_dir * 80.0
-	var x: float = base_x + randf_range(-40.0, 40.0)
-	var y: float = randf_range((GridWorld.SURFACE_TOP + 0.5) * GridWorld.CELL_SIZE, GridWorld.Y_MIN * GridWorld.CELL_SIZE + 16.0)
-	x = clampf(x, (GridWorld.X_MIN + 2) * GridWorld.CELL_SIZE, (GridWorld.X_MAX - 2) * GridWorld.CELL_SIZE)
-	return Vector2(x, y)
+	var keeps: Array = unit.get_tree().get_nodes_in_group("buildings").filter(
+		func(b: Node) -> bool: return b.team != unit.team)
+	if keeps.is_empty():
+		return _pick_home_target()
+	var spot: Vector2 = GridWorld.layout.lookout(unit.team, keeps.pick_random().global_position, randf())
+	spot.x = clampf(spot.x + randf_range(-40.0, 40.0),
+		(GridWorld.X_MIN + 2) * GridWorld.CELL_SIZE, (GridWorld.X_MAX - 2) * GridWorld.CELL_SIZE)
+	return spot
 
 
 func _pick_home_target() -> Vector2:

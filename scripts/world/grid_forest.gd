@@ -228,6 +228,11 @@ func generate(layout: MapDefinition = null) -> void:
 	rng.seed = grid.map_seed * 7919 + 13
 	if layout == null:
 		layout = grid._map_gen._layout()
+	var planted: Array[Vector2i] = layout.planted_trees()
+	for cell in planted:
+		_plant(cell)
+	if not planted.is_empty():
+		return
 	_reserve(layout)
 	var sides: Array = [
 		{"side": -1, "keep": layout.player_building_cell, "cells": []},

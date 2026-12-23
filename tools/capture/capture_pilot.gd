@@ -190,6 +190,18 @@ func _apply_pose(shot: Dictionary) -> void:
 			_pc.set_view(false)
 			if _shell != null:
 				_shell.pose_camera(Vector3.ZERO, 16.0, _shell.SURFACE_PITCH_DEGREES)
+		"overview":
+			# The whole surface at once, fog off: closer to a map than to a view
+			# the player can have.
+			_pc.set_view(false)
+			var board := get_node("/root/Main/World/GridWorld") as GridWorld
+			board.set_reveal_all(GameManager.Team.PLAYER, true)
+			_survey_revealed = true
+			if _shell != null:
+				_shell.pose_camera(Presentation3D.to_3d(board.grid_to_world(
+					Vector2i(0, GridWorld.SURFACE_TOP / 2))), 16.0, 75.0)
+				_shell._dolly = maxf(16.0, -GridWorld.SURFACE_TOP * 0.36)
+				_shell._zoom_target = _shell._dolly
 		"underground":
 			_pc.set_view(true)
 			var lantern_cell := Vector2i(get_node("/root/Main").get("map_definition").player_mine_cell.x, 3)

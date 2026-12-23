@@ -69,7 +69,7 @@ func add_cell(pos: Vector2i, cell: GridWorld.Cell, cx: float, cz: float) -> void
 		return
 	for dir in _DIRS:
 		var n: Vector2i = pos + dir
-		if n.y <= GridWorld.Y_MIN or n.y > GridWorld.Y_MAX or _grid.has_cell(n):
+		if n.y <= GridWorld.Y_MIN or n.y > GridWorld.LAST_ROW or _grid.has_cell(n):
 			continue
 		var in_cave: bool = _grid._caves.opened_cave_at(n) >= 0
 		_maybe_fungus(pos, cell.layer, dir, in_cave, cx, cz)

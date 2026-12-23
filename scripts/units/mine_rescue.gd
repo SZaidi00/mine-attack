@@ -111,7 +111,7 @@ func _best_face(goal: Vector2i) -> Vector2i:
 		var at: Vector2i = open.pop_back()
 		for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var next: Vector2i = at + dir
-			if seen.has(next) or next.y < 1 or next.y > GridWorld.Y_MAX or absi(next.x) > GridWorld.X_MAX:
+			if seen.has(next) or next.y < 1 or next.y > GridWorld.LAST_ROW or absi(next.x) > GridWorld.X_MAX:
 				continue
 			seen[next] = true
 			if not grid.is_solid(next):

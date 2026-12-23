@@ -8,6 +8,9 @@ extends Resource
 @export var grid_x_min: int = -70
 @export var grid_x_max: int = 70
 @export var surface_rows: int = 32
+## Last row of the board. The mines end at GridWorld.Y_MAX; a map may have
+## something underneath.
+@export var last_row: int = 21
 # Mine entries are cell-centered on the surface band (3D) when true;
 # corner-origin on row 0 (the legacy main layout) when false.
 @export var mine_entries_centered: bool = true
@@ -97,6 +100,69 @@ func mine_owner(cell: Vector2i) -> int:
 	return NOBODY if absi(cell.x) <= 1 else ground_owner(cell)
 
 
+## The walls between the mines: { "teams": [a, b], "columns": [x, ...] }.
+func mine_walls() -> Array[Dictionary]:
+	return [{"teams": [GameManager.Team.PLAYER, GameManager.Team.ENEMY], "columns": [-1, 0, 1]}]
+
+
+## The columns that get the same rock and ore as this one, itself first; []
+## when another column already covers it.
+func twin_columns(x: int) -> Array[int]:
+	return [x]
+
+
+## Columns between a mine column and the nearest wall to another mine.
+func wall_distance(x: int) -> int:
+	return absi(x)
+
+
+## Tunnels that are open from the start.
+func is_ring_tunnel(_cell: Vector2i) -> bool:
+	return false
+
+
+## How the caves of the first side's mine map onto each side's: { "team",
+## "flip" (1 or -1), "shift" }.
+func mine_copies() -> Array[Dictionary]:
+	return [{"team": GameManager.Team.PLAYER, "flip": 1, "shift": 0},
+		{"team": GameManager.Team.ENEMY, "flip": -1, "shift": 0}]
+
+
+## Where caves may lie, as columns of the mine the copies are made from.
+func cave_columns() -> Vector2i:
+	return Vector2i(GridWorld.X_MIN + 2, -Constants.CAVE_WALL_CLEARANCE)
+
+
+## False when a mine's entrance and its shaft lie apart: nobody walks from one
+## to the other, and the two layers do not touch.
+func shafts_under_entrances() -> bool:
+	return true
+
+
+## The cells a player's wall segment on this cell closes. The valley is so
+## narrow that one segment bars it from top to bottom, tunnels included.
+func cells_barred_by_wall(cell: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in range(GridWorld.SURFACE_TOP, GridWorld.LAST_ROW + 1):
+		out.append(Vector2i(cell.x, y))
+	return out
+
+
+## Surface cells that are mountain.
+func mountains_for(map_seed: int) -> Dictionary:
+	return ValleyMask.build(map_seed * 104729 + 7, GridWorld.X_MIN, GridWorld.X_MAX, GridWorld.SURFACE_TOP)
+
+
+## Trees that come with the layout; GridForest grows its own when there are none.
+func planted_trees() -> Array[Vector2i]:
+	return []
+
+
+## Anywhere on the surface a meteor may fall.
+func random_surface_cell() -> Vector2i:
+	return Vector2i(randi_range(grid_x_min, grid_x_max), randi_range(surface_top(), 0))
+
+
 ## Own ground, clear of the border.
 func may_build_at(team: GameManager.Team, cell: Vector2i) -> bool:
 	return absi(cell.x) >= 2 and ground_owner(cell) == team
@@ -130,6 +196,13 @@ func _across_band(column: int, along: float) -> Vector2i:
 ## Unit vector for the march from one side's keep to another's.
 func march_direction(team: GameManager.Team, _rival: GameManager.Team) -> Vector2:
 	return -home_direction(team)
+
+
+## World position a scout flies to in front of a rival's keep, on its own
+## side's side of it. `along` (0..1) spreads scouts over the ground there.
+func lookout(team: GameManager.Team, rival_keep: Vector2, along: float) -> Vector2:
+	return Vector2(rival_keep.x + home_direction(team).x * 80.0, lerpf(
+		(GridWorld.SURFACE_TOP + 0.5) * GridWorld.CELL_SIZE, GridWorld.Y_MIN * GridWorld.CELL_SIZE + 16.0, along))
 
 
 ## Topmost surface row of this profile's band.

@@ -65,7 +65,7 @@ static func cell_color(cell: GridWorld.Cell, pos: Vector2i, max_ore: int, snow_l
 			return dirt_color(cell.layer).lerp(tier, ORE_VEIN_MIX)
 		GridWorld.CellType.WALL:
 			if grid.is_central_wall(pos):
-				return ArtStyle3D.PALETTE.steel.lerp(WALL_DAMAGED_COLOR, 1.0 - grid.get_wall_hp_ratio())
+				return ArtStyle3D.PALETTE.steel.lerp(WALL_DAMAGED_COLOR, 1.0 - grid.get_wall_hp_ratio(pos))
 			return MapTheme3D.color("night")
 		GridWorld.CellType.LAVA:
 			return LAVA_COLOR

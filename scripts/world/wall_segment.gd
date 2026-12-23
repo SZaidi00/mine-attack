@@ -16,6 +16,8 @@ const _TEXTURES: Dictionary = {
 }
 
 var _cell: Vector2i = Vector2i(-9999, -9999)
+## The cells it closes to enemies once built.
+var _barred: Array[Vector2i] = []
 # Chain state: which of the 4 adjacent cells hold a same-team wall. Drives
 # the post-and-rails look in _draw and the 3D proxy's link meshes. Refreshed
 # group-wide whenever a wall spawns or leaves (refresh_group).
@@ -24,6 +26,7 @@ func _ready() -> void:
 	max_hp = _Constants.PLACED_WALL_HP
 	build_time = _Constants.PLACED_WALL_BUILD_TIME
 	_cell = _grid.world_to_grid(global_position)
+	_barred = GridWorld.layout.cells_barred_by_wall(_cell)
 	super()
 	# A cell dug out beneath the finished wall stays blocked — the wall seals
 	# its whole column, so enemies can't tunnel underneath it.
@@ -94,20 +97,18 @@ func _on_built() -> void:
 
 func _on_removed() -> void:
 	refresh_group(get_tree())
-	for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
-		var pos := Vector2i(_cell.x, y)
+	for pos in _barred:
 		if _is_sealable(pos):
 			_grid.unseal_wall_cell(pos)
 
 
-## Blocks the whole surface band and every dug cell directly below it. Walls
-## are full-depth barriers, like the central wall that spans all layers —
+## In the narrow valley: the whole surface band and every dug cell directly
+## below it. Walls there are full-depth barriers, like the central wall that spans all layers —
 ## otherwise A* happily routes enemies around the wall through another band
 ## row or through tunnels dug beneath the surface and the wall never gets
 ## attacked. Undug dirt and real wall cells are already A*-solid on their own.
 func _seal_column() -> void:
-	for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
-		var pos := Vector2i(_cell.x, y)
+	for pos in _barred:
 		if _is_sealable(pos):
 			_grid.seal_wall_cell(pos, team)
 
@@ -124,7 +125,7 @@ func _is_sealable(pos: Vector2i) -> bool:
 
 ## Keeps the column sealed when a miner digs out a cell beneath the wall.
 func _on_cell_destroyed(grid_pos: Vector2i) -> void:
-	if _is_built and grid_pos.x == _cell.x:
+	if _is_built and grid_pos in _barred:
 		_grid.seal_wall_cell(grid_pos, team)
 
 
@@ -137,7 +138,7 @@ func _repath_units_crossing_cell() -> void:
 		if unit._state == Unit.State.DEAD or unit._path.is_empty() or unit.team == team:
 			continue
 		for p: Vector2 in unit._path:
-			if _grid.world_to_grid(p).x == _cell.x:
+			if _grid.world_to_grid(p) in _barred:
 				unit._repath(unit._path[unit._path.size() - 1])
 				break
 

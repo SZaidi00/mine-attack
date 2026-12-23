@@ -454,7 +454,6 @@ func _process_climb_up(delta: float) -> void:
 		return
 
 	var ladder_bottom: Vector2 = entry.call("get_ladder_bottom") + unit._movement_offset * 0.5
-	var ladder_top: Vector2 = entry.call("get_ladder_top")
 
 	# Phase 1: path to the bottom of the ladder. Once the path completes,
 	# transition to the climb even if separation nudged us slightly past the
@@ -482,7 +481,7 @@ func _process_climb_up(delta: float) -> void:
 	# Phase 2: climb straight up, sliding horizontally onto the ladder column
 	# first instead of snapping.
 	unit._path.clear()
-	var dest: Vector2 = ladder_top
+	var dest: Vector2 = entry.call("get_climb_top")
 	var to_dest: Vector2 = dest - unit.global_position
 	if to_dest.length() <= 8.0:
 		entry.call("exit_mine_climb", unit)
@@ -514,6 +513,9 @@ func _process_climb_down(delta: float) -> void:
 	# top skips phase 1 entirely — otherwise descending in phase 2 would grow
 	# the distance to the ladder top and re-trigger phase 1 (ping-pong).
 	var on_column: bool = absf(unit.global_position.x - ladder_top.x) <= 8.0 and unit.global_position.y >= ladder_top.y - 4.0
+	var remote: bool = entry.call("has_remote_shaft")
+	if remote:
+		on_column = unit.is_underground
 	var arrival_threshold: float = GridWorld.CELL_SIZE * 0.35
 	var path_completed: bool = not unit._path.is_empty() and unit._path_index >= unit._path.size()
 	if not on_column and not path_completed and unit.global_position.distance_to(ladder_top) > arrival_threshold:
@@ -528,6 +530,9 @@ func _process_climb_down(delta: float) -> void:
 	# Phase 2: climb straight down, sliding horizontally onto the ladder column
 	# first instead of snapping.
 	unit._path.clear()
+	if remote and not unit.is_underground:
+		entry.call("step_into_shaft", unit)
+		unit._refresh_visibility()
 	var dest: Vector2 = ladder_bottom
 	var to_dest: Vector2 = dest - unit.global_position
 	if to_dest.length() <= 8.0:

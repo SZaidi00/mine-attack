@@ -48,7 +48,7 @@ func test_same_seed_rebuilds_same_map_and_profile() -> void:
 	var grid_a: Node = _main.get_node("World/GridWorld")
 	var ore_a: int = _ore_count(grid_a)
 	var cells_a: Dictionary = _cell_signature(grid_a)
-	var wall_a: int = grid_a._wall_max_hp
+	var wall_a: int = grid_a.get_wall_max_hp()
 	var profile_a: Dictionary = grid_a.map_profile.duplicate()
 	var seed_a: int = grid_a.map_seed
 
@@ -58,7 +58,7 @@ func test_same_seed_rebuilds_same_map_and_profile() -> void:
 	assert_eq(grid_b.map_seed, seed_a, "pinned seed is used as-is")
 	assert_eq(_ore_count(grid_b), ore_a, "same seed -> identical ore layout")
 	assert_eq(_cell_signature(grid_b), cells_a, "same seed -> identical full grid and ore values")
-	assert_eq(grid_b._wall_max_hp, wall_a, "same seed -> identical wall pool")
+	assert_eq(grid_b.get_wall_max_hp(), wall_a, "same seed -> identical wall pool")
 	assert_eq(grid_b.map_profile, profile_a, "same seed -> identical rolled profile")
 	assert_true(GameManager.map_seed_locked, "pinned seed stays locked")
 
@@ -91,8 +91,8 @@ func test_wall_pool_comes_from_profile_multiplier() -> void:
 	var grid: Node = _main.get_node("World/GridWorld")
 	var mult: float = grid.map_profile.get("wall_hp_mult", -1.0)
 	assert_true(mult in Constants.MAP_WALL_HP_MULTS, "wall multiplier comes from the tier table")
-	assert_eq(grid._wall_max_hp, roundi(GridWorld.WALL_HP_BASE * mult), "wall pool = base HP x profile multiplier")
-	assert_eq(grid.get_wall_hp(), grid._wall_max_hp, "pool starts full")
+	assert_eq(grid.get_wall_max_hp(), roundi(GridWorld.WALL_HP_BASE * mult), "wall pool = base HP x profile multiplier")
+	assert_eq(grid.get_wall_hp(), grid.get_wall_max_hp(), "pool starts full")
 
 
 func test_ore_curve_comes_from_profile_table() -> void:

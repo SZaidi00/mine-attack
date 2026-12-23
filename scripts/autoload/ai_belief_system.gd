@@ -71,7 +71,7 @@ func update_belief_from_vision(team: GameManager.Team) -> void:
 	var cells: Dictionary = _believed_cells[team]
 	# One bulk read: asking per cell stalled a frame on every sweep.
 	var origin := Vector2i(GridWorld.X_MIN, GridWorld.SURFACE_TOP)
-	var size := Vector2i(GridWorld.X_MAX, GridWorld.Y_MAX) - origin + Vector2i.ONE
+	var size := Vector2i(GridWorld.X_MAX, GridWorld.LAST_ROW) - origin + Vector2i.ONE
 	var fog: PackedByteArray = grid.fog_states_rect(team, origin, size)
 	for y in range(size.y):
 		for x in range(size.x):
