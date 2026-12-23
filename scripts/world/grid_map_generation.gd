@@ -82,7 +82,7 @@ func _generate_map() -> void:
 		_set_cell(Vector2i(x, grid.Y_MAX + 1), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 
 
-const _DEFAULT_LAYOUT: MapDefinition = preload("res://scripts/resources/maps/default.tres")
+const DEFAULT_LAYOUT: MapDefinition = preload("res://scripts/resources/maps/default.tres")
 
 
 func _layout() -> MapDefinition:
@@ -93,7 +93,7 @@ func _layout() -> MapDefinition:
 			if layout != null:
 				return layout
 	# Detached grids (tests, tools) fall back to the authored wide board.
-	return _DEFAULT_LAYOUT
+	return DEFAULT_LAYOUT
 
 
 func _layer_miner_level(layer: int) -> int:

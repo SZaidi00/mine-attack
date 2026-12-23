@@ -70,13 +70,13 @@ func _run_crawlers() -> void:
 ## lost mining time.
 func _detect_threats() -> Array:
 	var threats: Array = []
-	var team_dir: int = GameManager.map_side(ai.team)
 	for unit in GameManager.get_enemy_units(ai.team):
 		if unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if not _is_combat_threat(unit):
 			continue
-		if ai._grid.world_to_grid(unit.global_position).x * team_dir < -1:
+		var mine: int = GridWorld.layout.mine_owner(ai._grid.world_to_grid(unit.global_position))
+		if mine != ai.team and mine != MapDefinition.NOBODY:
 			continue  # the enemy's own side — their business
 		if not ai._grid.is_visible_to(ai.team, unit.global_position):
 			continue
@@ -193,7 +193,7 @@ func _release_shelter() -> void:
 func _manage_raid() -> void:
 	if GameManager.get_ai_smarts() < 2:
 		return
-	if ai._grid.get_wall_hp() > 0:
+	if ai._grid.is_mine_sealed(ai.team):
 		if not _raiders.is_empty():
 			_disband_raid(true)  # the corridor sealed (shouldn't happen) — go home
 		return

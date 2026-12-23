@@ -219,11 +219,6 @@ func rival_of(team: Team) -> Team:
 	return enemies[0] if not enemies.is_empty() else team
 
 
-## Which way a side lies from the middle of the map: -1 west, 1 east.
-func map_side(team: Team) -> int:
-	return -1 if team == Team.PLAYER else 1
-
-
 func team_color(team: Team) -> Color:
 	return [COLOR_PLAYER, COLOR_ENEMY, COLOR_THIRD][team]
 

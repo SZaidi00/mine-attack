@@ -60,6 +60,78 @@ func is_road(cell: Vector2i) -> bool:
 	return false
 
 
+# ─── Whose ground is it, and which way is home ───
+# Everything that used to read "left half" or "right half" asks here, so a map
+# of another shape only has to answer differently (RoundMap).
+
+## Nobody's: the wall between two mines, or ground no side starts on.
+const NOBODY := -1
+
+
+## The sides this map has a keep and a mine for.
+func sides() -> Array[GameManager.Team]:
+	return [GameManager.Team.PLAYER, GameManager.Team.ENEMY]
+
+
+func keep_cell(team: GameManager.Team) -> Vector2i:
+	return player_building_cell if team == GameManager.Team.PLAYER else enemy_building_cell
+
+
+## The mine entrance on the surface.
+func mine_cell(team: GameManager.Team) -> Vector2i:
+	return player_mine_cell if team == GameManager.Team.PLAYER else enemy_mine_cell
+
+
+## The column of the shaft that entrance leads to.
+func shaft_column(team: GameManager.Team) -> int:
+	return mine_cell(team).x
+
+
+## Whose surface a cell is.
+func ground_owner(cell: Vector2i) -> int:
+	return GameManager.Team.PLAYER if cell.x < 0 else GameManager.Team.ENEMY
+
+
+## Whose mine an underground cell belongs to; the central wall is nobody's.
+func mine_owner(cell: Vector2i) -> int:
+	return NOBODY if absi(cell.x) <= 1 else ground_owner(cell)
+
+
+## Own ground, clear of the border.
+func may_build_at(team: GameManager.Team, cell: Vector2i) -> bool:
+	return absi(cell.x) >= 2 and ground_owner(cell) == team
+
+
+## Unit vector from the middle of the map toward a side's home.
+func home_direction(team: GameManager.Team) -> Vector2:
+	return Vector2.LEFT if team == GameManager.Team.PLAYER else Vector2.RIGHT
+
+
+## Which side of the keep its gate is on: -1 west, 1 east.
+func gate_direction(team: GameManager.Team) -> int:
+	return -int(home_direction(team).x)
+
+
+## A spot on the line a side holds `share` of the way from its keep to the
+## middle of the map; `along` runs from one end of the line (0) to the other.
+func front_line(team: GameManager.Team, share: float, along: float) -> Vector2i:
+	return _across_band(roundi(keep_cell(team).x * (1.0 - share)), along)
+
+
+## Same, `columns` short of the border on the way to `rival`.
+func muster_line(team: GameManager.Team, _rival: GameManager.Team, columns: int, along: float) -> Vector2i:
+	return _across_band(int(home_direction(team).x) * columns, along)
+
+
+func _across_band(column: int, along: float) -> Vector2i:
+	return Vector2i(column, roundi(lerpf(surface_top() + 2, -2, along)))
+
+
+## Unit vector for the march from one side's keep to another's.
+func march_direction(team: GameManager.Team, _rival: GameManager.Team) -> Vector2:
+	return -home_direction(team)
+
+
 ## Topmost surface row of this profile's band.
 func surface_top() -> int:
 	return 1 - surface_rows

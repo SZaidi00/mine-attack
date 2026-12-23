@@ -56,7 +56,7 @@ func _ready() -> void:
 	_base_attack_range = attack_range
 	_base_damage = damage
 	_base_attack_cooldown = attack_cooldown
-	_scan_angle = 0.0 if GameManager.map_side(team) < 0 else PI
+	_scan_angle = (-GridWorld.layout.home_direction(team)).angle()
 	super()
 
 
@@ -119,7 +119,7 @@ func _update_scan_angle() -> void:
 			aim = _target.get_combat_position()
 		_scan_angle = (aim - global_position).angle()
 	else:
-		_scan_angle = 0.0 if GameManager.map_side(team) < 0 else PI
+		_scan_angle = (-GridWorld.layout.home_direction(team)).angle()
 
 
 ## Target priority: flying scouts > fighters > miners/engineers > buildings. Only what
@@ -249,7 +249,7 @@ func _spawn_pigeon() -> void:
 
 
 func _spawn_position() -> Vector2:
-	var dir: float = -GameManager.map_side(team)
+	var dir: float = GridWorld.layout.gate_direction(team)
 	return global_position + Vector2(dir * 24.0, 0.0) + Vector2(randf_range(-8, 8), randf_range(-6, 6))
 
 

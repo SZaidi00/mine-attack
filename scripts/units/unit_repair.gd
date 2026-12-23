@@ -60,12 +60,11 @@ func _handle_idle_engineer() -> void:
 func _find_repair_target() -> Node2D:
 	var best: Node2D = null
 	var best_d2: float = INF
-	var own_side: float = GameManager.map_side(unit.team)
 	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for structure in unit.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != unit.team:
 				continue
-			if structure.global_position.x * own_side < 0.0:
+			if GridWorld.is_foreign_ground(unit.team, structure.global_position):
 				continue  # across midfield — not worth the walk into danger
 			if structure.global_position.y > GridWorld.CELL_SIZE:
 				continue  # underground lantern — engineers work the surface only

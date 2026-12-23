@@ -120,7 +120,6 @@ func count_accessible_unmined_tiles(side: int, miner_level: int) -> int:
 		max_layer = 7
 	elif ResearchManager.has_branch(side, "surface_war"):
 		max_layer = mini(max_layer, 4)
-	var team_dir: int = GameManager.map_side(side)
 	var count: int = 0
 	for pos in grid._cells.keys():
 		var cell: GridWorld.Cell = grid._cells[pos]
@@ -128,8 +127,7 @@ func count_accessible_unmined_tiles(side: int, miner_level: int) -> int:
 			continue
 		if cell.layer > max_layer:
 			continue
-		# Player side: x < 0; enemy side: x > 0.
-		if pos.x * team_dir < 0:
+		if GridWorld.layout.mine_owner(pos) == side:
 			count += 1
 	return count
 

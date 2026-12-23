@@ -179,7 +179,7 @@ func _defend_building() -> void:
 func _attempt_wall_breach() -> void:
 	if ai._grid == null:
 		return
-	if ai._grid.get_wall_hp() <= 0:
+	if not ai._grid.is_mine_sealed(ai.team):
 		return
 	var coin: int = EconomyManager.get_coin(ai.team)
 	if coin <= 1000:

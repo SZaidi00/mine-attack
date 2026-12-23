@@ -476,7 +476,7 @@ func _spawn_front(_unit_id: String, data: UnitData, paid_cost: int = -1) -> void
 
 ## The spot in front of the base where units appear, without the scatter.
 func _spawn_position_center() -> Vector2:
-	var dir: float = -GameManager.map_side(team)
+	var dir: float = GridWorld.layout.gate_direction(team)
 	# Multi-row bands spawn on the base's middle lane; the legacy 1-row board
 	# keeps its original origin-height spawn.
 	var spawn_y: float = _front_row_world_y() if GridWorld.SURFACE_ROWS > 1 else global_position.y
@@ -501,7 +501,7 @@ func _front_row_world_y() -> float:
 func _add_deposit_point() -> void:
 	_deposit_point = Marker2D.new()
 	_deposit_point.name = "DepositPoint"
-	var dir: float = -GameManager.map_side(team)
+	var dir: float = GridWorld.layout.gate_direction(team)
 	# On the base's middle lane, just outside the front edge facing the mine
 	# (the wide profile centers the base in the band; legacy clamps to row 0,
 	# yielding the same 32px offset as before).

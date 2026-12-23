@@ -55,14 +55,11 @@ func _has_blind_fire() -> bool:
 	return unit.data.id == "archer" and ResearchManager.has_branch(unit.team, "longbow")
 
 
-func _team_dir() -> int:
-	return GameManager.map_side(unit.team)
-
-
 func _is_enemy_underground(world_pos: Vector2) -> bool:
 	if world_pos.y <= GridWorld.CELL_SIZE:
 		return false
-	return world_pos.x * _team_dir() < 0
+	var mine: int = GridWorld.layout.mine_owner(unit._grid.world_to_grid(world_pos))
+	return mine != unit.team and mine != MapDefinition.NOBODY
 
 
 ## Midfield rule: true when world_pos is across the central line, on the
@@ -71,7 +68,7 @@ func _is_enemy_underground(world_pos: Vector2) -> bool:
 ## stance, so idle units can't be lured across the whole map one chase at a
 ## time.
 func _is_enemy_half(world_pos: Vector2) -> bool:
-	return world_pos.x * _team_dir() < 0
+	return GridWorld.is_foreign_ground(unit.team, world_pos)
 
 
 ## Effective defend-leash radius: normally UNIT_DEFEND_LEASH_RANGE, but while
@@ -166,7 +163,6 @@ func _find_auto_attack_target():
 	if unit.is_underground:
 		var best: Unit = null
 		var best_dist: float = unit.data.sight_range * unit.data.sight_range
-		var team_dir: int = _team_dir()
 		for u in Unit.foes(unit.get_tree(), unit.team):
 			if u._state == Unit.State.DEAD:
 				continue
@@ -177,8 +173,7 @@ func _find_auto_attack_target():
 			# Fog of War: cannot auto-attack what the team cannot see.
 			if not _team_can_see(u.global_position):
 				continue
-			var grid_x: int = unit._grid.world_to_grid(u.global_position).x
-			if grid_x * team_dir < 2:
+			if GridWorld.layout.mine_owner(unit._grid.world_to_grid(u.global_position)) != unit.team:
 				continue
 			var d: float = unit.combat_distance_squared_to(u)
 			if d <= best_dist:

@@ -37,7 +37,6 @@ func _find_best_ore(unit: Unit) -> Vector2i:
 	var center: Vector2i = ai._grid.world_to_grid(unit.global_position)
 	var best: Vector2i = Vector2i(-9999, -9999)
 	var best_score: float = -999999.0
-	var team_dir: int = GameManager.map_side(ai.team)
 	for x in range(-12, 13):
 		for y in range(0, 15):
 			var pos: Vector2i = center + Vector2i(x, y)
@@ -57,7 +56,7 @@ func _find_best_ore(unit: Unit) -> Vector2i:
 			if unit.data.miner_level < cell.miner_level_required:
 				continue
 			# If wall is still up, stick to own side.
-			if ai._grid.get_wall_hp() > 0 and pos.x * team_dir < -2:
+			if not ai._grid.can_dig_to(ai.team, pos):
 				continue
 			# Respect miner reservations and this miner's no-path blacklist so
 			# the AI doesn't re-order tiles the miner already failed to reach.

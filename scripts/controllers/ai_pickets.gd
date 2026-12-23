@@ -50,7 +50,7 @@ func run() -> void:
 	for k in range(n):
 		if posts[k] != null or free.size() <= _Constants.ENEMY_PICKET_HOME_GUARD:
 			continue
-		var point: Vector2 = post_point(k, n, home)
+		var point: Vector2 = post_point(k, n)
 		if point == Vector2.INF:
 			continue
 		var unit: Unit = _closest(free, point)
@@ -62,13 +62,9 @@ func run() -> void:
 
 ## Post k of n: rows spread over the band (2 rows margin), on the column
 ## ENEMY_PICKET_DEPTH of the way from the base to midfield.
-func post_point(k: int, n: int, home: Node2D) -> Vector2:
-	var home_cell: Vector2i = ai._grid.world_to_grid(home.global_position)
-	var x: int = roundi(home_cell.x * (1.0 - _Constants.ENEMY_PICKET_DEPTH))
-	var top: int = GridWorld.SURFACE_TOP + 2
-	var bottom: int = GridWorld.Y_MIN - 2
+func post_point(k: int, n: int) -> Vector2:
 	var t: float = 0.5 if n <= 1 else float(k) / float(n - 1)
-	var cell := Vector2i(x, roundi(lerpf(top, bottom, t)))
+	var cell: Vector2i = GridWorld.layout.front_line(ai.team, _Constants.ENEMY_PICKET_DEPTH, t)
 	cell = ai._grid.nearest_walkable_cell(cell, 6)
 	if not ai._grid.is_walkable(cell):
 		return Vector2.INF

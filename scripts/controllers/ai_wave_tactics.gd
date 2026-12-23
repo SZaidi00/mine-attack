@@ -60,11 +60,9 @@ func send_on_lane(unit: Unit, i: int, n: int, target: Node2D) -> bool:
 func lane_point(i: int, n: int) -> Vector2:
 	if ai._grid == null:
 		return Vector2.INF
-	var own_dir: int = _own_dir()
-	var top: int = GridWorld.SURFACE_TOP + 2
-	var bottom: int = GridWorld.Y_MIN - 2
 	var t: float = 0.5 if n <= 1 else float(i) / float(n - 1)
-	var cell := Vector2i(own_dir * _Constants.ENEMY_WAVE_STAGING_COLS, roundi(lerpf(top, bottom, t)))
+	var cell: Vector2i = GridWorld.layout.muster_line(
+		ai.team, GameManager.rival_of(ai.team), _Constants.ENEMY_WAVE_STAGING_COLS, t)
 	cell = ai._grid.nearest_walkable_cell(cell, 6)
 	if not ai._grid.is_walkable(cell):
 		return Vector2.INF
@@ -95,7 +93,7 @@ func run() -> void:
 ## measured along the march axis (toward the enemy base); only units still
 ## travelling are paced — anyone fighting walks at full speed.
 func _apply_cohesion() -> void:
-	var enemy_dir: int = -_own_dir()
+	var march: Vector2 = GridWorld.layout.march_direction(ai.team, GameManager.rival_of(ai.team))
 	var progress: Array[float] = []
 	var marching: Array = []
 	for unit: Unit in members:
@@ -107,7 +105,7 @@ func _apply_cohesion() -> void:
 			unit.march_pace = 1.0
 			continue
 		marching.append(unit)
-		progress.append(unit.global_position.x * enemy_dir)
+		progress.append(unit.global_position.dot(march))
 	if marching.size() < 3:
 		for unit: Unit in marching:
 			unit.march_pace = 1.0
@@ -171,11 +169,3 @@ func _nearest_structure(unit: Unit, group: String, radius: float) -> Node2D:
 
 static func _is_ranged(unit: Unit) -> bool:
 	return unit.data.attack_range > GridWorld.CELL_SIZE * 2.0
-
-
-## +1 when the AI's side is +x, else -1.
-func _own_dir() -> int:
-	var home: Node2D = ai._combat._get_building()
-	if home == null:
-		return GameManager.map_side(ai.team)
-	return 1 if home.global_position.x >= 0.0 else -1

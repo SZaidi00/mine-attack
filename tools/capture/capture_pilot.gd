@@ -397,7 +397,7 @@ func _spawn_stress_units() -> void:
 func _drive_battle() -> void:
 	for unit in _battle_units:
 		if is_instance_valid(unit) and unit._state == Unit.State.IDLE:
-			var across: float = -GameManager.map_side(unit.team) * BATTLE_DEPTH * GridWorld.CELL_SIZE
+			var across: float = GridWorld.layout.gate_direction(unit.team) * BATTLE_DEPTH * GridWorld.CELL_SIZE
 			unit.attack_move_to(Vector2(across, unit.global_position.y))
 
 

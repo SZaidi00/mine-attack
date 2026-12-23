@@ -112,6 +112,8 @@ const Y_MAX: int = _Constants.GRID_Y_MAX
 # (y in [SURFACE_TOP, Y_MIN]). Underground stays at y >= 1.
 static var SURFACE_ROWS: int = _Constants.SURFACE_ROWS
 static var SURFACE_TOP: int = Y_MIN - _Constants.SURFACE_ROWS + 1
+## The map in play: who owns which ground, where the keeps and shafts are.
+static var layout: MapDefinition = GridMapGeneration.DEFAULT_LAYOUT
 
 # Central wall is a single objective with shared HP. The pool is per-instance
 # (not a const) because the per-seed map profile scales it: map generation
@@ -140,6 +142,7 @@ static func apply_world_profile(definition: MapDefinition = null) -> void:
 					+ "falling back to the wide default profile")
 				% [definition.resource_path, definition.grid_x_min, definition.grid_x_max,
 					definition.surface_rows])
+	layout = definition if definition != null else GridMapGeneration.DEFAULT_LAYOUT
 	X_MIN = x_min
 	X_MAX = x_max
 	SURFACE_ROWS = rows
@@ -385,6 +388,21 @@ func is_central_wall(grid_pos: Vector2i) -> bool:
 
 func get_wall_cells() -> Array[Vector2i]:
 	return _central_wall_cells.duplicate()
+
+
+## True while the side's mine is walled off from every other one.
+func is_mine_sealed(_team: int) -> bool:
+	return _wall_hp > 0
+
+
+## Whether tunnels can lead from the side's own mine to this cell's.
+func can_dig_to(team: int, grid_pos: Vector2i) -> bool:
+	return layout.mine_owner(grid_pos) == team or not is_mine_sealed(team)
+
+
+## True when a world position is on another side's ground.
+static func is_foreign_ground(team: int, world_pos: Vector2) -> bool:
+	return layout.ground_owner(Vector2i((world_pos / CELL_SIZE).floor())) != team
 
 
 func get_wall_hp() -> int:

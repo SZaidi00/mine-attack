@@ -96,8 +96,12 @@ func test_shared_effects_take_the_best_bonus() -> void:
 
 
 func test_the_two_halves_of_the_map() -> void:
-	assert_eq(GameManager.map_side(PLAYER), -1, "west")
-	assert_eq(GameManager.map_side(ENEMY), 1, "east")
+	var map: MapDefinition = GridWorld.layout
+	assert_eq(map.home_direction(PLAYER), Vector2.LEFT)
+	assert_eq(map.home_direction(ENEMY), Vector2.RIGHT)
+	assert_eq(map.ground_owner(Vector2i(-1, -5)), PLAYER)
+	assert_eq(map.ground_owner(Vector2i(1, -5)), ENEMY)
+	assert_eq(map.mine_owner(Vector2i(1, 5)), MapDefinition.NOBODY, "the wall between the mines")
 	assert_true(PlacementRules.on_own_half(PLAYER, Vector2i(-2, 0)))
 	assert_false(PlacementRules.on_own_half(PLAYER, Vector2i(-1, 0)), "the middle belongs to nobody")
 	assert_false(PlacementRules.on_own_half(ENEMY, Vector2i(1, 0)))

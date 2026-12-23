@@ -375,8 +375,7 @@ func _raid_camp_point() -> Vector2:
 		return entry.get_surface_position().lerp(building.global_position, 0.35)
 	if building != null:
 		# No entry landmark: hover off the enemy base toward the map center.
-		var inward: float = -1.0 if building.global_position.x > 0.0 else 1.0
-		return building.global_position + Vector2(inward * 400.0, 0.0)
+		return building.global_position - GridWorld.layout.home_direction(building.get("team")) * 400.0
 	return Vector2.INF
 
 
@@ -420,8 +419,8 @@ func _run_bait() -> void:
 				candidate = unit
 	if total < ai._combat._wave_threshold(target_building) + 2 or candidate == null:
 		return
-	var bait_point: Vector2 = target_building.global_position
-	bait_point.x += 250.0 * GameManager.map_side(ai.team)
+	var bait_point: Vector2 = target_building.global_position \
+		- GridWorld.layout.march_direction(ai.team, target_building.get("team")) * 250.0
 	candidate.move_to(bait_point)
 	if candidate._state == Unit.State.MOVE:
 		ai._bait_miner = candidate

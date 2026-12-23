@@ -63,11 +63,11 @@ func can_chop(cell: Vector2i) -> bool:
 	return trees.has(cell) and not burning.has(cell)
 
 
-## Wood left on one half of the map (-1 = player's west side, 1 = east).
-func wood_on_side(side: int) -> int:
+## Wood left on a side's own ground.
+func wood_on_side(team: GameManager.Team) -> int:
 	var total: int = 0
 	for cell: Vector2i in trees:
-		if signi(cell.x) == side:
+		if GridWorld.layout.ground_owner(cell) == team:
 			total += int(trees[cell])
 	return total
 
