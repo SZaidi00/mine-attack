@@ -52,6 +52,12 @@ func _ready() -> void:
 		var director := EndlessDirector.new()
 		director.name = "EndlessDirector"
 		add_child(director)
+	# First-person mode: a second commander for the player's side, the war
+	# clock, and the player's own body on the field.
+	if GameManager.first_person_mode and get_node_or_null("FirstPersonDirector") == null:
+		var fp := FirstPersonDirector.new()
+		fp.name = "FirstPersonDirector"
+		add_child(fp)
 
 
 func _place_layout_node(node_path: String, cell: Vector2i, centered: bool) -> void:

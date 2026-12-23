@@ -246,7 +246,7 @@ func _ready() -> void:
 		_faction = FactionManager.get_faction(team)
 		# AI necromancers raise troops by default; the player toggles per
 		# selection via the HUD (inert until the Necromancy research completes).
-		if team == GameManager.Team.ENEMY and data.unit_name.to_lower() == "wizard":
+		if GameManager.is_ai_team(team) and data.unit_name.to_lower() == "wizard":
 			_raise_mode = "troops"
 	if data.is_miner:
 		_apply_miner_upgrade()

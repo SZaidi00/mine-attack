@@ -31,7 +31,7 @@ func _run_awareness(delta: float) -> void:
 		_lantern_tick = 0.0
 		# One structure decision per tick. Turtle openers lead with towers;
 		# everyone else secures lantern vision first and towers second.
-		if GameManager.get_ai_opener_data().tower_first:
+		if GameManager.get_ai_opener_data(ai.team).tower_first:
 			if not _run_tower_placement():
 				_run_lantern_placement()
 		else:
@@ -205,7 +205,7 @@ func _run_tower_placement() -> bool:
 	var count: int = _own_tower_count()
 	if count >= max_count:
 		return false
-	var opener: Dictionary = GameManager.get_ai_opener_data()
+	var opener: Dictionary = GameManager.get_ai_opener_data(ai.team)
 	if not opener.tower_first:
 		if _own_surface_lanterns().is_empty():
 			return false  # vision before static defense

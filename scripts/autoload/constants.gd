@@ -1243,3 +1243,37 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "cycle_formation", "label": "Cycle Formation"},
 	{"action": "possess_unit", "label": "Take Control of Unit"},
 ]
+
+# ─── First-person mode (roadmap/first-person) ───
+# War clock: the shared escalation that keeps two AI commanders from parking
+# the bus. FP_WAR_PHASES[level].at is the match second the level starts; the
+# arrays below are indexed by GameManager.war_level. Level 0 is neutral, and
+# every other mode stays on level 0.
+const FP_WAR_PHASES: Array[Dictionary] = [
+	{ "name": "Mustering", "at": 0.0, "blurb": "Both sides are digging in." },
+	{ "name": "Skirmish", "at": 150.0, "blurb": "First blades are crossing the snow." },
+	{ "name": "Open War", "at": 330.0, "blurb": "No more waiting. Every wave marches." },
+	{ "name": "Total War", "at": 540.0, "blurb": "No repairs, no retreat. Break their keep." },
+	{ "name": "Last Stand", "at": 780.0, "blurb": "The mountain is tearing both keeps down." },
+]
+# From this level waves ignore the combat-predictor veto, never retreat, and
+# the "defend" posture stops recalling the army.
+const FP_WAR_COMMIT_LEVEL: int = 2
+# From this level keeps cannot be repaired or regenerate, and armies no longer
+# turn around to save their own.
+const FP_WAR_NO_REPAIR_LEVEL: int = 3
+const FP_WAR_WAVE_MULT: Array[float] = [1.0, 0.8, 0.75, 0.75, 0.6]
+const FP_WAR_INCOME_MULT: Array[float] = [1.0, 1.1, 1.35, 1.7, 2.0]
+# Damage keeps take, by level. Below 1 the wards hold: nobody wins the match
+# before open war, however lopsided the opening was. (Level 0 also applies to
+# other modes, where first_person_mode is off: see GameManager.siege_multiplier.)
+const FP_WAR_SIEGE_MULT: Array[float] = [0.2, 0.4, 0.8, 1.2, 2.0]
+# Coins per second paid into BOTH commanders' treasuries, by level. Mining
+# alone fields armies of 3-5; this is what makes it look like a war.
+const FP_WAR_CHEST_PER_SEC: Array[float] = [4.0, 6.0, 9.0, 12.0, 15.0]
+# Last Stand: both keeps lose this share of max HP per second, rising every
+# minute, so a match always ends.
+const FP_LAST_STAND_DECAY: float = 0.002
+const FP_LAST_STAND_DECAY_GROWTH: float = 0.002
+# The enemy commander's income edge over the friendly one, by difficulty.
+const FP_ENEMY_INCOME_EDGE: Array[float] = [0.85, 1.0, 1.12, 1.25, 1.45]

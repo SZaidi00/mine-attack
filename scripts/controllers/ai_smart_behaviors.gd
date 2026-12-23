@@ -178,6 +178,8 @@ func _apply_aggression_behavior() -> void:
 			# Also attempt wall breach if miners have run out of accessible tiles.
 			ai._combat._attempt_wall_breach()
 		"defend":
+			if GameManager.war_level >= _Constants.FP_WAR_COMMIT_LEVEL:
+				return  # open war: no turtling
 			# Recall strays: fighters idling far from home fall back to the
 			# base instead of being picked off across the map. garrison_home()
 			# sets their standing point at the base, so they hold there.
@@ -204,6 +206,10 @@ func _apply_aggression_behavior() -> void:
 func _retreat_losing_wave() -> void:
 	if GameManager.get_ai_smarts() < 2:
 		return
+	# Total war (first-person war clock): both armies trade keeps instead of
+	# turning around every time their own is touched.
+	if GameManager.war_level >= _Constants.FP_WAR_NO_REPAIR_LEVEL:
+		return
 	var building: Node2D = ai._combat._get_building()
 	if building == null:
 		return
@@ -219,7 +225,7 @@ func _retreat_losing_wave() -> void:
 	var wave_age: float = GameManager.match_time - ai._last_wave_launched_at
 	if wave_age < _Constants.ENEMY_WAVE_RETREAT_MIN_AGE or wave_age > _Constants.ENEMY_WAVE_ACTIVE_WINDOW:
 		return
-	if ai._last_wave_desperate:
+	if ai._last_wave_desperate or GameManager.war_level >= _Constants.FP_WAR_COMMIT_LEVEL:
 		return
 	var target: Node2D = ai._combat._get_enemy_building()
 	if target != null:

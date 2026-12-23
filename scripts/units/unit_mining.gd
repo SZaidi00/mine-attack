@@ -163,7 +163,7 @@ func _find_and_mine() -> void:
 	# shaft instead of thrashing up and down. AI miners re-scan on a tighter
 	# interval (perfect worker allocation — the AI never idles long).
 	unit._mine_exhausted = true
-	unit._exhausted_retry_timer = Constants.ENEMY_MINER_RESCAN_INTERVAL if unit.team == GameManager.Team.ENEMY else _EXHAUSTED_RETRY_SEC
+	unit._exhausted_retry_timer = Constants.ENEMY_MINER_RESCAN_INTERVAL if GameManager.is_ai_team(unit.team) else _EXHAUSTED_RETRY_SEC
 	if unit.carried_coin > 0:
 		unit._commands.deposit_coin()
 	else:

@@ -199,7 +199,7 @@ func can_damage_unit(target: Node2D) -> bool:
 func _maybe_retaliate(attacker: Node2D) -> void:
 	if unit._state != Unit.State.ATTACK or unit._target_building == null:
 		return
-	if unit.team == GameManager.Team.ENEMY and randf() > GameManager.get_ai_retaliation_chance():
+	if GameManager.is_ai_team(unit.team) and randf() > GameManager.get_ai_retaliation_chance():
 		return
 	var target: Unit = _pick_retaliation_target(attacker)
 	if target != null:

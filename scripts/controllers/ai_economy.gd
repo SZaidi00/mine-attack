@@ -113,7 +113,7 @@ func _run_economy() -> void:
 	var queue: Array = building.call("get_queue")
 	if queue.size() < 3 and population < _Constants.MAX_UNITS:
 		coin = EconomyManager.get_coin(ai.team)
-		var miner_target: int = 5 + level * 2 + int(GameManager.get_ai_opener_data().miner_delta)
+		var miner_target: int = 5 + level * 2 + int(GameManager.get_ai_opener_data(ai.team).miner_delta)
 		miner_target = maxi(3, miner_target)
 		# Industrial (Revamp Phase 8): fast expand — a bigger mining crew.
 		var faction: FactionData = FactionManager.get_faction(ai.team)
@@ -164,7 +164,7 @@ func _run_economy() -> void:
 func _current_save_goal(miners: int, level: int) -> int:
 	if miners <= 1 or ai._aggression_level == "defend":
 		return 0  # triage / fighting for its life: every coin is a body
-	var opener: Dictionary = GameManager.get_ai_opener_data()
+	var opener: Dictionary = GameManager.get_ai_opener_data(ai.team)
 	var has_lantern: bool = not ai._awareness._own_surface_lanterns().is_empty()
 	var has_tower: bool = ai._awareness._own_tower_count() > 0
 	if bool(opener.tower_first) and not has_tower:
@@ -313,7 +313,7 @@ func _research_open(tech_id: String) -> bool:
 ## Arcane Deep Delve capstone choice (see _pick_research): the rush opener
 ## commits to Crystal Forge damage; the other openers take Necromancy.
 func _arcane_capstone() -> String:
-	return "crystal_forge" if GameManager.ai_opener == "rush" else "necromancy"
+	return "crystal_forge" if GameManager.get_ai_opener(ai.team) == "rush" else "necromancy"
 
 
 ## Disbands n miners (emptiest bags first) to free population slots when the

@@ -67,9 +67,9 @@ func _process(delta: float) -> void:
 			if get_coin(team) >= FactionManager.get_unit_cost(team, "miner"):
 				continue
 			var amount: int = _Constants.WELFARE_COIN
-			if team == GameManager.Team.ENEMY:
+			if GameManager.is_ai_team(team):
 				# Rates, never rules: same difficulty scaling as deposit income.
-				amount = roundi(amount * GameManager.get_ai_coin_multiplier())
+				amount = roundi(amount * GameManager.get_ai_coin_multiplier(team))
 			DebugLog.log_command("EconomyManager", "welfare", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", amount])
 			add_coin(team, amount)
 	# Baseline income: both teams trickle from match start, no eligibility
@@ -79,8 +79,8 @@ func _process(delta: float) -> void:
 		_baseline_elapsed = 0.0
 		for team: GameManager.Team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
 			var amount: int = _Constants.BASELINE_INCOME_COIN
-			if team == GameManager.Team.ENEMY:
-				amount = roundi(amount * GameManager.get_ai_coin_multiplier())
+			if GameManager.is_ai_team(team):
+				amount = roundi(amount * GameManager.get_ai_coin_multiplier(team))
 			add_coin(team, amount)
 
 

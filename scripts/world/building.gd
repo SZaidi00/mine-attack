@@ -116,7 +116,7 @@ func _recompute_max_hp(changed_team: GameManager.Team) -> void:
 ## Citadel / Deep Fortress building regen: only while the building is not
 ## under attack and the match is active.
 func _apply_regen(delta: float) -> void:
-	if _destroyed or is_under_attack():
+	if _destroyed or is_under_attack() or GameManager.war_level >= Constants.FP_WAR_NO_REPAIR_LEVEL:
 		return
 	var regen: float = ResearchManager.get_stat_bonus(team, "building_regen_hp_per_sec")
 	if regen <= 0.0 or _hp >= max_hp:
@@ -226,7 +226,7 @@ func _process(delta: float) -> void:
 		return
 	# AI difficulty scales training speed (rates, never rules); players are 1.0.
 	var train_time_mult: float = 1.0
-	if team == GameManager.Team.ENEMY:
+	if GameManager.is_ai_team(team):
 		train_time_mult = maxf(0.05, GameManager.get_ai_train_time_multiplier())
 	current.remaining -= delta / train_time_mult
 	if current.remaining <= 0.0:
@@ -406,8 +406,8 @@ func deposit(unit: Node2D) -> void:
 	if carried > 0:
 		# AI difficulty scales deposit income (rates, never rules); players 1.0.
 		var amount: int = carried
-		if team == GameManager.Team.ENEMY:
-			amount = roundi(carried * GameManager.get_ai_coin_multiplier())
+		if GameManager.is_ai_team(team):
+			amount = roundi(carried * GameManager.get_ai_coin_multiplier(team))
 		DebugLog.log_command("Building %d" % get_instance_id(), "deposit", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", amount])
 		EconomyManager.add_coin(team, amount)
 		EconomyManager.mine_coin(team, amount)
@@ -427,6 +427,9 @@ func _spawn_coin_popup(amount: int) -> void:
 func take_damage(amount: int) -> void:
 	if _destroyed or invulnerable:
 		return
+	# First-person war clock: keeps are warded early and crack faster late
+	# (1.0 in every other mode).
+	amount = maxi(1, roundi(amount * GameManager.get_siege_multiplier()))
 	_hp -= amount
 	_last_damage_time = GameManager.match_time
 	hp_changed.emit(_hp, max_hp)
@@ -436,15 +439,31 @@ func take_damage(amount: int) -> void:
 	if _hp > 0 and _hp < max_hp * 0.25:
 		AudioManager.play("alarm", global_position, -2.0)
 	if _hp <= 0:
-		_hp = 0
-		_destroyed = true
-		_queue.clear()
-		remove_from_group("buildings")
-		destroyed.emit(team)
-		AudioManager.play("blast", global_position, 2.0)
-		_start_collapse()
-		var winner: GameManager.Team = GameManager.Team.PLAYER if team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
-		GameManager.declare_winner(winner)
+		_fall()
+
+
+## First-person last stand (WarClock): the keep loses HP to the mountain, not
+## to an attacker, so nothing reads it as a siege (no popups, no alarm).
+func crumble(amount: int) -> void:
+	if _destroyed or invulnerable:
+		return
+	_hp -= amount
+	hp_changed.emit(_hp, max_hp)
+	queue_redraw()
+	if _hp <= 0:
+		_fall()
+
+
+func _fall() -> void:
+	_hp = 0
+	_destroyed = true
+	_queue.clear()
+	remove_from_group("buildings")
+	destroyed.emit(team)
+	AudioManager.play("blast", global_position, 2.0)
+	_start_collapse()
+	var winner: GameManager.Team = GameManager.Team.PLAYER if team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
+	GameManager.declare_winner(winner)
 
 
 ## True for a few seconds after the building last took damage — defend-mode
@@ -461,7 +480,8 @@ func needs_repair() -> bool:
 ## True while an engineer may channel repairs: damaged and not hit within the
 ## lockout window (a live siege can never be out-repaired).
 func can_be_repaired() -> bool:
-	return needs_repair() and GameManager.match_time - _last_damage_time >= _Constants.ENGINEER_REPAIR_LOCKOUT_SEC
+	return needs_repair() and GameManager.war_level < Constants.FP_WAR_NO_REPAIR_LEVEL \
+			and GameManager.match_time - _last_damage_time >= _Constants.ENGINEER_REPAIR_LOCKOUT_SEC
 
 
 ## Engineer repair: restores up to amount HP, clamped to max. Returns the HP

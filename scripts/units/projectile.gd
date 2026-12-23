@@ -96,6 +96,10 @@ func _update_target_position() -> void:
 
 
 func _impact() -> void:
+	# The shooter may have died (and been freed) while the shot was in flight;
+	# take_damage() is typed, so a stale reference must become null.
+	if not is_instance_valid(source):
+		source = null
 	var hit_radius: float = aoe_radius if is_fireball else 8.0
 	var pos: Vector2 = global_position
 	var source_faction: FactionData = null
