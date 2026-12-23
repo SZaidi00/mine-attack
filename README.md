@@ -147,9 +147,9 @@ Before each match you pick one of four factions; the enemy's faction is a hidden
 
 Each faction also has one unit nobody else can train (key **9**):
 
-- **Prism** (Arcane, 260 gold): a floating crystal. Its beam hits instantly, dragons included, and burns up to three times as hot the longer it stays on one target. Frail, and slow against a crowd.
-- **Mammoth** (Brute, 350): charges, throws back and stuns everyone around the target, and does far more damage to walls, towers and keeps. Slow between charges.
-- **Mortar** (Industrial, 280): the only ground unit that outranges a tower. Its shells lead walking troops, so only turning aside dodges them, and it cannot fire at anything close or flying.
+- **Oracle** (Arcane, 260 gold): a floating hooded seer. Its beam hits instantly, dragons included, and burns up to three times as hot the longer it stays on one target. Frail, and slow against a crowd.
+- **Yeti** (Brute, 350): a huge beast of the ice. It charges, throws back and stuns everyone around the target, and does far more damage to walls, towers and keeps. Slow between charges.
+- **Steambot** (Industrial, 280): a walking boiler with a cannon on its shoulder, the only ground unit that outranges a tower. Its shells lead walking troops, so only turning aside dodges them, and it cannot fire at anything close or flying.
 - **Treant** (Wild, 300): roots hold up to four enemies in place. It heals near trees, burns well, and leaves up to three trees where it falls.
 
 Hover the faction cards in the main menu to see the full description.

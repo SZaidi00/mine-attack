@@ -9,7 +9,7 @@ extends RefCounted
 const PIVOT_NAMES: Array[StringName] = [
 	&"ArmL", &"ArmR", &"LegL", &"LegR", &"Tool", &"WingL", &"WingR", &"Tail",
 	# Signature units.
-	&"LegBL", &"LegBR", &"WheelL", &"WheelR", &"Spin", &"Ring",
+	&"Spin", &"Ring",
 ]
 const CELL: float = 0.32
 

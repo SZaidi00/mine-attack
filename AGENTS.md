@@ -565,9 +565,9 @@ The enemy faction is revealed only when a unit gets within `FactionManager.IDENT
 
 One fighter per faction that only it can train: `FactionData.signature_unit`, checked in `Building.queue_unit`, listed in `Constants.SIGNATURE_UNITS`. They are ordinary fighters (levels, stances, waves, AI army mix); what is special sits in `scripts/units/unit_signature.gd` (`Unit.signature`, null for everyone else), numbers in the `SIGNATURE UNITS` constants, motion in `scripts/three_d/signature_motion_3d.gd`. Models: `tools/gen_signature_glbs.py`.
 
-- **Prism** (Arcane) — instant beam, no projectile; damage climbs with every hit in a row on the same target (`heat`), hits flyers.
-- **Mammoth** (Brute) — charge, then a slam that pushes back and stuns; `structure_damage_mult`. Population 2.
-- **Mortar** (Industrial) — `attack_range` beyond a tower's, `min_range`, shells that do not home (`Projectile.is_shell`) and fly over walls.
+- **Oracle** (Arcane) — instant beam, no projectile; damage climbs with every hit in a row on the same target (`heat`), hits flyers.
+- **Yeti** (Brute) — charge, then a slam that pushes back and stuns; `structure_damage_mult`. Population 2.
+- **Steambot** (Industrial) — `attack_range` beyond a tower's, `min_range`, shells that do not home (`Projectile.is_shell`) and fly over walls.
 - **Treant** (Wild) — roots (`apply_slow(0.0, …)`; a weaker slow never replaces a stronger one), heals near trees, weak to fire, `GridForest.sprout_around` where it falls. Population 2.
 
 A new signature unit needs: the constants tables, a unit `.tres`, `UnitCard` texts and icon, a model entry in the manifest, and a share in `ai_economy.gd`. Who can hurt flyers is `Constants.ANTI_AIR_UNITS`.

@@ -77,7 +77,7 @@ func test_flyer_tips_match_the_damage_rules() -> void:
 			can_hit.append(id)
 		unit.free()
 	dragon.free()
-	assert_eq(can_hit, ["archer", "wizard", "prism"] as Array[String], "the dragon card names exactly these three")
+	assert_eq(can_hit, ["archer", "wizard", "oracle"] as Array[String], "the dragon card names exactly these three")
 
 
 func test_button_shows_name_price_and_count() -> void:

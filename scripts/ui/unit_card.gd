@@ -16,9 +16,9 @@ const ICONS: Dictionary = {
 	"dragon": preload("res://frost_mines_assets/icons/icon_dragon.png"),
 	"engineer": preload("res://frost_mines_assets/icons/icon_engineer.png"),
 	"crawler": preload("res://frost_mines_assets/icons/icon_crawler.png"),
-	"prism": preload("res://frost_mines_assets/icons/icon_prism.png"),
-	"mammoth": preload("res://frost_mines_assets/icons/icon_mammoth.png"),
-	"mortar": preload("res://frost_mines_assets/icons/icon_mortar.png"),
+	"oracle": preload("res://frost_mines_assets/icons/icon_oracle.png"),
+	"yeti": preload("res://frost_mines_assets/icons/icon_yeti.png"),
+	"steambot": preload("res://frost_mines_assets/icons/icon_steambot.png"),
 	"treant": preload("res://frost_mines_assets/icons/icon_treant.png"),
 }
 const ROLES: Dictionary = {
@@ -29,9 +29,9 @@ const ROLES: Dictionary = {
 	"dragon": "Flies. Its breath burns groups, structures and forests.",
 	"engineer": "Repairs walls, towers, lanterns and the keep with timber.",
 	"crawler": "Underground fighter. Guards your mine from raiders and hunts enemy miners in theirs.",
-	"prism": "Floating crystal. Its beam burns hotter the longer it stays on one target.",
-	"mammoth": "Charges in, throws enemies back and breaks walls, towers and keeps.",
-	"mortar": "Shells groups and structures from very far away.",
+	"oracle": "Floating seer. Its beam burns hotter the longer it stays on one target.",
+	"yeti": "Beast of the ice. Charges in, throws enemies back and breaks walls, towers and keeps.",
+	"steambot": "Walking boiler. Its shoulder cannon shells groups and structures from very far away.",
 	"treant": "Walking tree. Holds enemies in place with its roots while the others shoot.",
 	"pigeon": "Flying scout. Lights up the map so towers and archers can see far targets.",
 }
@@ -39,12 +39,12 @@ const TIPS: Dictionary = {
 	"swordsman": "Cannot reach dragons.",
 	"archer": "Your cheapest answer to dragons.",
 	"wizard": "Can hit dragons. Dies fast to anything that reaches it.",
-	"dragon": "Only archers, wizards and prisms can hurt it. Not even towers can.",
-	"prism": "Can hit dragons. Frail, and slow to deal with a crowd.",
-	"mammoth": "Slow between charges: archers wear it down. Cannot reach dragons.",
-	"mortar": "Cannot hit dragons or anything close to it. Turning aside dodges its shells.",
+	"dragon": "Only archers, wizards and oracles can hurt it. Not even towers can.",
+	"oracle": "Can hit dragons. Frail, and slow to deal with a crowd.",
+	"yeti": "Slow between charges: archers wear it down. Cannot reach dragons.",
+	"steambot": "Cannot hit dragons or anything close to it. Turning aside dodges its shells.",
 	"treant": "Dragon fire and fireballs hurt it half as much again. Cannot reach dragons.",
-	"pigeon": "Trained at a tower. Fragile: archers, wizards, prisms, dragons and towers shoot it down.",
+	"pigeon": "Trained at a tower. Fragile: archers, wizards, oracles, dragons and towers shoot it down.",
 	"crawler": "Never comes to the surface and cannot dig. The way into the enemy mine is the central wall, once it is breached.",
 }
 

@@ -2,20 +2,20 @@ class_name UnitSignature
 extends RefCounted
 
 ## What makes each faction's signature unit special (Constants.SIGNATURE_UNITS):
-##   Prism (Arcane)      a beam that burns hotter the longer it stays on a target
-##   Mammoth (Brute)     charges, then slams everyone around it
-##   Mortar (Industrial) shells aimed ahead of moving targets; min_range
+##   Oracle (Arcane)      a beam that burns hotter the longer it stays on a target
+##   Yeti (Brute)     charges, then slams everyone around it
+##   Steambot (Industrial) shells aimed ahead of moving targets; min_range
 ##   Treant (Wild)       roots enemies, heals near trees, becomes trees
 
 var unit: Unit
 
-## Prism: hits in a row on `_heat_target` (instance id), and what the 3D model
+## Oracle: hits in a row on `_heat_target` (instance id), and what the 3D model
 ## draws: the beam's end while `beam_left` runs.
 var heat: int = 0
 var beam_to: Vector2 = Vector2.ZERO
 var beam_left: float = 0.0
 var _heat_target: int = 0
-## Mammoth: seconds left of the running charge (0 = none), and until the next.
+## Yeti: seconds left of the running charge (0 = none), and until the next.
 var charge_left: float = 0.0
 var _charge_wait: float = 0.0
 ## Treant.
@@ -29,11 +29,11 @@ func _init(u: Unit) -> void:
 
 func process(delta: float) -> void:
 	match unit.data.id:
-		"prism":
+		"oracle":
 			beam_left = maxf(0.0, beam_left - delta)
 			if unit._state != Unit.State.ATTACK:
 				heat = 0
-		"mammoth":
+		"yeti":
 			_process_charge(delta)
 		"treant":
 			_process_treant(delta)
@@ -52,10 +52,10 @@ func on_death() -> void:
 		unit._grid.forest.sprout_around(unit._grid.world_to_grid(unit.global_position), Constants.TREANT_SPROUTS)
 
 
-# ─── Prism ───
+# ─── Oracle ───
 
 func heat_mult() -> float:
-	return minf(1.0 + Constants.PRISM_HEAT_STEP * heat, Constants.PRISM_HEAT_MAX)
+	return minf(1.0 + Constants.ORACLE_HEAT_STEP * heat, Constants.ORACLE_HEAT_MAX)
 
 
 ## One beat of the beam: hits at once, whatever stands between.
@@ -75,7 +75,7 @@ func fire_beam(to: Vector2, hit_damage: int) -> void:
 		target.call("take_damage", damage)
 
 
-# ─── Mammoth ───
+# ─── Yeti ───
 
 func _process_charge(delta: float) -> void:
 	_charge_wait -= delta
@@ -92,10 +92,10 @@ func _process_charge(delta: float) -> void:
 	if _charge_wait > 0.0 or target == Vector2.INF or unit._slow_timer > 0.0 or unit.is_underground:
 		return
 	var dist: float = unit.get_combat_position().distance_to(target)
-	if dist >= Constants.MAMMOTH_CHARGE_MIN_PX and dist <= Constants.MAMMOTH_CHARGE_MAX_PX:
-		charge_left = Constants.MAMMOTH_CHARGE_SEC
-		_charge_wait = Constants.MAMMOTH_CHARGE_COOLDOWN
-		unit.data.speed = unit._base_speed * Constants.MAMMOTH_CHARGE_SPEED
+	if dist >= Constants.YETI_CHARGE_MIN_PX and dist <= Constants.YETI_CHARGE_MAX_PX:
+		charge_left = Constants.YETI_CHARGE_SEC
+		_charge_wait = Constants.YETI_CHARGE_COOLDOWN
+		unit.data.speed = unit._base_speed * Constants.YETI_CHARGE_SPEED
 
 
 func _end_charge() -> void:
@@ -116,25 +116,25 @@ func _target_point() -> Vector2:
 
 func _slam() -> void:
 	var at: Vector2 = unit.global_position
-	var damage: int = roundi(unit.data.damage_per_hit * Constants.MAMMOTH_SLAM_DAMAGE_MULT)
+	var damage: int = roundi(unit.data.damage_per_hit * Constants.YETI_SLAM_DAMAGE_MULT)
 	AudioManager.play("blast", at, -4.0)
 	ProjectileProxies3D.cast_flash(unit.get_tree(), at, Color(0.9, 0.8, 0.65))
 	for foe: Unit in Unit.foes(unit.get_tree(), unit.team).duplicate():
 		if foe._state == Unit.State.DEAD or foe.is_underground != unit.is_underground or foe.get_flight_altitude() > 0.0 \
-				or foe.global_position.distance_to(at) > Constants.MAMMOTH_SLAM_RADIUS_PX:
+				or foe.global_position.distance_to(at) > Constants.YETI_SLAM_RADIUS_PX:
 			continue
 		foe.take_damage(damage, unit)
 		if foe._state == Unit.State.DEAD:
 			continue
-		foe._stun_timer = maxf(foe._stun_timer, Constants.MAMMOTH_SLAM_STUN_SEC)
-		var away: Vector2 = (foe.global_position - at).normalized() * Constants.MAMMOTH_SLAM_PUSH_PX
+		foe._stun_timer = maxf(foe._stun_timer, Constants.YETI_SLAM_STUN_SEC)
+		var away: Vector2 = (foe.global_position - at).normalized() * Constants.YETI_SLAM_PUSH_PX
 		if foe._navigation._is_walkable_point(foe.global_position + away):
 			foe.global_position += away
 	if is_instance_valid(unit._target_building):
 		unit._target_building.call("take_damage", roundi(damage * unit.data.structure_damage_mult))
 
 
-# ─── Mortar ───
+# ─── Steambot ───
 
 ## Where a target will be when a shell gets there, if it keeps walking its way.
 ## Turning aside in time dodges the shell.

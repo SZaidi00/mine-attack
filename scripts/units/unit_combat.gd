@@ -312,7 +312,7 @@ func _uses_fireball() -> bool:
 	if unit.data == null:
 		return false
 	var unit_id: String = unit.data.id
-	return unit_id == "wizard" or unit_id == "dragon" or unit_id == "mortar"
+	return unit_id == "wizard" or unit_id == "dragon" or unit_id == "steambot"
 
 
 func _process_attack(delta: float) -> void:
@@ -397,7 +397,7 @@ func _process_attack(delta: float) -> void:
 	# (Necromancy) never kite — they shamble straight in. Gaps use combat
 	# positions (air vs ground); kite steering still moves feet on the ground.
 	if unit.data.attack_range > 35.0 and not unit.data.is_undead:
-		# A mortar only minds what gets under its minimum range.
+		# A steambot only minds what gets under its minimum range.
 		var kite_limit: float = unit.data.min_range if unit.data.min_range > 0.0 \
 			else unit.data.attack_range * Constants.UNIT_KITE_RANGE_FRACTION
 		var threat_pos: Vector2 = Vector2.INF
@@ -416,7 +416,7 @@ func _process_attack(delta: float) -> void:
 			unit._navigation._kite_away_from(threat_pos, delta)
 	if unit._attack_timer <= 0 and unit.data.min_range > 0.0 and unit._target_unit != null \
 			and unit.get_combat_position().distance_to(range_pos) < unit.data.min_range:
-		# Too close for a mortar: shell somebody further off meanwhile.
+		# Too close for a steambot: shell somebody further off meanwhile.
 		var other: Unit = unit._vision._pick_splash_target(unit.data.attack_range)
 		if other != null:
 			unit._target_unit = other
@@ -442,7 +442,7 @@ func _process_attack(delta: float) -> void:
 			hit_damage = roundi(hit_damage * Constants.SIEGE_MASTER_BUILDING_DMG_MULT)
 		if unit._target_building != null:
 			hit_damage = roundi(hit_damage * unit.data.structure_damage_mult)
-		if unit.data.id == "prism":
+		if unit.data.id == "oracle":
 			unit.signature.fire_beam(range_pos, hit_damage)
 		elif unit.data.attack_range <= 35.0:
 			# Melee
@@ -471,7 +471,7 @@ func _spawn_projectile(target_pos: Vector2, hit_damage: int = -1) -> void:
 		var flare := Color(1.0, 0.45, 0.1) if dragon else Color(1.0, 0.62, 0.22)
 		if dragon and unit._faction != null and unit._faction.dragon_poison_breath:
 			flare = ProjectileProxies3D.POISON_COLOR
-		if unit.data.id == "mortar":
+		if unit.data.id == "steambot":
 			flare = ProjectileProxies3D.SHELL_COLOR
 		ProjectileProxies3D.cast_flash(unit.get_tree(), spawn_pos, flare)
 	var proj: Node2D = _PROJECTILE_SCENE.instantiate()
@@ -481,7 +481,7 @@ func _spawn_projectile(target_pos: Vector2, hit_damage: int = -1) -> void:
 	proj.set("is_fireball", fireball)
 	# Dragons breathe fire: same splash as a fireball, flame-breath visuals.
 	proj.set("is_dragon_flame", unit.data.id == "dragon")
-	proj.set("is_shell", unit.data.id == "mortar")
+	proj.set("is_shell", unit.data.id == "steambot")
 	proj.set("speed", unit.data.projectile_speed)
 	proj.set("aoe_radius", unit.data.aoe_radius)
 	proj.set("target_position", target_pos)
@@ -490,7 +490,7 @@ func _spawn_projectile(target_pos: Vector2, hit_damage: int = -1) -> void:
 	# target and strikes a second enemy behind it.
 	unit._abilities.apply_arcane_shot_to_projectile(proj)
 	# Try to find the actual target node for homing.
-	if unit.data.id == "mortar" and unit._target_unit != null:
+	if unit.data.id == "steambot" and unit._target_unit != null:
 		# A shell does not turn: it goes where the target is heading.
 		proj.set("target_position", unit.signature.lead(unit._target_unit))
 	elif unit._target_unit != null and is_instance_valid(unit._target_unit):

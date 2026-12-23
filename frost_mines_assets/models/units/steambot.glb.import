@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cic0djjrdd3o"
-path="res://.godot/imported/mammoth.glb-345af564510b9fef0fb4b59fcf682ff2.scn"
+uid="uid://cws0o2pq1d215"
+path="res://.godot/imported/steambot.glb-40fb7861e1065ed0c7af1ee229f964c4.scn"
 
 [deps]
 
-source_file="res://frost_mines_assets/models/units/mammoth.glb"
-dest_files=["res://.godot/imported/mammoth.glb-345af564510b9fef0fb4b59fcf682ff2.scn"]
+source_file="res://frost_mines_assets/models/units/steambot.glb"
+dest_files=["res://.godot/imported/steambot.glb-40fb7861e1065ed0c7af1ee229f964c4.scn"]
 
 [params]
 

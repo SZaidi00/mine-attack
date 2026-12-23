@@ -46,7 +46,7 @@ var _t0: float = 0.0
 var _peak: Array[int] = [0, 0]
 var _phase_hp: Dictionary = {}
 var _finishing: bool = false
-## Per side: structures ever built by kind, and the match second of the first
+## Per side: structures and signature units ever built by kind, and the match second of the first
 ## of each milestone.
 var _built: Array[Dictionary] = [{}, {}]
 var _first: Array[Dictionary] = [{}, {}]
@@ -172,6 +172,11 @@ func _process(_delta: float) -> void:
 
 func _track(t: int) -> void:
 	var now: int = int(GameManager.match_time - _t0)
+	for u in get_tree().get_nodes_in_group(GameManager.team_key(t)):
+		if Constants.SIGNATURE_UNITS.has(u.data.id):
+			if not _built[t].has(u.data.id):
+				_built[t][u.data.id] = {}
+			_built[t][u.data.id][u.get_instance_id()] = true
 	for group in ["lumber_camps", "lanterns", "towers", "walls"]:
 		for s in get_tree().get_nodes_in_group(group):
 			if s.get("team") == t:

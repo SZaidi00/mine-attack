@@ -116,71 +116,71 @@ func test_only_its_faction_can_train_it() -> void:
 	var coin: int = EconomyManager.get_coin(PLAYER)
 	assert_false(building.queue_unit("treant"), "Brute cannot train Wild's treant")
 	assert_eq(EconomyManager.get_coin(PLAYER), coin, "and pays nothing")
-	assert_true(building.queue_unit("mammoth"))
-	assert_eq(EconomyManager.get_coin(PLAYER), coin - Constants.COSTS["mammoth"])
+	assert_true(building.queue_unit("yeti"))
+	assert_eq(EconomyManager.get_coin(PLAYER), coin - Constants.COSTS["yeti"])
 	building.clear_queue()
 
 
 func test_levels_raise_its_numbers() -> void:
-	var mammoth: Unit = _unit("mammoth", PLAYER, _field())
+	var yeti: Unit = _unit("yeti", PLAYER, _field())
 	EconomyManager.add_coin(PLAYER, 10000)
-	assert_true(EconomyManager.upgrade_fighter(PLAYER, "mammoth"))
-	mammoth._process(0.01)
-	assert_eq(mammoth.data.max_hp, int(Constants.FIGHTER_UPGRADES["mammoth"][2].hp))
-	assert_almost_eq(mammoth.data.damage_per_hit, float(Constants.FIGHTER_UPGRADES["mammoth"][2].damage), 0.01)
+	assert_true(EconomyManager.upgrade_fighter(PLAYER, "yeti"))
+	yeti._process(0.01)
+	assert_eq(yeti.data.max_hp, int(Constants.FIGHTER_UPGRADES["yeti"][2].hp))
+	assert_almost_eq(yeti.data.damage_per_hit, float(Constants.FIGHTER_UPGRADES["yeti"][2].damage), 0.01)
 
 
-# ─── Prism ───
+# ─── Oracle ───
 
-func test_prism_beam_heats_up_and_starts_over_on_a_new_target() -> void:
+func test_oracle_beam_heats_up_and_starts_over_on_a_new_target() -> void:
 	var at: Vector2 = _field()
-	var prism: Unit = _unit("prism", ENEMY, at)
-	var first: Unit = _unit("mammoth", PLAYER, at + Vector2(100, 0))
-	var second: Unit = _unit("mammoth", PLAYER, at + Vector2(100, 32))
-	prism.attack_unit(first)
+	var oracle: Unit = _unit("oracle", ENEMY, at)
+	var first: Unit = _unit("yeti", PLAYER, at + Vector2(100, 0))
+	var second: Unit = _unit("yeti", PLAYER, at + Vector2(100, 32))
+	oracle.attack_unit(first)
 	var losses: Array[int] = []
 	for i in range(12):
 		var before: int = first.hp
-		prism._attack_timer = 0.0
-		prism._process(0.01)
+		oracle._attack_timer = 0.0
+		oracle._process(0.01)
 		losses.append(before - first.hp)
-	var cold: int = int(Constants.FIGHTER_UPGRADES["prism"][1].damage)
+	var cold: int = int(Constants.FIGHTER_UPGRADES["oracle"][1].damage)
 	assert_eq(losses[0], cold, "a cold beam does its plain damage")
 	assert_eq(losses[4], 2 * cold, "double after four beats")
 	assert_eq(losses[11], 3 * cold, "never more than triple")
 	assert_eq(_shots().size(), 0, "a beam is no projectile")
-	assert_gt(prism.signature.beam_left, 0.0, "the 3D model has a beam to draw")
+	assert_gt(oracle.signature.beam_left, 0.0, "the 3D model has a beam to draw")
 	var full: int = second.hp
-	prism.attack_unit(second)
-	prism._attack_timer = 0.0
-	prism._process(0.01)
+	oracle.attack_unit(second)
+	oracle._attack_timer = 0.0
+	oracle._process(0.01)
 	assert_eq(full - second.hp, cold, "a new target starts cold")
 
 
-func test_prism_reaches_dragons_and_the_ground_units_do_not() -> void:
+func test_oracle_reaches_dragons_and_the_ground_units_do_not() -> void:
 	var dragon: Unit = _unit("dragon", PLAYER, _field())
 	for id: String in Constants.SIGNATURE_UNITS:
 		var unit: Unit = _unit(id, ENEMY, _field())
-		assert_eq(dragon.can_be_damaged_by(unit), id == "prism", id)
+		assert_eq(dragon.can_be_damaged_by(unit), id == "oracle", id)
 
 
-# ─── Mammoth ───
+# ─── Yeti ───
 
-func test_mammoth_charges_and_slams_everyone_around() -> void:
+func test_yeti_charges_and_slams_everyone_around() -> void:
 	var at: Vector2 = _field()
-	var mammoth: Unit = _unit("mammoth", PLAYER, at + Vector2(-90, 0))
+	var yeti: Unit = _unit("yeti", PLAYER, at + Vector2(-90, 0))
 	var target: Unit = _unit("swordsman", ENEMY, at + Vector2(32, 0))
 	var beside: Unit = _unit("archer", ENEMY, at + Vector2(32, 28))
 	var far: Unit = _unit("archer", ENEMY, at + Vector2(32, 128))
-	var walk: float = mammoth.data.speed
-	mammoth.attack_unit(target)
-	mammoth._process(0.05)
-	assert_gt(mammoth.data.speed, walk * 2.0, "it runs")
+	var walk: float = yeti.data.speed
+	yeti.attack_unit(target)
+	yeti._process(0.05)
+	assert_gt(yeti.data.speed, walk * 2.0, "it runs")
 	for i in range(60):
-		mammoth._process(0.05)
-		if mammoth.signature.charge_left <= 0.0:
+		yeti._process(0.05)
+		if yeti.signature.charge_left <= 0.0:
 			break
-	assert_eq(mammoth.data.speed, walk, "and walks again after the slam")
+	assert_eq(yeti.data.speed, walk, "and walks again after the slam")
 	assert_lt(target.hp, target.data.max_hp)
 	assert_lt(beside.hp, beside.data.max_hp, "the slam hits its neighbour too")
 	assert_eq(far.hp, far.data.max_hp, "but not the one further off")
@@ -188,77 +188,77 @@ func test_mammoth_charges_and_slams_everyone_around() -> void:
 	assert_gt(target.global_position.distance_to(at + Vector2(32, 0)), 16.0, "it is thrown back")
 
 
-func test_mammoth_waits_between_charges_and_breaks_structures() -> void:
+func test_yeti_waits_between_charges_and_breaks_structures() -> void:
 	var at: Vector2 = _field()
-	var mammoth: Unit = _unit("mammoth", PLAYER, at)
-	mammoth.signature._charge_wait = 5.0
-	mammoth.attack_unit(_unit("swordsman", ENEMY, at + Vector2(110, 0)))
-	mammoth._process(0.05)
-	assert_eq(mammoth.signature.charge_left, 0.0, "still catching its breath")
+	var yeti: Unit = _unit("yeti", PLAYER, at)
+	yeti.signature._charge_wait = 5.0
+	yeti.attack_unit(_unit("swordsman", ENEMY, at + Vector2(110, 0)))
+	yeti._process(0.05)
+	assert_eq(yeti.signature.charge_left, 0.0, "still catching its breath")
 	var keep: Node2D = _building(ENEMY)
 	var rect: Rect2 = keep.get_bounds_rect()
-	mammoth.global_position = Vector2(rect.position.x - 10.0, rect.get_center().y)
-	mammoth.attack_building(keep)
-	mammoth._attack_timer = 0.0
+	yeti.global_position = Vector2(rect.position.x - 10.0, rect.get_center().y)
+	yeti.attack_building(keep)
+	yeti._attack_timer = 0.0
 	var before: float = keep._hp
-	mammoth._process(0.01)
+	yeti._process(0.01)
 	assert_almost_eq(before - float(keep._hp), 24.0 * 2.5, 1.0, "walls and keeps take more")
 
 
-# ─── Mortar ───
+# ─── Steambot ───
 
-func test_mortar_outranges_towers_but_not_what_is_close() -> void:
+func test_steambot_outranges_towers_but_not_what_is_close() -> void:
 	FactionManager.set_player_faction("industrial")
 	var at: Vector2 = _field()
-	var mortar: Unit = _unit("mortar", PLAYER, at)
-	assert_gt(mortar.data.attack_range, Constants.TOWER_RANGE_CELLS * GridWorld.CELL_SIZE)
+	var steambot: Unit = _unit("steambot", PLAYER, at)
+	assert_gt(steambot.data.attack_range, Constants.TOWER_RANGE_CELLS * GridWorld.CELL_SIZE)
 	var foe: Unit = _unit("swordsman", ENEMY, at + Vector2(200, 0))
-	mortar.attack_unit(foe)
-	mortar._attack_timer = 0.0
-	mortar._process(0.01)
+	steambot.attack_unit(foe)
+	steambot._attack_timer = 0.0
+	steambot._process(0.01)
 	assert_eq(_shots().size(), 1, "fires from afar")
 	assert_true(_shots()[0].is_shell)
 	foe.global_position = at + Vector2(50, 0)
-	mortar._attack_timer = 0.0
-	mortar._process(0.05)
+	steambot._attack_timer = 0.0
+	steambot._process(0.05)
 	assert_eq(_shots().size(), 1, "holds fire when somebody is close")
-	assert_lt(mortar.global_position.x, at.x, "and backs away")
+	assert_lt(steambot.global_position.x, at.x, "and backs away")
 
 
-func test_mortar_leads_walkers_and_shells_past_whoever_is_close() -> void:
+func test_steambot_leads_walkers_and_shells_past_whoever_is_close() -> void:
 	FactionManager.set_player_faction("industrial")
 	var at: Vector2 = _field()
-	var mortar: Unit = _unit("mortar", PLAYER, at)
+	var steambot: Unit = _unit("steambot", PLAYER, at)
 	var walker: Unit = _unit("swordsman", ENEMY, at + Vector2(220, -60))
-	assert_eq(mortar.signature.lead(walker), walker.global_position, "standing still")
+	assert_eq(steambot.signature.lead(walker), walker.global_position, "standing still")
 	walker.move_to(at + Vector2(220, 60))
-	var ahead: Vector2 = mortar.signature.lead(walker)
+	var ahead: Vector2 = steambot.signature.lead(walker)
 	assert_gt(ahead.y, walker.global_position.y + 40.0, "ahead of a walking one")
 	assert_lte(ahead.y, at.y + 76.0, "but not past where it is going")
 	var close: Unit = _unit("swordsman", ENEMY, at + Vector2(40, 0))
-	mortar.attack_unit(close)
-	mortar._attack_timer = 0.0
-	mortar._process(0.01)
+	steambot.attack_unit(close)
+	steambot._attack_timer = 0.0
+	steambot._process(0.01)
 	assert_eq(_shots().size(), 1, "somebody close does not silence it")
-	assert_eq(mortar._target_unit, walker)
+	assert_eq(steambot._target_unit, walker)
 
 
-func test_mortar_shell_lands_where_it_was_aimed_and_splashes() -> void:
+func test_steambot_shell_lands_where_it_was_aimed_and_splashes() -> void:
 	FactionManager.set_player_faction("industrial")
 	var at: Vector2 = _field()
-	var mortar: Unit = _unit("mortar", PLAYER, at)
+	var steambot: Unit = _unit("steambot", PLAYER, at)
 	var runner: Unit = _unit("swordsman", ENEMY, at + Vector2(180, 0))
 	var bystander: Unit = _unit("swordsman", ENEMY, at + Vector2(200, 20))
-	mortar.attack_unit(runner)
-	mortar._attack_timer = 0.0
-	mortar._process(0.01)
+	steambot.attack_unit(runner)
+	steambot._attack_timer = 0.0
+	steambot._process(0.01)
 	runner.global_position += Vector2(0, 120)
 	var shell: Node2D = _shots()[0]
 	for i in range(60):
 		if is_instance_valid(shell) and not shell.is_queued_for_deletion():
 			shell._process(0.05)
 	assert_eq(runner.hp, runner.data.max_hp, "whoever moves away is safe")
-	assert_eq(bystander.data.max_hp - bystander.hp, int(Constants.FIGHTER_UPGRADES["mortar"][1].damage), "whoever stays is not")
+	assert_eq(bystander.data.max_hp - bystander.hp, int(Constants.FIGHTER_UPGRADES["steambot"][1].damage), "whoever stays is not")
 
 
 # ─── Treant ───
@@ -335,24 +335,24 @@ func test_ai_trains_and_levels_its_own_unit_only() -> void:
 func test_seeing_a_signature_unit_gives_the_faction_away() -> void:
 	AIBeliefSystem.reset()
 	assert_eq(AIBeliefSystem.infer_enemy_faction(ENEMY), "unknown")
-	_unit("mammoth", PLAYER, _field())
+	_unit("yeti", PLAYER, _field())
 	AIBeliefSystem.update_belief_from_vision(ENEMY)
-	assert_eq(AIBeliefSystem.infer_enemy_faction(ENEMY), "brute", "one mammoth is enough")
+	assert_eq(AIBeliefSystem.infer_enemy_faction(ENEMY), "brute", "one yeti is enough")
 
 
 func test_hud_offers_the_players_unit() -> void:
 	var hud: HUD = _main.get_node("UI/HUD")
 	assert_true(hud._signature_button.visible)
-	assert_eq(hud._signature_button.unit_id, "mammoth")
-	assert_eq(hud._signature_button._name_label.text, "Mammoth")
-	assert_true(hud._fighter_upgrade_buttons.has("mammoth"))
-	_unit("mammoth", PLAYER, _field())
+	assert_eq(hud._signature_button.unit_id, "yeti")
+	assert_eq(hud._signature_button._name_label.text, "Yeti")
+	assert_true(hud._fighter_upgrade_buttons.has("yeti"))
+	_unit("yeti", PLAYER, _field())
 	hud._updates._update_unit_breakdown()
 	assert_eq(hud._signature_count_label.text, "1")
-	assert_eq(UnitCard.hotkey("mammoth"), UnitCard.hotkey("treant"), "one key, whatever the faction")
+	assert_eq(UnitCard.hotkey("yeti"), UnitCard.hotkey("treant"), "one key, whatever the faction")
 
 
 func test_endless_raiders_bring_theirs_later_on() -> void:
-	assert_false(EndlessDirector.wave_composition(4, "prism").has("prism"))
-	assert_true(EndlessDirector.wave_composition(8, "prism").has("prism"))
+	assert_false(EndlessDirector.wave_composition(4, "oracle").has("oracle"))
+	assert_true(EndlessDirector.wave_composition(8, "oracle").has("oracle"))
 	assert_eq(EndlessDirector.wave_composition(8), EndlessDirector.wave_composition(8, ""), "none without a faction")

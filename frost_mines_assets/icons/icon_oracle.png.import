@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8ipbeeeooidm"
-path="res://.godot/imported/mortar_mortar_atlas.png-36a2b9047e378228eaa6cedfa004739c.ctex"
+uid="uid://cm7lhquolg5r2"
+path="res://.godot/imported/icon_oracle.png-8c317e9e2c6f6af44fd4abe01b759aed.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "ecb5f41baafea82cc3e6ada1941983ce"
 }
 
 [deps]
 
-source_file="res://frost_mines_assets/models/units/mortar_mortar_atlas.png"
-dest_files=["res://.godot/imported/mortar_mortar_atlas.png-36a2b9047e378228eaa6cedfa004739c.ctex"]
+source_file="res://frost_mines_assets/icons/icon_oracle.png"
+dest_files=["res://.godot/imported/icon_oracle.png-8c317e9e2c6f6af44fd4abe01b759aed.ctex"]
 
 [params]
 
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

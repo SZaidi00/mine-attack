@@ -15,7 +15,7 @@ const _BURNING_GROUND_SCENE: PackedScene = preload("res://scenes/effects/burning
 @export var is_dragon_flame: bool = false
 @export var team: GameManager.Team = GameManager.Team.PLAYER
 @export var aoe_radius: float = 40.0
-## Mortar shell: flies over walls and lands where it was aimed.
+## Steambot shell: flies over walls and lands where it was aimed.
 @export var is_shell: bool = false
 ## Wild dragon: the breath poisons what it hits and lights no trees.
 @export var is_poison_breath: bool = false

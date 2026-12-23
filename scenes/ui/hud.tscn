@@ -664,7 +664,7 @@ custom_minimum_size = Vector2(100, 70)
 layout_mode = 2
 text = "Faction"
 script = ExtResource("2_unit_btn")
-unit_id = "prism"
+unit_id = "oracle"
 visible = false
 
 [node name="KeyLabel" type="Label" parent="BottomBar/MarginContainer/VBoxContainer/TrainRow/SignatureButton"]

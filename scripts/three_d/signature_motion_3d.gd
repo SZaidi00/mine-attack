@@ -1,19 +1,22 @@
 ## Moving parts of the four signature units (models from
 ## tools/gen_signature_glbs.py) that the shared rig of UnitModel3D has no
-## pose for: the Prism's spin and beam, the Mammoth's hind legs and charge, the
-## Mortar's wheels and recoil, the Treant's sway. Reads the unit, never writes it.
+## pose for: the Oracle's crystal and beam, the Yeti's charge and two-fisted
+## smash, the Steambot's stomp and recoil, the Treant's sway. Reads the unit,
+## never writes it.
 class_name SignatureMotion3D
 extends RefCounted
 
 const HOVER: float = 0.07
-const WHEEL_RADIUS_PX: float = 11.0
+## Radians of the walk cycle per sim pixel.
+const STRIDE: float = 0.11
 
 var _model: Node3D
 var _body: Node3D
 var _kind: StringName
 var _parts: Dictionary
 var _clock: float = 0.0
-var _roll: float = 0.0
+var _stride: float = 0.0
+var _last_pos: Vector2 = Vector2.INF
 var _tool_rest: Vector3 = Vector3.ZERO
 var _beam: MeshInstance3D = null
 
@@ -30,30 +33,56 @@ static func create(model: Node3D, body: Node3D, kind: StringName, parts: Diction
 	return motion
 
 
-## After the shared pose, so it may correct it. `moved` is in sim pixels.
-func sync(unit: Node2D, delta: float, moved: float, walk_phase: float) -> void:
+## After the shared pose, so it may correct it.
+func sync(unit: Node2D, delta: float) -> void:
 	_clock += delta
+	var pos: Vector2 = unit.global_position
+	var moved: float = pos.distance_to(_last_pos) if _last_pos.is_finite() else 0.0
+	_last_pos = pos
+	_stride += moved * STRIDE
 	var signature: UnitSignature = unit.get("signature")
+	var attacking: bool = int(unit.get("_state")) == Unit.State.ATTACK
+	if _kind == &"oracle":
+		_sync_oracle(unit, signature, delta)
+		return
+	var walking: bool = moved > 0.01
+	if attacking:
+		# The shared attack pose stands still; these close in on foot.
+		_walk(walking)
 	match _kind:
-		&"prism":
-			_sync_prism(unit, signature, delta)
-		&"mammoth":
-			var stride: float = sin(walk_phase) * 0.5 if moved > 0.01 else 0.0
-			_turn(&"LegBL", stride)
-			_turn(&"LegBR", -stride)
-			if _parts.has(&"Tail"):
-				_parts[&"Tail"].rotation.z = sin(_clock * 1.7) * 0.25
+		&"yeti":
 			var charging: bool = signature != null and signature.charge_left > 0.0
-			_body.rotation.x = lerpf(_body.rotation.x, -0.16 if charging else 0.0, 0.15)
+			_body.rotation.x = lerpf(_body.rotation.x, -0.35 if charging else 0.0, 0.15)
 			if charging:
-				_turn(&"Tool", -0.45)
-		&"mortar":
-			_roll += moved / WHEEL_RADIUS_PX
-			_turn(&"WheelL", -_roll)
-			_turn(&"WheelR", -_roll)
-			_recoil(unit)
+				_turn(&"ArmL", 1.5 + sin(_stride) * 0.5)
+				_turn(&"ArmR", 1.5 - sin(_stride) * 0.5)
+			elif attacking and not walking:
+				var angle: float = _smash(unit)
+				_turn(&"ArmL", angle)
+				_turn(&"ArmR", angle)
+		&"steambot":
+			_body.rotation.z = sin(_stride) * 0.06 if walking else lerpf(_body.rotation.z, 0.0, 0.2)
+			_recoil(unit, attacking)
 		&"treant":
 			_body.rotation.z = sin(_clock * 1.3) * 0.035
+			if attacking and not walking:
+				_turn(&"ArmL", 0.2)
+				_turn(&"ArmR", _smash(unit))
+
+
+func _walk(walking: bool) -> void:
+	var swing: float = sin(_stride) * 0.5 if walking else 0.0
+	_turn(&"LegL", -swing)
+	_turn(&"LegR", swing)
+	_turn(&"ArmL", swing)
+	_turn(&"ArmR", -swing)
+
+
+## How far a hanging arm is raised to the front (radians): up slowly, down hard
+## as the hit lands, then back to rest.
+func _smash(unit: Node2D) -> float:
+	var phase: float = 1.0 - clampf(float(unit.get("_attack_timer")) / maxf(float(unit.data.attack_cooldown), 0.05), 0.0, 1.0)
+	return 0.8 * (1.0 - smoothstep(0.0, 0.3, phase)) + 2.5 * smoothstep(0.35, 0.8, phase) - 1.7 * smoothstep(0.88, 1.0, phase)
 
 
 ## Unit died: nothing keeps firing.
@@ -67,30 +96,36 @@ func _turn(part: StringName, angle: float) -> void:
 		_parts[part].rotation.x = angle
 
 
-## The barrel jumps back when it fires and creeps forward again.
-func _recoil(unit: Node2D) -> void:
-	if not _parts.has(&"Tool"):
-		return
-	var barrel: Node3D = _parts[&"Tool"]
-	barrel.rotation.x = 0.0
+## The shoulder cannon jumps back when it fires and creeps forward again; the
+## whole machine leans back with it.
+func _recoil(unit: Node2D, attacking: bool) -> void:
 	var kick: float = 0.0
-	if int(unit.get("_state")) == Unit.State.ATTACK:
+	if attacking:
 		var since: float = float(unit.data.attack_cooldown) - float(unit.get("_attack_timer"))
 		kick = clampf(1.0 - since / 0.6, 0.0, 1.0) if since >= 0.0 else 0.0
-	barrel.position = _tool_rest + Vector3(0.0, -0.05, 0.05) * kick
+	_body.rotation.x = 0.12 * kick
+	if _parts.has(&"Tool"):
+		_parts[&"Tool"].rotation.x = 0.0
+		_parts[&"Tool"].position = _tool_rest + Vector3(0.0, -0.04, 0.05) * kick
 
 
-func _sync_prism(unit: Node2D, signature: UnitSignature, delta: float) -> void:
+func _sync_oracle(unit: Node2D, signature: UnitSignature, delta: float) -> void:
 	var heat: float = 0.0
 	if signature != null:
-		heat = (signature.heat_mult() - 1.0) / (Constants.PRISM_HEAT_MAX - 1.0)
+		heat = (signature.heat_mult() - 1.0) / (Constants.ORACLE_HEAT_MAX - 1.0)
 	_body.position.y += HOVER + sin(_clock * 1.8) * 0.02
 	if _parts.has(&"Spin"):
 		_parts[&"Spin"].rotation.y += delta * (0.8 + heat * 7.0)
 	if _parts.has(&"Ring"):
-		_parts[&"Ring"].rotation = Vector3(sin(_clock * 1.1) * 0.22, _parts[&"Ring"].rotation.y - delta * (0.5 + heat * 3.0), cos(_clock * 0.9) * 0.22)
+		_parts[&"Ring"].rotation.z -= delta * (0.4 + heat * 3.0)
 	var firing: bool = signature != null and signature.beam_left > 0.0 and int(unit.get("_state")) == Unit.State.ATTACK \
 			and _model.is_inside_tree() and _model.is_visible_in_tree()
+	# Hands around the crystal: calm, or pushed forward while the beam burns.
+	var reach: float = 0.35 if firing else sin(_clock * 1.3) * 0.08
+	for arm: StringName in [&"ArmL", &"ArmR"]:
+		if _parts.has(arm):
+			_parts[arm].rotation.x = lerpf(_parts[arm].rotation.x, reach, 0.2)
+	_body.rotation.x = lerpf(_body.rotation.x, 0.0 if firing or int(unit.get("_state")) != Unit.State.MOVE else -0.15, 0.1)
 	if firing and _beam == null:
 		_beam = _make_beam(unit)
 	if _beam == null:
@@ -98,7 +133,7 @@ func _sync_prism(unit: Node2D, signature: UnitSignature, delta: float) -> void:
 	_beam.visible = firing
 	if not firing:
 		return
-	var from: Vector3 = _body.global_position + Vector3(0.0, 0.25, 0.0)
+	var from: Vector3 = _parts[&"Spin"].global_position if _parts.has(&"Spin") else _body.global_position + Vector3(0.0, 0.35, 0.0)
 	var ground: float = Presentation3D.ground_height(_model.get_tree(), signature.beam_to.x * Presentation3D.WORLD_SCALE, signature.beam_to.y * Presentation3D.WORLD_SCALE)
 	var to: Vector3 = Presentation3D.to_3d(signature.beam_to, ground + 0.22)
 	var along: Vector3 = to - from

@@ -507,7 +507,7 @@ func _process(delta: float) -> void:
 				# Necromancy: advance any raise channel; the idle claim below
 				# starts new ones.
 				_necromancy._process_necromancy(delta)
-			"prism", "mammoth", "treant":
+			"oracle", "yeti", "treant":
 				signature.process(delta)
 			"archer":
 				_arcane_shot_timer -= delta

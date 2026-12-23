@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://demyy1k0qc572"
-path="res://.godot/imported/prism.glb-77f1174a2e1bf120c99142ee4136efd2.scn"
+uid="uid://7nvonyoty8td"
+path="res://.godot/imported/oracle.glb-a8b219acc90d7f0a2bb853296e945661.scn"
 
 [deps]
 
-source_file="res://frost_mines_assets/models/units/prism.glb"
-dest_files=["res://.godot/imported/prism.glb-77f1174a2e1bf120c99142ee4136efd2.scn"]
+source_file="res://frost_mines_assets/models/units/oracle.glb"
+dest_files=["res://.godot/imported/oracle.glb-a8b219acc90d7f0a2bb853296e945661.scn"]
 
 [params]
 

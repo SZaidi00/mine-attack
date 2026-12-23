@@ -35,7 +35,7 @@ const ORB_COLOR := Color(1.0, 0.6, 0.2)
 const FLAME_COLOR := Color(1.0, 0.45, 0.1)
 const POISON_COLOR := Color(0.45, 0.85, 0.15)
 const SHELL_COLOR := Color(1.0, 0.62, 0.3)
-## Mortar shells climb high.
+## Steambot shells climb high.
 const SHELL_ARC: float = 0.5
 const SHELL_ARC_MAX: float = 1.8
 

@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cr8ea70bn8gpq"
-path="res://.godot/imported/icon_mammoth.png-1bca2f6bca479f7fc638b5ad31b7d82f.ctex"
+uid="uid://tnps33j6obt2"
+path="res://.godot/imported/yeti_yeti_atlas.png-56f249a48ce0be881bec4d13c82743d6.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "8249a88f64d406d1573c0eb133d0648c"
 }
 
 [deps]
 
-source_file="res://frost_mines_assets/icons/icon_mammoth.png"
-dest_files=["res://.godot/imported/icon_mammoth.png-1bca2f6bca479f7fc638b5ad31b7d82f.ctex"]
+source_file="res://frost_mines_assets/models/units/yeti_yeti_atlas.png"
+dest_files=["res://.godot/imported/yeti_yeti_atlas.png-56f249a48ce0be881bec4d13c82743d6.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

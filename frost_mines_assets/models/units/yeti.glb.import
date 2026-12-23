@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://p4q2ymexat1x"
-path="res://.godot/imported/mortar.glb-dc529fff48a61e196f82761ad34d3e27.scn"
+uid="uid://bf6kv6dh61370"
+path="res://.godot/imported/yeti.glb-46cdccd8260bca6c922d7c8688b415a1.scn"
 
 [deps]
 
-source_file="res://frost_mines_assets/models/units/mortar.glb"
-dest_files=["res://.godot/imported/mortar.glb-dc529fff48a61e196f82761ad34d3e27.scn"]
+source_file="res://frost_mines_assets/models/units/yeti.glb"
+dest_files=["res://.godot/imported/yeti.glb-46cdccd8260bca6c922d7c8688b415a1.scn"]
 
 [params]
 

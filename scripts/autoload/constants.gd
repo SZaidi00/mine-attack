@@ -34,9 +34,9 @@ const COSTS: Dictionary = {
 	"pigeon": 100,
 	"engineer": 75,
 	"crawler": 120,
-	"prism": 260,
-	"mammoth": 350,
-	"mortar": 280,
+	"oracle": 260,
+	"yeti": 350,
+	"steambot": 280,
 	"treant": 300,
 }
 
@@ -50,9 +50,9 @@ const TRAIN_TIMES: Dictionary = {
 	"pigeon": 8.0,
 	"engineer": 6.0,
 	"crawler": 8.0,
-	"prism": 10.0,
-	"mammoth": 13.0,
-	"mortar": 11.0,
+	"oracle": 10.0,
+	"yeti": 13.0,
+	"steambot": 11.0,
 	"treant": 12.0,
 }
 
@@ -111,22 +111,22 @@ const FOREST_REGROW_SEC: float = 150.0
 # ─── SIGNATURE UNITS ───
 # One extra fighter per faction (FactionData.signature_unit), rules in
 # unit_signature.gd, numbers in COSTS / FIGHTER_UPGRADES and the unit's .tres.
-const SIGNATURE_UNITS: Dictionary = { "prism": "arcane", "mammoth": "brute", "mortar": "industrial", "treant": "wild" }
+const SIGNATURE_UNITS: Dictionary = { "oracle": "arcane", "yeti": "brute", "steambot": "industrial", "treant": "wild" }
 # Who can hurt a dragon (pigeons too).
-const ANTI_AIR_UNITS: Array[String] = ["archer", "wizard", "prism"]
-# Prism: each hit in a row on the same target burns hotter, up to the maximum.
-const PRISM_HEAT_STEP: float = 0.25
-const PRISM_HEAT_MAX: float = 3.0
-# Mammoth: runs at a target this far away, then slams everyone around it.
-const MAMMOTH_CHARGE_MIN_PX: float = 72.0
-const MAMMOTH_CHARGE_MAX_PX: float = 224.0
-const MAMMOTH_CHARGE_SEC: float = 2.5
-const MAMMOTH_CHARGE_COOLDOWN: float = 12.0
-const MAMMOTH_CHARGE_SPEED: float = 2.6
-const MAMMOTH_SLAM_RADIUS_PX: float = 52.0
-const MAMMOTH_SLAM_DAMAGE_MULT: float = 1.5  # of its normal hit
-const MAMMOTH_SLAM_PUSH_PX: float = 32.0
-const MAMMOTH_SLAM_STUN_SEC: float = 0.7
+const ANTI_AIR_UNITS: Array[String] = ["archer", "wizard", "oracle"]
+# Oracle: each hit in a row on the same target burns hotter, up to the maximum.
+const ORACLE_HEAT_STEP: float = 0.25
+const ORACLE_HEAT_MAX: float = 3.0
+# Yeti: runs at a target this far away, then slams everyone around it.
+const YETI_CHARGE_MIN_PX: float = 72.0
+const YETI_CHARGE_MAX_PX: float = 224.0
+const YETI_CHARGE_SEC: float = 2.5
+const YETI_CHARGE_COOLDOWN: float = 12.0
+const YETI_CHARGE_SPEED: float = 2.6
+const YETI_SLAM_RADIUS_PX: float = 52.0
+const YETI_SLAM_DAMAGE_MULT: float = 1.5  # of its normal hit
+const YETI_SLAM_PUSH_PX: float = 32.0
+const YETI_SLAM_STUN_SEC: float = 0.7
 # Treant: roots, healing near trees, a grove where it falls, and fear of fire.
 const TREANT_ROOT_COOLDOWN: float = 10.0
 const TREANT_ROOT_RADIUS_PX: float = 104.0
@@ -188,9 +188,9 @@ const FIGHTER_UPGRADE_COSTS: Dictionary = {
 	"archer": { 2: 500, 3: 1500 },
 	"wizard": { 2: 600, 3: 1800 },
 	"dragon": { 2: 800, 3: 2400 },
-	"prism": { 2: 600, 3: 1800 },
-	"mammoth": { 2: 700, 3: 2100 },
-	"mortar": { 2: 600, 3: 1800 },
+	"oracle": { 2: 600, 3: 1800 },
+	"yeti": { 2: 700, 3: 2100 },
+	"steambot": { 2: 600, 3: 1800 },
 	"treant": { 2: 650, 3: 1950 },
 }
 const FIGHTER_UPGRADES: Dictionary = {
@@ -214,17 +214,17 @@ const FIGHTER_UPGRADES: Dictionary = {
 		2: { "hp": 155, "damage": 56.0 },
 		3: { "hp": 200, "damage": 70.0 },
 	},
-	"prism": {
+	"oracle": {
 		1: { "hp": 90, "damage": 7.0 },
 		2: { "hp": 120, "damage": 9.0 },
 		3: { "hp": 150, "damage": 11.0 },
 	},
-	"mammoth": {
+	"yeti": {
 		1: { "hp": 440, "damage": 24.0 },
 		2: { "hp": 570, "damage": 30.0 },
 		3: { "hp": 720, "damage": 37.5 },
 	},
-	"mortar": {
+	"steambot": {
 		1: { "hp": 90, "damage": 60.0 },
 		2: { "hp": 115, "damage": 75.0 },
 		3: { "hp": 145, "damage": 94.0 },
@@ -257,7 +257,7 @@ const VISION_ENGINEER: int = 6
 # Crawlers live underground: their lamp lights the mine like a miner's
 # (slightly farther — raiding is their job), and only the layer they are on.
 const VISION_CRAWLER: int = 4
-const VISION_SIGNATURE: Dictionary = { "prism": 10, "mammoth": 8, "mortar": 8, "treant": 8 }
+const VISION_SIGNATURE: Dictionary = { "oracle": 10, "yeti": 8, "steambot": 8, "treant": 8 }
 const VISION_BUILDING: int = 6
 # Surface sight around a team's own mine entry (the portal is crewed and lit),
 # so the shaft mouth never sits in the dark between the base and midfield.
@@ -1291,7 +1291,7 @@ const ELITE_HARASS_INTERVAL_MULT: float = 0.7
 #           lanes before converging on the base.
 const ELITE_TIER_COORDINATED: int = 4
 const ELITE_FOCUS_PRIORITY: Dictionary = { "wizard": 3.0, "engineer": 2.5, "archer": 2.0, "dragon": 2.0, "swordsman": 1.0,
-	"prism": 3.0, "mortar": 3.0, "mammoth": 1.5, "treant": 1.5 }
+	"oracle": 3.0, "steambot": 3.0, "yeti": 1.5, "treant": 1.5 }
 const ELITE_PINCER_MIN_MARCHERS: int = 6
 const ELITE_PINCER_LANE_ROWS: int = 7  # flank waypoint offset from the base's row
 const ELITE_PINCER_STANDOFF_COLS: int = 9  # flank waypoints sit this far in front of the base
@@ -1554,7 +1554,7 @@ const FP_SWAP_COMBAT_LOCK: float = 4.0
 const FP_BOUNTY: Dictionary = {
 	"miner": 3, "engineer": 4, "pigeon": 2, "crawler": 6,
 	"swordsman": 5, "archer": 7, "wizard": 12, "dragon": 25,
-	"prism": 13, "mammoth": 18, "mortar": 14, "treant": 15,
+	"oracle": 13, "yeti": 18, "steambot": 14, "treant": 15,
 }
 const FP_STRUCTURE_BOUNTY: int = 20
 const FP_SIEGE_COIN_PER_DAMAGE: float = 0.05

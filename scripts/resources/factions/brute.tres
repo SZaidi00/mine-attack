@@ -10,16 +10,16 @@ faction_name = "Brute"
 description = "Raw combat power. Tanky units, slow economy."
 icon = ExtResource("2")
 menu_color = Color(0.93, 0.42, 0.11, 1)
-highlights = Array[String](["Swordsmen +30% HP, Berserk rage when wounded", "Miners fight back when attacked", "Miners mine 15% slower, carry 2 less", "Signature unit: Mammoth, charges and breaks walls"])
+highlights = Array[String](["Swordsmen +30% HP, Berserk rage when wounded", "Miners fight back when attacked", "Miners mine 15% slower, carry 2 less", "Signature unit: Yeti, charges and breaks walls"])
 unit_notes = {
 "archer": "Heavy Bolt: slows whoever it hits.",
 "dragon": "Crush: its breath stuns for half a second.",
-"mammoth": "Charge: runs at its target, then throws back and stuns everyone around it.",
+"yeti": "Charge: runs at its target, then throws back and stuns everyone around it.",
 "miner": "Hits back when attacked.",
 "swordsman": "Berserk: attacks 40% faster when badly wounded.",
 "wizard": "Fortify: its fireballs hit a wider area."
 }
-signature_unit = "mammoth"
+signature_unit = "yeti"
 swordsman_hp_mult = 1.3
 swordsman_dmg_mult = 1.1
 archer_hp_mult = 1.2

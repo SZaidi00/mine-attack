@@ -39,7 +39,7 @@ var id: String = "unit"
 # Ranged units only.
 @export var projectile_speed: float = 300.0
 @export var aoe_radius: float = 0.0
-## Cannot fire at anything closer than this (mortar).
+## Cannot fire at anything closer than this (steambot).
 @export var min_range: float = 0.0
 ## Damage multiplier against towers, walls, camps and keeps.
 @export var structure_damage_mult: float = 1.0

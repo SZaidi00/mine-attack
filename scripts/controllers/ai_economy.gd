@@ -219,11 +219,11 @@ func _faction_army_mix() -> Dictionary:
 		return ai._ARMY_MIX
 	match faction.faction_id:
 		"arcane":
-			return { "swordsman": 0.25, "archer": 0.2, "wizard": 0.33, "dragon": 0.1, "prism": 0.12 }
+			return { "swordsman": 0.25, "archer": 0.2, "wizard": 0.33, "dragon": 0.1, "oracle": 0.12 }
 		"brute":
-			return { "swordsman": 0.48, "archer": 0.2, "wizard": 0.1, "dragon": 0.1, "mammoth": 0.12 }
+			return { "swordsman": 0.48, "archer": 0.2, "wizard": 0.1, "dragon": 0.1, "yeti": 0.12 }
 		"industrial":
-			return { "swordsman": 0.35, "archer": 0.3, "wizard": 0.13, "dragon": 0.1, "mortar": 0.12 }
+			return { "swordsman": 0.35, "archer": 0.3, "wizard": 0.13, "dragon": 0.1, "steambot": 0.12 }
 		"wild":
 			return { "swordsman": 0.29, "archer": 0.35, "wizard": 0.14, "dragon": 0.1, "treant": 0.12 }
 	return ai._ARMY_MIX

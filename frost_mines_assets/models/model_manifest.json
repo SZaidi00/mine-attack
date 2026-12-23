@@ -151,21 +151,9 @@
 		"fallback_on_potato": true
 	},
 	{
-		"key": "unit_prism",
-		"path": "res://frost_mines_assets/models/units/prism.glb",
+		"key": "unit_oracle",
+		"path": "res://frost_mines_assets/models/units/oracle.glb",
 		"footprint": [1.6, 1.6],
-		"height": 0.5,
-		"tri_gate": 8000,
-		"team_slots": ["team"],
-		"accent_slots": ["accent"],
-		"glow_slots": ["glow_"],
-		"origin": "center",
-		"fallback_on_potato": true
-	},
-	{
-		"key": "unit_mammoth",
-		"path": "res://frost_mines_assets/models/units/mammoth.glb",
-		"footprint": [2.2, 3.4],
 		"height": 0.66,
 		"tri_gate": 8000,
 		"team_slots": ["team"],
@@ -175,10 +163,22 @@
 		"fallback_on_potato": true
 	},
 	{
-		"key": "unit_mortar",
-		"path": "res://frost_mines_assets/models/units/mortar.glb",
-		"footprint": [1.6, 2.2],
-		"height": 0.44,
+		"key": "unit_yeti",
+		"path": "res://frost_mines_assets/models/units/yeti.glb",
+		"footprint": [2.2, 2.2],
+		"height": 0.70,
+		"tri_gate": 8000,
+		"team_slots": ["team"],
+		"accent_slots": ["accent"],
+		"glow_slots": ["glow_"],
+		"origin": "center",
+		"fallback_on_potato": true
+	},
+	{
+		"key": "unit_steambot",
+		"path": "res://frost_mines_assets/models/units/steambot.glb",
+		"footprint": [1.8, 1.8],
+		"height": 0.66,
 		"tri_gate": 8000,
 		"team_slots": ["team"],
 		"accent_slots": ["accent"],

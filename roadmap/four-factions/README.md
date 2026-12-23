@@ -50,9 +50,9 @@ is about and have a clear answer.
 
 | Unit | Strength | Answer to it |
 |---|---|---|
-| Prism (Arcane) | Beam that heats up to triple damage on one target, also against dragons | Many small targets, or anything that reaches it |
-| Mammoth (Brute) | Charge that throws back and stuns; breaks structures | Arrows while it is slow, dragons |
-| Mortar (Industrial) | Outranges towers, splash damage | Turn aside, or get close; dragons |
+| Oracle (Arcane) | Beam that heats up to triple damage on one target, also against dragons | Many small targets, or anything that reaches it |
+| Yeti (Brute) | Charge that throws back and stuns; breaks structures | Arrows while it is slow, dragons |
+| Steambot (Industrial) | Outranges towers, splash damage | Turn aside, or get close; dragons |
 | Treant (Wild) | Roots up to four enemies, heals near trees, leaves trees behind | Fire, fighting it in the open |
 
 First person has no signature units to play as yet; they fight on both sides.

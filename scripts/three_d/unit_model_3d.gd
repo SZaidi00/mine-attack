@@ -591,7 +591,7 @@ func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> v
 			_play_clip(UnitAnimationClips.IDLE)
 		_animate_idle(not use_clips)
 	if _signature != null:
-		_signature.sync(unit, delta, moved, _walk_phase)
+		_signature.sync(unit, delta)
 	_advance_clip(delta)
 
 

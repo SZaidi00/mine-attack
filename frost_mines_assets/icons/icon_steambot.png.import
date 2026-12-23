@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dncndyscooybh"
-path="res://.godot/imported/icon_prism.png-72ff09f38384478c359dce25de339f89.ctex"
+uid="uid://bvfdx87x8cee8"
+path="res://.godot/imported/icon_steambot.png-a0d8af4a28005bdb7eaef68e299d7eaa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://frost_mines_assets/icons/icon_prism.png"
-dest_files=["res://.godot/imported/icon_prism.png-72ff09f38384478c359dce25de339f89.ctex"]
+source_file="res://frost_mines_assets/icons/icon_steambot.png"
+dest_files=["res://.godot/imported/icon_steambot.png-a0d8af4a28005bdb7eaef68e299d7eaa.ctex"]
 
 [params]
 

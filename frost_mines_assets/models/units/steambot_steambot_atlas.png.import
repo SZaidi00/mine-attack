@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs52oyph3r7ac"
-path="res://.godot/imported/prism_prism_atlas.png-322340ce99809ba6483c61b3a5e3ba0d.ctex"
+uid="uid://cphxcgrg7j0dy"
+path="res://.godot/imported/steambot_steambot_atlas.png-a7c9b66dc36b3f8e3568c19f12147cb4.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "0c0327dd7a7183d4b3ee4b047d20bffa"
+"md5": "30b2fca774d30dcc211c66dc0f0b33cb"
 }
 
 [deps]
 
-source_file="res://frost_mines_assets/models/units/prism_prism_atlas.png"
-dest_files=["res://.godot/imported/prism_prism_atlas.png-322340ce99809ba6483c61b3a5e3ba0d.ctex"]
+source_file="res://frost_mines_assets/models/units/steambot_steambot_atlas.png"
+dest_files=["res://.godot/imported/steambot_steambot_atlas.png-a7c9b66dc36b3f8e3568c19f12147cb4.ctex"]
 
 [params]
 
