@@ -16,6 +16,10 @@ const ICONS: Dictionary = {
 	"dragon": preload("res://frost_mines_assets/icons/icon_dragon.png"),
 	"engineer": preload("res://frost_mines_assets/icons/icon_engineer.png"),
 	"crawler": preload("res://frost_mines_assets/icons/icon_crawler.png"),
+	"prism": preload("res://frost_mines_assets/icons/icon_prism.png"),
+	"mammoth": preload("res://frost_mines_assets/icons/icon_mammoth.png"),
+	"mortar": preload("res://frost_mines_assets/icons/icon_mortar.png"),
+	"treant": preload("res://frost_mines_assets/icons/icon_treant.png"),
 }
 const ROLES: Dictionary = {
 	"miner": "Digs gold, or chops timber near a lumber camp.",
@@ -25,16 +29,28 @@ const ROLES: Dictionary = {
 	"dragon": "Flies. Its breath burns groups, structures and forests.",
 	"engineer": "Repairs walls, towers, lanterns and the keep with timber.",
 	"crawler": "Underground fighter. Guards your mine from raiders and hunts enemy miners in theirs.",
+	"prism": "Floating crystal. Its beam burns hotter the longer it stays on one target.",
+	"mammoth": "Charges in, throws enemies back and breaks walls, towers and keeps.",
+	"mortar": "Shells groups and structures from very far away.",
+	"treant": "Walking tree. Holds enemies in place with its roots while the others shoot.",
 	"pigeon": "Flying scout. Lights up the map so towers and archers can see far targets.",
 }
 const TIPS: Dictionary = {
 	"swordsman": "Cannot reach dragons.",
 	"archer": "Your cheapest answer to dragons.",
 	"wizard": "Can hit dragons. Dies fast to anything that reaches it.",
-	"dragon": "Only archers and wizards can hurt it. Not even towers can.",
-	"pigeon": "Trained at a tower. Fragile: archers, wizards, dragons and towers shoot it down.",
+	"dragon": "Only archers, wizards and prisms can hurt it. Not even towers can.",
+	"prism": "Can hit dragons. Frail, and slow to deal with a crowd.",
+	"mammoth": "Slow between charges: archers wear it down. Cannot reach dragons.",
+	"mortar": "Cannot hit dragons or anything close to it. Turning aside dodges its shells.",
+	"treant": "Dragon fire and fireballs hurt it half as much again. Cannot reach dragons.",
+	"pigeon": "Trained at a tower. Fragile: archers, wizards, prisms, dragons and towers shoot it down.",
 	"crawler": "Never comes to the surface and cannot dig. The way into the enemy mine is the central wall, once it is breached.",
 }
+
+
+static func icon(id: String) -> Texture2D:
+	return ICONS[id] if ICONS.has(id) else HUDMenus.pigeon_icon()
 
 
 static func data_for(id: String) -> UnitData:
@@ -58,8 +74,8 @@ static func stats(id: String) -> Dictionary:
 		hp += [0, 0, 10, 25][level] + (faction.miner_hp_bonus if faction else 0)
 	elif Constants.FIGHTER_UPGRADES.has(id):
 		var row: Dictionary = Constants.FIGHTER_UPGRADES[id][EconomyManager.get_fighter_level(PLAYER, id)]
-		hp = row.hp * (float(faction.get(id + "_hp_mult")) if faction else 1.0)
-		damage = row.damage * (float(faction.get(id + "_dmg_mult")) if faction else 1.0)
+		hp = row.hp * (faction.unit_mult(id, "hp") if faction else 1.0)
+		damage = row.damage * (faction.unit_mult(id, "dmg") if faction else 1.0)
 		var bonus: float = ResearchManager.get_stat_bonus(PLAYER, "fighter_dmg_mult")
 		cooldown *= 1.0 - ResearchManager.get_stat_bonus(PLAYER, "fighter_cdr")
 		match id:
@@ -91,7 +107,7 @@ static func _price(id: String) -> int:
 
 ## The key that trains this unit, as the player has it bound.
 static func hotkey(id: String) -> String:
-	return SettingsPanel.format_binding(SettingsManager.get_key_binding("train_" + id))
+	return SettingsPanel.format_binding(SettingsManager.get_key_binding("train_signature" if Constants.SIGNATURE_UNITS.has(id) else "train_" + id))
 
 
 static func _label(text: String, color: Color, size: int) -> Label:
@@ -128,7 +144,11 @@ static func facts(id: String) -> VBoxContainer:
 		title += "  ·  Level %d" % EconomyManager.get_miner_level(PLAYER)
 	elif Constants.FIGHTER_UPGRADES.has(id):
 		title += "  ·  Level %d" % EconomyManager.get_fighter_level(PLAYER, id)
-	box.add_child(_label("%s  [%s]" % [title, hotkey(id)], Tokens.COLOR_TEXT_GOLD, Tokens.FONT_SIZE_BODY + 1))
+	var key: String = "[%s]" % hotkey(id)
+	if Constants.SIGNATURE_UNITS.has(id) and FactionManager.get_signature_unit(PLAYER) != id:
+		title = id.capitalize()
+		key = "(%s only)" % Constants.SIGNATURE_UNITS[id].capitalize()
+	box.add_child(_label("%s  %s" % [title, key], Tokens.COLOR_TEXT_GOLD, Tokens.FONT_SIZE_BODY + 1))
 	var rows: Array = [["Price", str(s.cost)], ["Health", str(s.hp)]]
 	if s.damage > 0.0:
 		rows.append(["Damage/s", "%.0f" % s.dps])

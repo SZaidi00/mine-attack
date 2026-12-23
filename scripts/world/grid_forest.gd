@@ -230,6 +230,35 @@ func _is_cell_clear(cell: Vector2i) -> bool:
 	return true
 
 
+## New trees around a spot (a fallen Treant). Each needs open ground on all
+## sides, so none can close a path. Returns how many took root.
+func sprout_around(center: Vector2i, count: int) -> int:
+	var spots: Array[Vector2i] = []
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			spots.append(center + Vector2i(dx, dy))
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - center).length_squared() < (b - center).length_squared())
+	var grown: int = 0
+	for cell in spots:
+		if grown >= count:
+			break
+		if cell.y > -_Constants.FOREST_OPEN_FRONT_ROWS or not _ring_is_open(cell) or not _is_cell_clear(cell):
+			continue
+		stumps.erase(cell)
+		_plant(cell)
+		tree_regrown.emit(cell)
+		grown += 1
+	return grown
+
+
+func _ring_is_open(cell: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if not _is_open(cell + Vector2i(dx, dy)):
+				return false
+	return true
+
+
 func _plant(cell: Vector2i) -> void:
 	trees[cell] = _Constants.FOREST_TREE_WOOD
 	grid._astar.set_point_solid(cell, true)

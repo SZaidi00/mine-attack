@@ -247,6 +247,8 @@ var _repair: UnitRepair
 var _lumber: UnitLumber
 var _necromancy: UnitNecromancy
 var _pigeon: UnitPigeon
+## Only signature units have one (Constants.SIGNATURE_UNITS).
+var signature: UnitSignature = null
 
 @onready var _grid: GridWorld = get_node("/root/Main/World/GridWorld")
 
@@ -309,6 +311,8 @@ func _ready() -> void:
 		# selection via the HUD (inert until the Necromancy research completes).
 		if GameManager.is_ai_team(team) and data.id == "wizard":
 			_raise_mode = "troops"
+	if Constants.SIGNATURE_UNITS.has(data.id):
+		signature = UnitSignature.new(self)
 	if not avatar:
 		if data.is_miner:
 			_apply_miner_upgrade()
@@ -503,6 +507,8 @@ func _process(delta: float) -> void:
 				# Necromancy: advance any raise channel; the idle claim below
 				# starts new ones.
 				_necromancy._process_necromancy(delta)
+			"prism", "mammoth", "treant":
+				signature.process(delta)
 			"archer":
 				_arcane_shot_timer -= delta
 				_volley_timer -= delta
@@ -864,6 +870,8 @@ func _die() -> void:
 	remove_from_group("units")
 	_roster_dirty = true
 	remove_from_group(team_name())
+	if signature != null:
+		signature.on_death()
 	EconomyManager.remove_population(team, data.population)
 	MatchStats.record_unit_death(team)
 	died.emit(self)
@@ -1060,8 +1068,8 @@ func _apply_fighter_upgrade() -> void:
 	var hp_mult: float = 1.0
 	var dmg_mult: float = 1.0
 	if _faction != null:
-		hp_mult = _faction.get(unit_id + "_hp_mult")
-		dmg_mult = _faction.get(unit_id + "_dmg_mult")
+		hp_mult = _faction.unit_mult(unit_id, "hp")
+		dmg_mult = _faction.unit_mult(unit_id, "dmg")
 	var new_max_hp: int = roundi(stats.hp * hp_mult)
 	var hp_gain: int = new_max_hp - data.max_hp
 	data.max_hp = new_max_hp
@@ -1175,6 +1183,8 @@ func _apply_research_bonuses() -> void:
 				# (the weather-immunity part is handled in WeatherManager).
 				if ResearchManager.has_branch(team, "tempest_wings"):
 					data.speed = _base_speed * (1.0 + Constants.TEMPEST_WINGS_SPEED_MULT)
+			_:
+				data.damage_per_hit = _base_fighter_damage * (1.0 + ResearchManager.get_stat_bonus(team, "fighter_dmg_mult"))
 
 
 ## Revamp Phase 2: one-shot faction stat modifiers at spawn. Fields that are

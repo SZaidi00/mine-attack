@@ -151,6 +151,54 @@
 		"fallback_on_potato": true
 	},
 	{
+		"key": "unit_prism",
+		"path": "res://frost_mines_assets/models/units/prism.glb",
+		"footprint": [1.6, 1.6],
+		"height": 0.5,
+		"tri_gate": 8000,
+		"team_slots": ["team"],
+		"accent_slots": ["accent"],
+		"glow_slots": ["glow_"],
+		"origin": "center",
+		"fallback_on_potato": true
+	},
+	{
+		"key": "unit_mammoth",
+		"path": "res://frost_mines_assets/models/units/mammoth.glb",
+		"footprint": [2.2, 3.4],
+		"height": 0.66,
+		"tri_gate": 8000,
+		"team_slots": ["team"],
+		"accent_slots": ["accent"],
+		"glow_slots": ["glow_"],
+		"origin": "center",
+		"fallback_on_potato": true
+	},
+	{
+		"key": "unit_mortar",
+		"path": "res://frost_mines_assets/models/units/mortar.glb",
+		"footprint": [1.6, 2.2],
+		"height": 0.44,
+		"tri_gate": 8000,
+		"team_slots": ["team"],
+		"accent_slots": ["accent"],
+		"glow_slots": ["glow_"],
+		"origin": "center",
+		"fallback_on_potato": true
+	},
+	{
+		"key": "unit_treant",
+		"path": "res://frost_mines_assets/models/units/treant.glb",
+		"footprint": [2.2, 2.2],
+		"height": 0.8,
+		"tri_gate": 8000,
+		"team_slots": ["team"],
+		"accent_slots": ["accent"],
+		"glow_slots": ["glow_"],
+		"origin": "center",
+		"fallback_on_potato": true
+	},
+	{
 		"key": "unit_kaykit_miner",
 		"path": "res://frost_mines_assets/models/packs/unit_kaykit_miner.glb",
 		"yaw": 3.14159265,

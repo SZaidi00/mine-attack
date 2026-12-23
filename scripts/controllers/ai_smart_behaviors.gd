@@ -150,6 +150,8 @@ func _update_aggression_level() -> void:
 ## that the memory is left untouched.
 func _sample_player_composition() -> void:
 	var counts: Dictionary = { "swordsman": 0, "archer": 0, "wizard": 0, "dragon": 0 }
+	for unit_id: String in _Constants.SIGNATURE_UNITS:
+		counts[unit_id] = 0
 	var total: int = 0
 	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
@@ -449,7 +451,7 @@ func _simulate_combat(duration: float = -1.0) -> float:
 		var bucket: Dictionary = {
 			"hp": float(unit.hp),
 			"dps": float(unit.data.damage_per_hit) / maxf(unit.data.attack_cooldown, 0.05),
-			"hits_air": unit_id == "archer" or unit_id == "wizard",
+			"hits_air": _Constants.ANTI_AIR_UNITS.has(unit_id),
 			"air": unit_id == "dragon",
 		}
 		if unit.team == ai.team:

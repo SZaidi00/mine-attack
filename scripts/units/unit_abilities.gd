@@ -16,8 +16,8 @@ func _init(u: Unit) -> void:
 
 ## Heavy Bolt (Brute archer): slow this unit's movement for a short duration.
 func apply_slow(mult: float, duration: float) -> void:
-	if unit._state == Unit.State.DEAD:
-		return
+	if unit._state == Unit.State.DEAD or (unit._slow_timer > 0.0 and mult > unit._slow_mult):
+		return  # a weaker slow never frees a rooted unit
 	unit._slow_mult = mult
 	unit._slow_timer = duration
 

@@ -561,6 +561,17 @@ Ask `unit.is_seen_by(team)`, never `is_visible_to(team, unit.global_position)`, 
 
 The enemy faction is revealed only when a unit gets within `FactionManager.IDENTIFY_RANGE_CELLS` of the enemy building.
 
+### Signature units
+
+One fighter per faction that only it can train: `FactionData.signature_unit`, checked in `Building.queue_unit`, listed in `Constants.SIGNATURE_UNITS`. They are ordinary fighters (levels, stances, waves, AI army mix); what is special sits in `scripts/units/unit_signature.gd` (`Unit.signature`, null for everyone else), numbers in the `SIGNATURE UNITS` constants, motion in `scripts/three_d/signature_motion_3d.gd`. Models: `tools/gen_signature_glbs.py`.
+
+- **Prism** (Arcane) — instant beam, no projectile; damage climbs with every hit in a row on the same target (`heat`), hits flyers.
+- **Mammoth** (Brute) — charge, then a slam that pushes back and stuns; `structure_damage_mult`. Population 2.
+- **Mortar** (Industrial) — `attack_range` beyond a tower's, `min_range`, shells that do not home (`Projectile.is_shell`) and fly over walls.
+- **Treant** (Wild) — roots (`apply_slow(0.0, …)`; a weaker slow never replaces a stronger one), heals near trees, weak to fire, `GridForest.sprout_around` where it falls. Population 2.
+
+A new signature unit needs: the constants tables, a unit `.tres`, `UnitCard` texts and icon, a model entry in the manifest, and a share in `ai_economy.gd`. Who can hurt flyers is `Constants.ANTI_AIR_UNITS`.
+
 ### Units
 
 Trainable units (costs and times in `Constants.COSTS` / `Constants.TRAIN_TIMES`):
@@ -615,7 +626,7 @@ Defined in `project.godot` under `[input]`:
 
 - `lmb` / `rmb` — select / command
 - `Ctrl+A` / `Ctrl+M` / `Ctrl+F` / `Ctrl+D` — select all / miners / fighters / dragons
-- `1`–`8` — train miner / swordsman / archer / wizard / dragon / pigeon / engineer / crawler
+- `1`–`8` — train miner / swordsman / archer / wizard / dragon / pigeon / engineer / crawler; `9` — the faction's signature unit
 - `Ctrl+1`–`Ctrl+9` / `Alt+1`–`Alt+9` — assign / recall control groups (raw key handling in `PlayerController._unhandled_input`, not remappable)
 - `Q` (`attack_move`) — arm attack-move; next left-click orders selected fighters to attack-move (works underground; right-click/Esc cancels)
 - `F` (`cycle_formation`) — cycle group formation for move/attack-move orders: line → column → spread
@@ -666,7 +677,7 @@ or regenerated GLBs with textures over 2048² go through
 2048² cap stays the gate ceiling — the perf pass resized the five structure
 GLBs' actual textures to 1024² via `--max=1024 --only=/structures/`, cutting
 embedded textures 17.8 → 6.0 MB). R7
-unit GLBs are deterministically regenerated with `python3 tools/gen_unit_glbs.py`
+unit GLBs are deterministically regenerated with `python3 tools/gen_unit_glbs.py` (signature units: `python3 tools/gen_signature_glbs.py`)
 (Pillow, same as the texture-resize tool); prop GLBs (plan 06, the surface
 props that plan 07 scatters) with `python3 tools/gen_prop_glbs.py [--validate-only]`
 (same conventions as the unit workshop: embedded 256² painted atlas, base

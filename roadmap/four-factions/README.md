@@ -7,9 +7,10 @@ new faction, Wild, that lives off the forests. It builds on
 ## Stages
 
 1. **The fourth side and its map.** Built. The menu offers 2, 3 or 4 sides.
-2. **Wild**: numbers, abilities, look, AI strategy.
-3. **Balance**: Wild in 1v1 and with three sides first, then with four.
-4. **Performance** on a real Mac, 300 units on the field plus one player on foot.
+2. **Wild**: numbers, abilities, look, AI strategy. Built.
+3. **Signature units**: one per faction. Built.
+4. **Balance**: 1v1, three sides, four sides.
+5. **Performance** on a real Mac, 300 units on the field plus one player on foot.
 
 People playing against each other is not part of this. It needs networking, and
 much of the game assumes one human on the blue side.
@@ -41,6 +42,20 @@ and four mines side by side underground with a tunnel that joins the outer two.
 | Wizards | *Mend*: heal nearby allies |
 | Dragon | Breathes poison, not fire, so its own forest does not burn |
 | Weakness | Fire, and felled trees |
+
+## Signature units
+
+Each faction has one unit nobody else can train. It should show what the faction
+is about and have a clear answer.
+
+| Unit | Strength | Answer to it |
+|---|---|---|
+| Prism (Arcane) | Beam that heats up to triple damage on one target, also against dragons | Many small targets, or anything that reaches it |
+| Mammoth (Brute) | Charge that throws back and stuns; breaks structures | Arrows while it is slow, dragons |
+| Mortar (Industrial) | Outranges towers, splash damage | Turn aside, or get close; dragons |
+| Treant (Wild) | Roots up to four enemies, heals near trees, leaves trees behind | Fire, fighting it in the open |
+
+First person has no signature units to play as yet; they fight on both sides.
 
 ## Balance goals
 

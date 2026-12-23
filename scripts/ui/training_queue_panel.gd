@@ -8,24 +8,6 @@ extends PanelContainer
 const UIThemeTokens = preload("res://scripts/ui/ui_theme_tokens.gd")
 const _Constants = preload("res://scripts/autoload/constants.gd")
 
-const _ICON_MINER: Texture2D = preload("res://frost_mines_assets/icons/icon_miner.png")
-const _ICON_SWORDSMAN: Texture2D = preload("res://frost_mines_assets/icons/icon_swordsman.png")
-const _ICON_ARCHER: Texture2D = preload("res://frost_mines_assets/icons/icon_archer.png")
-const _ICON_WIZARD: Texture2D = preload("res://frost_mines_assets/icons/icon_wizard.png")
-const _ICON_DRAGON: Texture2D = preload("res://frost_mines_assets/icons/icon_dragon.png")
-const _ICON_PIGEON: Texture2D = preload("res://frost_mines_assets/icons/icon_swordsman.png")  # No pigeon icon yet; fallback.
-const _ICON_CRAWLER: Texture2D = preload("res://frost_mines_assets/icons/icon_crawler.png")
-
-const _UNIT_ICONS: Dictionary = {
-	"miner": _ICON_MINER,
-	"swordsman": _ICON_SWORDSMAN,
-	"archer": _ICON_ARCHER,
-	"wizard": _ICON_WIZARD,
-	"dragon": _ICON_DRAGON,
-	"pigeon": _ICON_PIGEON,
-	"crawler": _ICON_CRAWLER,
-}
-
 var _building: Node2D = null
 
 # Dynamic UI references.
@@ -284,7 +266,7 @@ func _refresh() -> void:
 	_active_panel.visible = true
 	_progress_bar.visible = true
 	_progress_bar.value = pct
-	_progress_bar.icon = _UNIT_ICONS.get(active.id, null)
+	_progress_bar.icon = UnitCard.icon(active.id)
 	_active_name.text = active.id.capitalize()
 
 	if paused:
@@ -338,7 +320,7 @@ func _make_queued_row(entry, index: int) -> Control:
 	icon.custom_minimum_size = Vector2(22, 22)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture = _UNIT_ICONS.get(entry.id, null)
+	icon.texture = UnitCard.icon(entry.id)
 	hbox.add_child(icon)
 
 	var name_label := Label.new()

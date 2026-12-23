@@ -30,7 +30,7 @@ func get_vision_radius() -> int:
 			return Constants.VISION_ENGINEER
 		"crawler":
 			return Constants.VISION_CRAWLER
-	return 0
+	return Constants.VISION_SIGNATURE.get(unit.data.id, 0)
 
 
 ## Which layer(s) this unit's lamp lights (Revamp Phase 1): miners only
@@ -291,7 +291,7 @@ func _pick_splash_target(max_dist: float) -> Unit:
 		if not u.data.is_fighter or absf(u.global_position.x - my_x) > max_dist:
 			continue
 		var d2: float = unit.combat_distance_squared_to(u)
-		if d2 > max_d2:
+		if d2 > max_d2 or d2 < unit.data.min_range * unit.data.min_range:
 			continue
 		if not unit._combat.can_damage_unit(u):
 			continue

@@ -54,6 +54,9 @@ const _ICON_SNOWSTORM: Texture2D = preload("res://frost_mines_assets/icons/icon_
 	"wizard": %UpgradeWizardButton,
 	"dragon": %UpgradeDragonButton,
 }
+@onready var _signature_button: UnitButton = %SignatureButton
+@onready var _signature_upgrade_button: Button = %UpgradeSignatureButton
+@onready var _signature_count_label: Label = %SignatureCountLabel
 @onready var _attack_button: Button = %AttackButton
 @onready var _defend_button: Button = %DefendButton
 @onready var _garrison_button: Button = %GarrisonButton
@@ -113,6 +116,7 @@ func _init() -> void:
 func _ready() -> void:
 	# Looked up by unit_combat.gd for threat reports without a hard dependency.
 	add_to_group("hud")
+	_setup_signature_unit()
 	# The HUD must keep processing while the tree is paused so the pause menu
 	# stays visible and clickable (the classic pause-menu-pauses-itself bug).
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -501,6 +505,18 @@ func _add_icon_before_label(label: Label, texture: Texture2D) -> void:
 	parent.move_child(icon, label.get_index())
 
 
+## The train button, upgrade button and counter of the player's own faction
+## unit. Matches without factions have none.
+func _setup_signature_unit() -> void:
+	var id: String = FactionManager.get_signature_unit(GameManager.Team.PLAYER)
+	for node: Control in [_signature_button, _signature_upgrade_button, _signature_count_label]:
+		node.visible = id != ""
+	if id != "":
+		_signature_button.set_unit(id)
+		_fighter_upgrade_buttons[id] = _signature_upgrade_button
+		_unit_count_labels[id.capitalize()] = _signature_count_label
+
+
 func _add_unit_breakdown_icons() -> void:
 	var icons: Dictionary = {
 		"Miner": _ICON_MINER,
@@ -512,6 +528,8 @@ func _add_unit_breakdown_icons() -> void:
 		# generated pixel-art bird so the trailing count reads as the pigeon.
 		"Pigeon": HUDMenus.pigeon_icon(),
 	}
+	for id: String in _Constants.SIGNATURE_UNITS:
+		icons[id.capitalize()] = UnitCard.ICONS[id]
 	for unit_name: String in _unit_count_labels:
 		var label: Label = _unit_count_labels[unit_name]
 		if icons.has(unit_name):

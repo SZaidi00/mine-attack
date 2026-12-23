@@ -142,6 +142,10 @@ func infer_enemy_faction(team: GameManager.Team) -> String:
 	var total: int = 0
 	for unit_id in counts:
 		total += counts[unit_id]
+		# One look at a signature unit settles it.
+		if counts[unit_id] > 0 and Constants.SIGNATURE_UNITS.has(unit_id):
+			_believed_faction[team] = Constants.SIGNATURE_UNITS[unit_id]
+			return _believed_faction[team]
 	if total < 3:
 		return "unknown"
 	var result: String = "unknown"

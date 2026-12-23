@@ -90,7 +90,7 @@ func _run_economy() -> void:
 	# difficulty multipliers already speed up the income that pays for it.
 	if save_goal == 0:
 		coin = EconomyManager.get_coin(ai.team)
-		for unit_id in ["swordsman", "archer", "wizard", "dragon"]:
+		for unit_id: String in ["swordsman", "archer", "wizard", "dragon", FactionManager.get_signature_unit(ai.team)]:
 			var upgrade_cost: int = EconomyManager.get_fighter_upgrade_cost(ai.team, unit_id)
 			if upgrade_cost > 0 and coin >= upgrade_cost + 250:
 				EconomyManager.upgrade_fighter(ai.team, unit_id)
@@ -210,7 +210,8 @@ func _pick_fighter_to_train(budget: int) -> String:
 
 ## Faction-flavored target composition (Revamp Phase 8, revamp.md 9.2):
 ## Arcane rushes wizards, Brute masses swordsmen, Industrial floods cheap
-## bodies, Wild leans on its poison archers. Factionless AIs (tests, sandbox)
+## bodies, Wild leans on its poison archers, and each adds its own signature
+## unit. Factionless AIs (tests, sandbox)
 ## keep the balanced default mix.
 func _faction_army_mix() -> Dictionary:
 	var faction: FactionData = FactionManager.get_faction(ai.team)
@@ -218,13 +219,13 @@ func _faction_army_mix() -> Dictionary:
 		return ai._ARMY_MIX
 	match faction.faction_id:
 		"arcane":
-			return { "swordsman": 0.25, "archer": 0.2, "wizard": 0.45, "dragon": 0.1 }
+			return { "swordsman": 0.25, "archer": 0.2, "wizard": 0.33, "dragon": 0.1, "prism": 0.12 }
 		"brute":
-			return { "swordsman": 0.6, "archer": 0.2, "wizard": 0.1, "dragon": 0.1 }
+			return { "swordsman": 0.48, "archer": 0.2, "wizard": 0.1, "dragon": 0.1, "mammoth": 0.12 }
 		"industrial":
-			return { "swordsman": 0.4, "archer": 0.35, "wizard": 0.15, "dragon": 0.1 }
+			return { "swordsman": 0.35, "archer": 0.3, "wizard": 0.13, "dragon": 0.1, "mortar": 0.12 }
 		"wild":
-			return { "swordsman": 0.35, "archer": 0.4, "wizard": 0.15, "dragon": 0.1 }
+			return { "swordsman": 0.29, "archer": 0.35, "wizard": 0.14, "dragon": 0.1, "treant": 0.12 }
 	return ai._ARMY_MIX
 
 
@@ -238,8 +239,9 @@ func _effective_army_mix() -> Dictionary:
 	var mix: Dictionary = _faction_army_mix().duplicate()
 	if ai._player_comp_memory.is_empty():
 		return mix  # no scouting data yet
-	var anti_air_share: float = float(ai._player_comp_memory.get("archer", 0.0)) \
-		+ float(ai._player_comp_memory.get("wizard", 0.0))
+	var anti_air_share: float = 0.0
+	for unit_id in _Constants.ANTI_AIR_UNITS:
+		anti_air_share += float(ai._player_comp_memory.get(unit_id, 0.0))
 	if anti_air_share < 0.3:
 		mix["dragon"] = float(mix["dragon"]) * 3.0
 	if float(ai._player_comp_memory.get("swordsman", 0.0)) > 0.6:

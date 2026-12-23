@@ -315,6 +315,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		train_unit("engineer")
 	elif event.is_action_pressed(_Constants.INPUT_TRAIN_CRAWLER):
 		train_unit("crawler")
+	elif event.is_action_pressed(_Constants.INPUT_TRAIN_SIGNATURE):
+		if FactionManager.get_signature_unit(GameManager.Team.PLAYER) != "":
+			train_unit(FactionManager.get_signature_unit(GameManager.Team.PLAYER))
 	elif event.is_action_pressed(_Constants.INPUT_TOGGLE_VIEW):
 		_camera_helper._toggle_view()
 	elif event.is_action_pressed(_Constants.INPUT_TOGGLE_RESEARCH):

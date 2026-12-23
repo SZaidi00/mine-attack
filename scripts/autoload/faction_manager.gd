@@ -53,6 +53,12 @@ func get_faction(team: GameManager.Team) -> FactionData:
 
 
 ## Faction-modified purchase cost; base costs live in Constants.COSTS.
+## The unit only this side can train ("" without a faction).
+func get_signature_unit(team: GameManager.Team) -> String:
+	var faction: FactionData = get_faction(team)
+	return faction.signature_unit if faction != null else ""
+
+
 func get_unit_cost(team: GameManager.Team, unit_id: String) -> int:
 	var faction := get_faction(team)
 	if faction == null:

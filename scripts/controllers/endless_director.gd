@@ -101,13 +101,16 @@ static func wave_size(wave: int) -> int:
 
 
 ## Unit kinds for a wave: swordsmen first, archers from wave 2, wizards from
-## wave 4, dragons from wave 7 (every 4th slot of the mix rotates through).
-static func wave_composition(wave: int) -> Array[String]:
+## wave 4, the raiders' signature unit from wave 5, dragons from wave 7 (every
+## 4th slot of the mix rotates through).
+static func wave_composition(wave: int, signature: String = "") -> Array[String]:
 	var kinds: Array[String] = []
 	var n := wave_size(wave)
 	for i in range(n):
 		var kind := "swordsman"
-		if wave >= 7 and i % 6 == 5:
+		if wave >= 5 and signature != "" and i % 8 == 6:
+			kind = signature
+		elif wave >= 7 and i % 6 == 5:
 			kind = "dragon"
 		elif wave >= 4 and i % 4 == 3:
 			kind = "wizard"
@@ -136,7 +139,7 @@ func spawn_wave() -> int:
 	if enemy_building == null or target == null or units_root == null:
 		return 0
 	var room: int = maxi(0, _Constants.ENDLESS_MAX_LIVE - live_raiders())
-	var kinds := wave_composition(wave)
+	var kinds := wave_composition(wave, FactionManager.get_signature_unit(GameManager.Team.ENEMY))
 	var stat_mult: float = 1.0 + wave * _Constants.ENDLESS_STAT_SCALE_PER_WAVE
 	var spawned := 0
 	var unit_scene: PackedScene = enemy_building.get("unit_scene")

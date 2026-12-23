@@ -64,7 +64,7 @@ func _enemy_keep() -> Node2D:
 
 func test_every_fighter_hurts_the_keep() -> void:
 	var keep: Node2D = _enemy_keep()
-	for id: String in ["swordsman", "archer", "wizard", "dragon"]:
+	for id: String in Constants.FIGHTER_UPGRADES:
 		var dealt: int = _siege(id, keep, func() -> int: return keep._hp)
 		assert_gt(dealt, 0, id)
 
@@ -72,7 +72,7 @@ func test_every_fighter_hurts_the_keep() -> void:
 func test_every_fighter_hurts_every_structure() -> void:
 	var cell: Vector2i = _grid.world_to_grid(_enemy_keep().global_position) + Vector2i(-9, 3)
 	for kind: String in ["tower", "wall_segment", "lantern", "lumber_camp"]:
-		for id: String in ["swordsman", "archer", "wizard", "dragon"]:
+		for id: String in Constants.FIGHTER_UPGRADES:
 			var target: Structure = load("res://scenes/%s.tscn" % kind).instantiate()
 			target.team = ENEMY
 			target.global_position = _grid.grid_to_world(cell)

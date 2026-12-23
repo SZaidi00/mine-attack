@@ -87,6 +87,8 @@ func _ready() -> void:
 	_resources["dragon"] = preload("res://scripts/resources/units/dragon.tres")
 	_resources["engineer"] = preload("res://scripts/resources/units/engineer.tres")
 	_resources["crawler"] = preload("res://scripts/resources/units/crawler.tres")
+	for id: String in Constants.SIGNATURE_UNITS:
+		_resources[id] = UnitCard.data_for(id)
 	_mark_footprint_solid()
 	_add_deposit_point()
 	_connect_view_mode()
@@ -430,6 +432,9 @@ func _rebuild_rally_markers() -> void:
 func queue_unit(unit_id: String) -> bool:
 	if not _resources.has(unit_id):
 		DebugLog.log_reject("Building %d" % get_instance_id(), "queue_unit", "unknown unit_id " + unit_id)
+		return false
+	if Constants.SIGNATURE_UNITS.has(unit_id) and FactionManager.get_signature_unit(team) != unit_id:
+		DebugLog.log_reject("Building %d" % get_instance_id(), "queue_unit", "another faction's unit " + unit_id)
 		return false
 	var data: UnitData = _resources[unit_id]
 	var cost: int = get_train_cost(unit_id)

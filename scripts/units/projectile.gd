@@ -15,6 +15,8 @@ const _BURNING_GROUND_SCENE: PackedScene = preload("res://scenes/effects/burning
 @export var is_dragon_flame: bool = false
 @export var team: GameManager.Team = GameManager.Team.PLAYER
 @export var aoe_radius: float = 40.0
+## Mortar shell: flies over walls and lands where it was aimed.
+@export var is_shell: bool = false
 ## Wild dragon: the breath poisons what it hits and lights no trees.
 @export var is_poison_breath: bool = false
 ## Arcane Shot (Arcane archer): the arrow pierces through the first target
@@ -64,7 +66,7 @@ func _process(delta: float) -> void:
 		return
 	# Revamp Phase 3: walls block projectiles — an enemy wall segment in the
 	# flight path absorbs the shot.
-	for wall in get_tree().get_nodes_in_group("walls"):
+	for wall in get_tree().get_nodes_in_group("walls") if not is_shell else []:
 		if wall.team != team and wall.is_built() and wall.global_position.distance_to(global_position) <= 14.0:
 			wall.take_damage(damage)
 			queue_free()
@@ -191,7 +193,7 @@ func _impact() -> void:
 			building.call("take_damage", damage)
 	# Crystal Forge (Revamp Phase 6): wizard fireballs (not dragon breath)
 	# scorch the impact area, leaving a patch of burning ground.
-	if not is_dragon_flame and ResearchManager.has_branch(team, "crystal_forge"):
+	if not is_dragon_flame and not is_shell and ResearchManager.has_branch(team, "crystal_forge"):
 		var patch: Node2D = _BURNING_GROUND_SCENE.instantiate()
 		patch.set("team", team)
 		patch.set("radius", aoe_radius)
@@ -220,6 +222,8 @@ func _impact() -> void:
 func _draw() -> void:
 	if is_dragon_flame:
 		_draw_dragon_flame()
+	elif is_shell:
+		draw_circle(Vector2.ZERO, 5.0, Color("#2b3038"))
 	elif is_fireball:
 		var blast_size: Vector2 = _BLAST_TEXTURE.get_size()
 		draw_texture(_BLAST_TEXTURE, -blast_size / 2.0, tint)

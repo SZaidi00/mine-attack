@@ -14,6 +14,8 @@ extends Resource
 @export var highlights: Array[String] = []
 ## Unit id -> what is special about this faction's version (unit card).
 @export var unit_notes: Dictionary = {}
+## The unit only this faction can train (Constants.SIGNATURE_UNITS).
+@export var signature_unit: String = ""
 
 # Unit stat modifiers (multipliers, 1.0 = normal).
 @export var swordsman_hp_mult: float = 1.0
@@ -76,6 +78,13 @@ extends Resource
 @export var wizard_mend: bool = false
 ## Poison instead of fire: forests do not burn.
 @export var dragon_poison_breath: bool = false
+
+
+## This faction's "hp" or "dmg" multiplier for a unit; signature units have
+## none, their numbers are already their faction's own.
+func unit_mult(unit_id: String, stat: String) -> float:
+	var value: Variant = get("%s_%s_mult" % [unit_id, stat])
+	return 1.0 if value == null else float(value)
 
 
 ## Effective purchase cost for a unit type: override first, then multiplier.

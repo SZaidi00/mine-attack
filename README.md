@@ -145,6 +145,13 @@ Before each match you pick one of four factions; the enemy's faction is a hidden
 - **Industrial**: economy and production — cheaper fighters, bonus starting gold and an extra miner, faster tower building, cheaper walls, **Swarm**, **Volley**, **Supply Drop**.
 - **Wild**: fights from the forest — swordsmen **Ambush** (standing still among trees hides them, and the first hit is stronger), archers and the dragon **Poison**, wizards **Mend** their allies. Chops faster, and its cheap lumber camps grow the trees back. Digs gold slower, and fire takes its cover away.
 
+Each faction also has one unit nobody else can train (key **9**):
+
+- **Prism** (Arcane, 260 gold): a floating crystal. Its beam hits instantly, dragons included, and burns up to three times as hot the longer it stays on one target. Frail, and slow against a crowd.
+- **Mammoth** (Brute, 350): charges, throws back and stuns everyone around the target, and does far more damage to walls, towers and keeps. Slow between charges.
+- **Mortar** (Industrial, 280): the only ground unit that outranges a tower. Its shells lead walking troops, so only turning aside dodges them, and it cannot fire at anything close or flying.
+- **Treant** (Wild, 300): roots hold up to four enemies in place. It heals near trees, burns well, and leaves up to three trees where it falls.
+
 Hover the faction cards in the main menu to see the full description.
 
 ### Fog of war and vision

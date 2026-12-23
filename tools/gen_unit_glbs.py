@@ -274,6 +274,12 @@ PALETTE = {
 }
 
 
+# Per-model repaints of the shared palette (tools/gen_signature_glbs.py).
+KIND_PALETTE: dict[str, dict[str, tuple[int, int, int]]] = {}
+# Models without faction ornaments: kind -> (moving parts, height band).
+PLAIN_MODELS: dict[str, tuple[set[str], tuple[float, float]]] = {}
+
+
 def painted_atlas(kind: str) -> bytes:
     rng = random.Random(1707 + sum(ord(c) for c in kind))
     image = Image.new("RGB", (256, 256))
@@ -281,7 +287,7 @@ def painted_atlas(kind: str) -> bytes:
     tile = 64
     for slot, material in enumerate(MATERIALS):
         ox, oy = (slot % 4) * tile, (slot // 4) * tile
-        base = PALETTE[material]
+        base = KIND_PALETTE.get(kind, {}).get(material, PALETTE[material])
         for y in range(tile):
             for x in range(tile):
                 wave = 7.0 * math.sin(x * 0.17 + y * 0.07) + 5.0 * math.cos(y * 0.21 - x * 0.04)
@@ -667,6 +673,8 @@ def validate(path: Path) -> dict[str, float | int]:
         "crawler": set(),
     }.get(path.stem, humanoid_pivots)
     required = {"Body", *FACTIONS, *pivot_contract}
+    if path.stem in PLAIN_MODELS:
+        required = {"Body", *PLAIN_MODELS[path.stem][0]}
     if not required.issubset(names):
         raise ValueError(f"{path.name}: missing {sorted(required - names)}")
     if document["asset"]["version"] != "2.0" or any("uri" in image for image in document.get("images", [])):
@@ -708,6 +716,8 @@ def validate(path: Path) -> dict[str, float | int]:
     height = maximum[1] - minimum[1]
     bands = {"dragon": (0.66, 0.74), "pigeon": (0.15, 0.19), "crawler": (0.14, 0.18)}
     low, high = bands.get(path.stem, (0.34, 0.405))
+    if path.stem in PLAIN_MODELS:
+        low, high = PLAIN_MODELS[path.stem][1]
     if not low <= height <= high:
         raise ValueError(f"{path.name}: height {height:.4f} outside {low}..{high}")
     for material in document["materials"]:

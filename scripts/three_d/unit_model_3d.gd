@@ -65,6 +65,7 @@ var _logger_kit: LoggerKit3D = null
 var _wing_l: Node3D = null
 var _wing_r: Node3D = null
 var _tail: Node3D = null
+var _signature: SignatureMotion3D = null
 
 var _meshes: Array[MeshInstance3D] = []
 var _orig_materials: Dictionary = {}  # MeshInstance3D -> Array[Material] per surface
@@ -102,7 +103,7 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitModel3D:
 	m._rig.add_child(m._body)
 
 	var imported: Dictionary = {}
-	if ArtStyle3D.detail_enabled():
+	if ArtStyle3D.detail_enabled() or Constants.SIGNATURE_UNITS.has(String(m._kind)):
 		imported = UnitModelLoader.instantiate("unit_" + String(m._kind), team, prefer_skeletal)
 	if not imported.is_empty():
 		m._using_imported = true
@@ -122,6 +123,8 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitModel3D:
 		m._wing_l = pivots.get(&"WingL") as Node3D
 		m._wing_r = pivots.get(&"WingR") as Node3D
 		m._tail = pivots.get(&"Tail") as Node3D
+		if Constants.SIGNATURE_UNITS.has(String(m._kind)):
+			m._signature = SignatureMotion3D.create(m, m._body, m._kind, pivots)
 		FactionManager.faction_identified.connect(m._on_faction_identified)
 	else:
 		match m._kind:
@@ -182,6 +185,8 @@ static func _resolve_kind(data: UnitData) -> StringName:
 	if data.is_miner:
 		return &"miner"
 	var unit_id: String = data.id
+	if Constants.SIGNATURE_UNITS.has(unit_id):
+		return StringName(unit_id)
 	if unit_id == "dragon" or data.flight_altitude > 0.0:
 		return &"dragon"
 	if unit_id == "archer":
@@ -511,6 +516,8 @@ func _exit_tree() -> void:
 func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> void:
 	delta = clampf(delta, 0.0, 0.1)
 	if _dead:
+		if _signature != null:
+			_signature.stop()
 		_advance_death(delta)
 		return
 	var state: int = int(unit.get("_state"))
@@ -583,6 +590,8 @@ func sync_animation(unit: Node2D, delta: float, pos := Vector2(1e18, 1e18)) -> v
 		if use_clips:
 			_play_clip(UnitAnimationClips.IDLE)
 		_animate_idle(not use_clips)
+	if _signature != null:
+		_signature.sync(unit, delta, moved, _walk_phase)
 	_advance_clip(delta)
 
 

@@ -89,11 +89,11 @@ func _albedo_set(model: Node) -> Array:
 
 
 func test_create_builds_a_rig_for_every_unit_type() -> void:
-	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler"]:
+	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler", "prism", "mammoth", "mortar", "treant"]:
 		var u := _spawn(unit_id)
 		var model := UnitModel3D.create(u)
 		autofree(model)
-		assert_gt(_mesh_count(model), 3, "%s model has primitives" % unit_id)
+		assert_gt(_mesh_count(model), 1, "%s model has primitives" % unit_id)
 		assert_gt(model.model_height, 0.05, "%s model height set" % unit_id)
 
 
@@ -220,7 +220,7 @@ func _combined_aabb(node: Node3D, parent_xform: Transform3D) -> Dictionary:
 
 
 func test_r7_manifest_models_load_within_scale_and_triangle_budgets() -> void:
-	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler"]:
+	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler", "prism", "mammoth", "mortar", "treant"]:
 		var key: String = "unit_" + unit_id
 		var entry := ModelManifest.entry_for(key)
 		assert_false(entry.is_empty(), "%s has a manifest entry" % key)

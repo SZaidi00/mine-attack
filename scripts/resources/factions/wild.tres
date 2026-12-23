@@ -10,14 +10,16 @@ faction_name = "Wild"
 description = "The forest fights with you. Rich in timber, slow in the mines, and helpless when the trees burn."
 icon = ExtResource("2")
 menu_color = Color(0.592, 0.8, 0.227, 1)
-highlights = Array[String](["Ambush: swordsmen standing still among trees are hidden, first hit +75%", "Poison arrows and breath, healing wizards", "Chops 40% faster, camps cost 90g and replant; digs 10% slower"])
+highlights = Array[String](["Ambush: swordsmen standing still among trees are hidden, first hit +75%", "Poison arrows and breath, healing wizards", "Chops 40% faster, camps cost 90g and replant; digs 10% slower", "Signature unit: Treant, roots enemies in place"])
 unit_notes = {
 "archer": "Poison: its arrows keep hurting for 4 seconds, and a poisoned unit cannot heal.",
 "dragon": "Breathes poison instead of fire, so it does not burn forests.",
 "miner": "Chops faster and carries more timber, but digs gold slower.",
 "swordsman": "Ambush: hidden while standing still among trees. The first hit from hiding deals 75% more.",
+"treant": "Roots hold up to four enemies in place. Heals near trees, and leaves a small grove where it falls.",
 "wizard": "Mend: heals up to three wounded allies nearby every 3 seconds."
 }
+signature_unit = "treant"
 archer_dmg_mult = 0.9
 wizard_dmg_mult = 0.9
 dragon_dmg_mult = 0.85
