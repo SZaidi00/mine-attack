@@ -71,9 +71,17 @@ var _rear_z: float = 0.0
 var _large_forms: Node3D
 var _details: Node3D
 var _vertex_material: StandardMaterial3D
-## Peaks bucketed by whole world units (Vector2i(x, z)), so height samples
-## only test the few peaks that can reach them.
+## Peaks bucketed by whole world units (Vector2i(x, z) -> PackedInt32Array of
+## indices into the flat _peak_* tables), so height samples only test the few
+## peaks that can reach them.
 var _peak_buckets: Dictionary = {}
+var _peak_x := PackedFloat64Array()
+var _peak_z := PackedFloat64Array()
+var _peak_radius := PackedFloat64Array()
+var _peak_height := PackedFloat64Array()
+var _peak_arms := PackedFloat64Array()
+var _peak_phase := PackedFloat64Array()
+var _no_peaks := PackedInt32Array()
 ## Chamfer distance (in cells) from each field cell to the nearest valley
 ## cell, row-major over _field_origin / _field_size.
 var _field := PackedFloat32Array()
@@ -94,6 +102,13 @@ func setup(grid: GridWorld) -> void:
 		child.free()
 	layout_log.clear()
 	_peak_buckets.clear()
+	# (Packed arrays are values: clear each member, not a loop copy.)
+	_peak_x.clear()
+	_peak_z.clear()
+	_peak_radius.clear()
+	_peak_height.clear()
+	_peak_arms.clear()
+	_peak_phase.clear()
 	detail_log.clear()
 	foreground_log.clear()
 	_large_forms = Node3D.new()
@@ -321,13 +336,24 @@ func _place_peaks(min_x: float, max_x: float) -> void:
 				"layer": layer, "x": px, "z": pz, "height": height, "radius": radius,
 				"arms": arms, "phase": phase, "front_z": pz + radius, "back_z": pz - radius,
 			})
+			# Flat peak table for height_at (perf: no Dictionary reads per
+			# sample); doubles, so heights match the layout_log values.
+			var peak_index := _peak_x.size()
+			_peak_x.append(px)
+			_peak_z.append(pz)
+			_peak_radius.append(radius)
+			_peak_height.append(height)
+			_peak_arms.append(float(arms))
+			_peak_phase.append(phase)
 			var reach := radius * 1.3
 			for bx in range(floori(px - reach), floori(px + reach) + 1):
 				for bz in range(floori(pz - reach), floori(pz + reach) + 1):
 					var key := Vector2i(bx, bz)
 					if not _peak_buckets.has(key):
-						_peak_buckets[key] = []
-					(_peak_buckets[key] as Array).append(layout_log.back())
+						_peak_buckets[key] = PackedInt32Array()
+					var bucket: PackedInt32Array = _peak_buckets[key]
+					bucket.append(peak_index)
+					_peak_buckets[key] = bucket
 		z += PEAK_SPACING
 
 
@@ -335,27 +361,31 @@ func _place_peaks(min_x: float, max_x: float) -> void:
 ## cells; outside, a steep foot that climbs over the fog layer within about a
 ## cell, foothills, and the peak field (low in front of the board).
 func height_at(x: float, z: float) -> float:
-	var dist := valley_distance(x, z)
+	return _height_at_dist(x, z, valley_distance(x, z))
+
+
+## height_at() for a point whose valley_distance() the caller already has.
+func _height_at_dist(x: float, z: float, dist: float) -> float:
 	if dist <= 0.0:
 		return GROUND_Y + BOARD_LIFT - 0.08
 	var wx := x + _warp.get_noise_2d(x, z) * 0.55
 	var wz := z + _warp.get_noise_2d(x + 91.0, z - 37.0) * 0.55
 	var best := 0.0
 	var second := 0.0
-	for peak: Dictionary in _peak_buckets.get(Vector2i(floori(wx), floori(wz)), []):
-		var radius: float = peak["radius"]
-		var dx: float = wx - float(peak["x"])
+	for k: int in _peak_buckets.get(Vector2i(floori(wx), floori(wz)), _no_peaks):
+		var radius: float = _peak_radius[k]
+		var dx: float = wx - _peak_x[k]
 		if absf(dx) > radius * 1.3:
 			continue
-		var dz: float = wz - float(peak["z"])
+		var dz: float = wz - _peak_z[k]
 		if absf(dz) > radius * 1.3:
 			continue
 		# Ridge arms: the footprint bulges along a few spurs per peak.
-		var reach := radius * (1.0 + 0.24 * cos(atan2(dz, dx) * float(peak["arms"]) + float(peak["phase"])))
+		var reach := radius * (1.0 + 0.24 * cos(atan2(dz, dx) * _peak_arms[k] + _peak_phase[k]))
 		var t := 1.0 - sqrt(dx * dx + dz * dz) / reach
 		if t <= 0.0:
 			continue
-		var h: float = float(peak["height"]) * pow(t, 1.15)
+		var h: float = _peak_height[k] * pow(t, 1.15)
 		if h > best:
 			second = best
 			best = h
@@ -399,6 +429,7 @@ func _build_massif(min_x: float, max_x: float) -> void:
 	var rows := int(ceil((z0 - (_rear_z - MASSIF_DEPTH)) / step))
 	var points: Array[PackedVector3Array] = []
 	var inside: Array[PackedByteArray] = []
+	_begin_point_colors((rows + 1) * (cols + 1))
 	for row in range(rows + 1):
 		var line := PackedVector3Array()
 		line.resize(cols + 1)
@@ -409,10 +440,27 @@ func _build_massif(min_x: float, max_x: float) -> void:
 			var id := Vector2i(col, row)
 			var px := x0 + col * step + (ArtStyle3D.cell_hash(id, 611) - 0.5) * step * 0.45
 			var pz := z0 - row * step + (ArtStyle3D.cell_hash(id, 612) - 0.5) * step * 0.45
-			line[col] = Vector3(px, height_at(px, pz), pz)
-			flags[col] = 1 if valley_distance(px, pz) < -CELL_WORLD * 0.4 else 0
+			# Perf: one valley-distance sample per lattice point serves the
+			# height, the under-the-board flag and the colour inputs.
+			var dist := valley_distance(px, pz)
+			var point := Vector3(px, _height_at_dist(px, pz, dist), pz)
+			line[col] = point
+			flags[col] = 1 if dist < -CELL_WORLD * 0.4 else 0
+			# Quads wholly under the board are skipped, so their corners need
+			# no colour inputs (the whole board interior, about a sixth of
+			# the lattice).
+			if not flags[col] or row == 0 or col == 0 or row == rows or col == cols:
+				_store_point_color(row * (cols + 1) + col, point, dist)
 		points.append(line)
 		inside.append(flags)
+	# Interior corners of skipped quads may still border a kept quad.
+	for row in range(1, rows):
+		for col in range(1, cols):
+			if inside[row][col] and not (inside[row - 1][col - 1] and inside[row - 1][col] and inside[row - 1][col + 1] \
+					and inside[row][col - 1] and inside[row][col + 1] \
+					and inside[row + 1][col - 1] and inside[row + 1][col] and inside[row + 1][col + 1]):
+				var p := points[row][col]
+				_store_point_color(row * (cols + 1) + col, p, valley_distance(p.x, p.z))
 	var normals: Array[PackedVector3Array] = []
 	for row in range(rows + 1):
 		var line := PackedVector3Array()
@@ -422,6 +470,7 @@ func _build_massif(min_x: float, max_x: float) -> void:
 			var ez := points[maxi(row - 1, 0)][col] - points[mini(row + 1, rows)][col]
 			line[col] = ez.cross(ex).normalized()
 		normals.append(line)
+	var stride := cols + 1
 	for block_row in range(0, rows, MASSIF_BLOCK):
 		for block_col in range(0, cols, MASSIF_BLOCK):
 			var verts := PackedVector3Array()
@@ -436,9 +485,12 @@ func _build_massif(min_x: float, max_x: float) -> void:
 					var b := Vector2i(col + 1, row)
 					var c := Vector2i(col + 1, row + 1)
 					var d := Vector2i(col, row + 1)
-					var tris := [[a, d, c], [a, c, b]] if (col + row) % 2 == 0 else [[a, d, b], [b, d, c]]
-					for tri in tris:
-						_add_facet(points, normals, tri, verts, norms, colors)
+					if (col + row) % 2 == 0:
+						_add_facet(points, normals, stride, a, d, c, verts, norms, colors)
+						_add_facet(points, normals, stride, a, c, b, verts, norms, colors)
+					else:
+						_add_facet(points, normals, stride, a, d, b, verts, norms, colors)
+						_add_facet(points, normals, stride, b, d, c, verts, norms, colors)
 			if verts.is_empty():
 				continue
 			var arrays := []
@@ -453,24 +505,100 @@ func _build_massif(min_x: float, max_x: float) -> void:
 			ridge.mesh = mesh
 			ridge.set_material_override(_vertex_material)
 			_large_forms.add_child(ridge)
+	_end_point_colors()
 
 
-func _add_facet(points: Array[PackedVector3Array], normals: Array[PackedVector3Array], tri: Array,
+func _add_facet(points: Array[PackedVector3Array], normals: Array[PackedVector3Array], stride: int,
+		ia: Vector2i, ib: Vector2i, ic: Vector2i,
 		verts: PackedVector3Array, norms: PackedVector3Array, colors: PackedColorArray) -> void:
-	var a: Vector3 = points[tri[0].y][tri[0].x]
-	var b: Vector3 = points[tri[1].y][tri[1].x]
-	var c: Vector3 = points[tri[2].y][tri[2].x]
+	var a: Vector3 = points[ia.y][ia.x]
+	var b: Vector3 = points[ib.y][ib.x]
+	var c: Vector3 = points[ic.y][ic.x]
 	var face := (c - a).cross(b - a).normalized()
 	if face.y < 0.0:
 		face = -face
-	var shade := ArtStyle3D.cell_hash(tri[0], 613 + (tri[1] as Vector2i).x % 2)
-	for id: Vector2i in tri:
+	var shade := ArtStyle3D.cell_hash(ia, 613 + ib.x % 2)
+	for id: Vector2i in [ia, ib, ic]:
 		verts.append(points[id.y][id.x])
 		var smooth_normal: Vector3 = normals[id.y][id.x]
 		norms.append(face.lerp(smooth_normal, NORMAL_SMOOTHING).normalized())
 		# Snow follows the land (smooth normal), with a slight facet lean so
 		# the snow line breaks along facets.
-		colors.append(_ground_color(points[id.y][id.x], smooth_normal.lerp(face, 0.35), shade))
+		colors.append(_point_color(id.y * stride + id.x, smooth_normal.lerp(face, 0.35).y, shade))
+
+
+## Massif colouring, split for load time (perf pass, 2026-12): everything in
+## _ground_color() that depends only on the lattice point (valley distance,
+## noise bands, palette lerps) is stored once per point here; _point_color()
+## finishes it per facet corner with the facet's normal and shade. The split
+## does the same float operations in the same order, so the colours match
+## _ground_color() exactly (tests/test_perf_mountain.gd).
+var _pc_rock := PackedColorArray()
+var _pc_snow := PackedColorArray()
+var _pc_basalt := PackedColorArray()
+## Per point: height, snow line, field->mountain mix, volcano weight, scorch
+## mix, gully snow factor, haze (PC_STRIDE floats each).
+var _pc_vals := PackedFloat64Array()
+const PC_STRIDE: int = 7
+var _pc_field := Color()
+var _pc_haze := Color()
+var _pc_snow_shadow := Color()
+
+
+func _begin_point_colors(count: int) -> void:
+	_pc_rock.resize(count)
+	_pc_snow.resize(count)
+	_pc_basalt.resize(count)
+	_pc_vals.resize(count * PC_STRIDE)
+	_pc_field = snowfield_color()
+	_pc_snow_shadow = MapTheme3D.color("snow_shadow")
+	_pc_haze = MapTheme3D.color("night").lerp(_pc_snow_shadow, 0.12)
+
+
+func _end_point_colors() -> void:
+	_pc_rock = PackedColorArray()
+	_pc_snow = PackedColorArray()
+	_pc_basalt = PackedColorArray()
+	_pc_vals = PackedFloat64Array()
+
+
+func _store_point_color(i: int, point: Vector3, dist: float) -> void:
+	var height := point.y - GROUND_Y - BOARD_LIFT - _foot(dist) * 0.6
+	var band := 0.5 + 0.5 * sin(point.y * 7.0 + _warp.get_noise_2d(point.x, point.z) * 3.0)
+	_pc_rock[i] = ArtStyle3D.PALETTE.rock.lerp(ArtStyle3D.PALETTE.steel, 0.1 + 0.4 * band)
+	_pc_snow[i] = _pc_snow_shadow.lerp(MapTheme3D.color("snow"), smoothstep(0.8, 2.4, height))
+	var o := i * PC_STRIDE
+	_pc_vals[o] = height
+	_pc_vals[o + 1] = 1.3 + 0.35 * _warp.get_noise_2d(point.x * 1.7, point.z * 1.7)
+	_pc_vals[o + 2] = smoothstep(0.2, 0.62, height)
+	var vc := volcano_center()
+	var vd := Vector2(point.x - vc.x, point.z - vc.z).length()
+	var vol := 1.0 - smoothstep(VOLCANO_RADIUS * 0.5, VOLCANO_RADIUS * 1.02, vd)
+	_pc_vals[o + 3] = vol
+	if vol > 0.0:
+		_pc_basalt[i] = Color(0.17, 0.145, 0.15).lerp(Color(0.26, 0.22, 0.22), band * 0.6)
+		_pc_vals[o + 4] = smoothstep(VOLCANO_RADIUS * 0.22, CRATER_RADIUS, vd) * 0.75
+		var gully := 0.5 + 0.5 * sin(atan2(point.z - vc.z, point.x - vc.x) * 11.0 + _warp.get_noise_2d(point.x * 2.0, point.z * 2.0) * 2.0)
+		_pc_vals[o + 5] = smoothstep(0.55, 0.9, gully) * (1.0 - smoothstep(0.9, 1.9, height))
+	_pc_vals[o + 6] = smoothstep(4.0, MASSIF_DEPTH, dist) * 0.45
+
+
+func _point_color(i: int, normal_y: float, shade: float) -> Color:
+	var o := i * PC_STRIDE
+	var height: float = _pc_vals[o]
+	var line: float = _pc_vals[o + 1]
+	var rock: Color = _pc_rock[i].darkened(0.14 * shade)
+	var cover := smoothstep(line - 0.18, line + 0.3, height + (normal_y - 0.62) * 1.5)
+	var mountain := rock.lerp(_pc_snow[i], clampf(cover, 0.0, 1.0))
+	var color := _pc_field.lerp(mountain, _pc_vals[o + 2])
+	var vol: float = _pc_vals[o + 3]
+	if vol > 0.0:
+		var basalt: Color = _pc_basalt[i].darkened(0.2 * shade)
+		basalt = basalt.lerp(Color(0.34, 0.16, 0.1), _pc_vals[o + 4])
+		var snow_low: float = _pc_vals[o + 5] * smoothstep(0.75, 0.95, normal_y + 0.25)
+		basalt = basalt.lerp(_pc_snow_shadow, snow_low * 0.85)
+		color = color.lerp(basalt, vol)
+	return color.lerp(_pc_haze, _pc_vals[o + 6])
 
 
 ## Snow caps the summits and settles on gentle ground; steep flanks below the

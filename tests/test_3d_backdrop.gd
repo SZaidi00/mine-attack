@@ -124,3 +124,26 @@ func test_volcano_erupts_lava_down_its_channels_and_cools() -> void:
 	volcano.flow_progress = 0.0
 	volcano.heat = 0.0
 	volcano.heat_front = 0.0
+
+
+# Perf pass (mountain valley): the massif's split colouring (per-point inputs
+# + per-corner finish) must reproduce the reference _ground_color() exactly.
+func test_split_massif_colors_match_reference() -> void:
+	var backdrop := _backdrop()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	backdrop._begin_point_colors(1)
+	var checked := 0
+	for i in range(400):
+		var x := rng.randf_range(GridWorld.X_MIN * 0.32 - 10.0, (GridWorld.X_MAX + 1) * 0.32 + 10.0)
+		var z := rng.randf_range(GridWorld.SURFACE_TOP * 0.32 - 20.0, 6.0)
+		var point := Vector3(x, backdrop.height_at(x, z), z)
+		var normal_y := rng.randf_range(0.2, 1.0)
+		var shade := rng.randf()
+		backdrop._store_point_color(0, point, backdrop.valley_distance(point.x, point.z))
+		var fast: Color = backdrop._point_color(0, normal_y, shade)
+		var reference: Color = backdrop._ground_color(point, Vector3(0.0, normal_y, 0.0), shade)
+		assert_true(fast.is_equal_approx(reference), "split colour matches at %s" % point)
+		checked += 1
+	backdrop._end_point_colors()
+	assert_eq(checked, 400)
