@@ -976,6 +976,24 @@ const LAYER_TILE_HP: Dictionary = {
 	5: 100, 6: 100, 7: 100
 }
 
+# ─── AI: WHICH RIVAL TO FIGHT (three sides, AIRival) ───
+const RIVAL_COMMIT_SEC: float = 60.0       # a choice stands at least this long
+const RIVAL_SWITCH_MARGIN: float = 0.15    # the other one must score this much higher
+const RIVAL_WEIGHT_STRENGTH: float = 1.0   # share of the fighters seen
+const RIVAL_WEIGHT_WEAK_KEEP: float = 0.8  # share of the keep's hit points gone
+const RIVAL_WEIGHT_REVENGE: float = 0.5    # share of the damage we took lately
+const RIVAL_WEIGHT_DOGPILE: float = 0.6    # share of the other rival's army at its gates
+const RIVAL_LEADER_SHARE: float = 0.65     # this strong: no mercy, dogpile or not
+const RIVAL_STRENGTH_FADE: float = 0.99    # per second without a look at the army
+const RIVAL_SIEGE_MIN_UNITS: int = 3
+const RIVAL_GRUDGE_SEC: float = 60.0       # damage counts for revenge about this long
+
+# Crater gold: part of the crew goes for it once the mine is manned, and comes
+# home when enemy fighters were seen near it.
+const ENEMY_CRATER_CREW_SHARE: float = 0.34
+const ENEMY_CRATER_MIN_CREW: int = 4
+const ENEMY_CRATER_DANGER_CELLS: float = 14.0
+
 # ─── MAP / GRID ───
 const GRID_X_MIN: int = -70
 const GRID_X_MAX: int = 70

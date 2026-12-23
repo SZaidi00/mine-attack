@@ -27,6 +27,8 @@ var _round := false
 var _sides: Array[GameManager.Team] = []
 ## Side -> second it was knocked out.
 var _out: Dictionary = {}
+## Side -> [[second, rival it turned on], ...].
+var _fought: Array[Array] = [[], [], []]
 var _timeline: bool = false
 var _samples: Array = []
 var _next_sample: float = 0.0
@@ -97,6 +99,7 @@ func _next() -> void:
 	_built = [{}, {}, {}]
 	_first = [{}, {}, {}]
 	_out = {}
+	_fought = [[], [], []]
 	_finishing = false
 	_samples = []
 	_next_sample = 60.0
@@ -179,6 +182,9 @@ func _track(t: int) -> void:
 		var foe: Node2D = _base(other)
 		if other != t and foe != null and int(foe.get("_hp")) < int(foe.get("max_hp")) and not _first[t].has("hit_keep"):
 			_first[t]["hit_keep"] = now
+	if _round and not t in GameManager.fallen_teams \
+			and (_fought[t].is_empty() or _fought[t][-1][1] != GameManager.rival_of(t)):
+		_fought[t].append([now, GameManager.rival_of(t)])
 	if t in GameManager.fallen_teams and not _out.has(t):
 		_out[t] = now
 
@@ -238,10 +244,20 @@ func _finish(winner: String, timeout: bool) -> void:
 		"built": _per_side(_built_counts), "first": _first,
 		"timeline": _samples,
 		"out": _out,
+		"fought": _fought if _round else [],
+		"crater_left": _crater_left(),
 		"slots": (GridWorld.layout as RoundMap).mine_slots if _round else [],
 		"wall_ms": Time.get_ticks_msec() - _began,
 	}))
 	_teardown.call_deferred()
+
+
+func _crater_left() -> int:
+	var left: int = 0
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	for rock in GridWorld.layout.surface_gold():
+		left += grid.get_cell(rock).coin_remaining
+	return left
 
 
 func _per_side(what: Callable) -> Array:

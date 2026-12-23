@@ -168,7 +168,7 @@ func _sample_player_composition() -> void:
 func _apply_aggression_behavior() -> void:
 	match ai._aggression_level:
 		"push":
-			# While pushing, check for a launch every frame instead of waiting
+			# While pushing, keep checking for a launch instead of waiting
 			# for the 18s wave tick — a gathered army marches immediately.
 			ai._combat._launch_wave_if_ready()
 			# Also attempt wall breach if miners have run out of accessible tiles.
@@ -296,10 +296,10 @@ func _run_harassment() -> void:
 		return a.global_position.distance_squared_to(camp) < b.global_position.distance_squared_to(camp))
 	var raid_count: int = mini(AIEliteTactics.raid_size(), free_fighters.size())
 	var building: Node2D = ai._combat._get_building()
-	var inward: float = signf(building.global_position.x - camp.x) if building != null else 1.0
+	var spread: Vector2 = (building.global_position - camp).normalized() * 40.0 if building != null else Vector2(40.0, 0.0)
 	for i in range(raid_count):
 		var raider: Unit = free_fighters[i]
-		raider.move_to(camp + Vector2(inward * float(i) * 40.0, 0.0))
+		raider.move_to(camp + spread * i)
 		if raider._state == Unit.State.MOVE:
 			ai._raiders.append(raider)
 	if not ai._raiders.is_empty():
@@ -367,7 +367,7 @@ func _disband_raid(send_home: bool) -> void:
 func _raid_camp_point() -> Vector2:
 	var entry: Node2D = null
 	for e in ai.get_tree().get_nodes_in_group("mine_entries"):
-		if e.get("team") != ai.team:
+		if e.get("team") == GameManager.rival_of(ai.team):
 			entry = e
 			break
 	var building: Node2D = ai._combat._get_enemy_building()
@@ -441,6 +441,7 @@ func _simulate_combat(duration: float = -1.0) -> float:
 		duration = _Constants.ENEMY_COMBAT_SIM_DURATION
 	var ai_army: Array = []
 	var player_army: Array = []
+	var their_team: GameManager.Team = GameManager.rival_of(ai.team)
 	for unit in ai.get_tree().get_nodes_in_group("units"):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
@@ -453,12 +454,14 @@ func _simulate_combat(duration: float = -1.0) -> float:
 		}
 		if unit.team == ai.team:
 			ai_army.append(bucket)
-		else:
+		elif unit.team == their_team:
 			player_army.append(bucket)
 	for tower in ai.get_tree().get_nodes_in_group("towers"):
 		if not tower.is_built():
 			continue  # invulnerable while under construction — no combat weight
 		if tower.team != ai.team:
+			if tower.team != their_team:
+				continue
 			if ai._grid == null or not ai._grid.is_remembered_by(ai.team, tower.global_position):
 				continue  # never scouted: the AI honestly doesn't know it's there
 		var tower_bucket: Dictionary = {

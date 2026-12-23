@@ -158,6 +158,8 @@ func _nearest_structure(unit: Unit, group: String, radius: float) -> Node2D:
 	for s in ai.get_tree().get_nodes_in_group(group):
 		if s.get("team") == ai.team or not s.has_method("is_built") or not s.is_built():
 			continue
+		if radius == INF and s.get("team") != GameManager.rival_of(ai.team):
+			continue  # no crossing the map for a tower of the wrong rival
 		if not ai._grid.is_remembered_by(ai.team, s.global_position):
 			continue
 		var d2: float = unit.global_position.distance_squared_to(s.global_position)

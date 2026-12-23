@@ -203,6 +203,7 @@ func hit_stop(scale: float, duration_sec: float) -> void:
 ## The sides playing this match, and those already knocked out of it.
 var teams: Array[Team] = [Team.PLAYER, Team.ENEMY]
 var fallen_teams: Array[Team] = []
+var _rivals: Dictionary = {}
 
 
 ## Everyone `team` fights: all other sides still standing.
@@ -214,10 +215,17 @@ func enemies_of(team: Team) -> Array[Team]:
 	return out
 
 
-## The one opponent an AI measures itself against.
+## The one opponent an AI marches on and measures itself against. With three
+## sides that is its commander's choice (AIRival).
 func rival_of(team: Team) -> Team:
 	var enemies: Array[Team] = enemies_of(team)
+	if _rivals.get(team, team) in enemies:
+		return _rivals[team]
 	return enemies[0] if not enemies.is_empty() else team
+
+
+func set_rival(team: Team, rival: Team) -> void:
+	_rivals[team] = rival
 
 
 func team_color(team: Team) -> Color:
@@ -341,6 +349,7 @@ func is_ai_team(team: Team) -> bool:
 func reset() -> void:
 	game_active = true
 	fallen_teams.clear()
+	_rivals.clear()
 	match_time = 0.0
 	_slowmo_end_msec = -1
 	_hitstop_end_msec = -1

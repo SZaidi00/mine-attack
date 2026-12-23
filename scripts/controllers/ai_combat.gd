@@ -131,7 +131,7 @@ func _wave_structure_assignments(free_count: int) -> Dictionary:
 	for group: StringName in Structure.GROUPS:
 		var found: Array = []
 		for s in ai.get_tree().get_nodes_in_group(group):
-			if s.get("team") == ai.team or not s.is_built():
+			if s.get("team") != GameManager.rival_of(ai.team) or not s.is_built():
 				continue
 			if not ai._grid.is_remembered_by(ai.team, s.global_position):
 				continue
@@ -257,7 +257,7 @@ func _get_building() -> Node2D:
 
 func _get_enemy_building() -> Node2D:
 	for b in ai.get_tree().get_nodes_in_group("buildings"):
-		if b.get("team") != ai.team:
+		if b.get("team") == GameManager.rival_of(ai.team) and b.get("team") != ai.team:
 			return b
 	return null
 

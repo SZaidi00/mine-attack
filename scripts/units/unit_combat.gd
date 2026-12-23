@@ -94,6 +94,7 @@ func take_damage(amount: int, attacker: Node2D = null, environmental: bool = fal
 		var attacker_team = attacker.get("team")
 		if attacker_team != null:
 			MatchStats.record_damage(attacker_team, amount)
+			AIBeliefSystem.note_damage(unit.team, attacker_team, amount)
 	_notify_player_threat(attacker, amount, environmental)
 	if not environmental:
 		# Only combat damage feeds the incoming-DPS window — cave-ins and lava
