@@ -245,7 +245,7 @@ func _player_fog_at(world_pos: Vector2) -> int:
 
 
 func _draw_dot(map_pos: Vector2, team: Variant, radius: float) -> void:
-	var color: Color = UIThemeTokens.COLOR_PLAYER if team == GameManager.Team.PLAYER else UIThemeTokens.COLOR_ENEMY
+	var color: Color = UIThemeTokens.team_color(team)
 	draw_rect(Rect2(map_pos - Vector2.ONE * radius * 0.5, Vector2.ONE * radius), color, true)
 
 

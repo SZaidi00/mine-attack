@@ -386,7 +386,7 @@ func _run_radio() -> void:
 	var enemy_ai: Node = get_node_or_null("/root/Main/AIController")
 	if enemy_ai != null and _enemy_wave_in_sight():
 		_announce_wave(enemy_ai, "Enemy wave coming in. Hold the line")
-	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+	for team in GameManager.teams:
 		var building := keep(team)
 		if building == null:
 			continue
@@ -415,7 +415,7 @@ func _announce_wave(ai: Node, text: String) -> void:
 func _enemy_wave_in_sight() -> bool:
 	var count: int = 0
 	for u: Unit in Unit.roster(get_tree()):
-		if u.team == GameManager.Team.ENEMY and u.data.is_fighter and u.visible:
+		if u.team != GameManager.Team.PLAYER and u.data.is_fighter and u.visible:
 			count += 1
 	return count >= 3
 

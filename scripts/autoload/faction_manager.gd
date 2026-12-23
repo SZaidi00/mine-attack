@@ -18,21 +18,31 @@ const FACTIONS: Dictionary = {
 
 ## Cells around the enemy building a scout must reach to identify its faction.
 const IDENTIFY_RANGE_CELLS: float = 8.0
+const ANYBODY: int = -1
 
 var player_faction_id: String = ""
 var enemy_faction_id: String = ""
 var third_faction_id: String = ""
 
-var _identified: Dictionary = GameManager.per_team(false)
+## Team -> the sides that have scouted it (a set).
+var _identified: Dictionary = GameManager.per_team({})
 
 
 func set_player_faction(faction_id: String) -> void:
 	player_faction_id = faction_id
 
 
-## The AI's faction is a hidden random pick each match.
+## The AI's faction is a hidden random pick each match. With three sides every
+## faction is on the map once, so only which rival is which stays hidden.
 func pick_random_enemy_faction() -> void:
-	enemy_faction_id = FACTIONS.keys()[randi() % FACTIONS.size()]
+	if not GameManager.Team.THIRD in GameManager.teams:
+		enemy_faction_id = FACTIONS.keys()[randi() % FACTIONS.size()]
+		return
+	var others: Array = FACTIONS.keys()
+	others.erase(player_faction_id)
+	others.shuffle()
+	enemy_faction_id = others[0]
+	third_faction_id = others[1]
 
 
 func get_faction(team: GameManager.Team) -> FactionData:
@@ -95,20 +105,28 @@ func get_structure_limit(team: GameManager.Team, kind: String) -> int:
 	return 0
 
 
-## Hidden information: the opponent's faction is only revealed by scouting
-## (a unit getting within IDENTIFY_RANGE_CELLS of the enemy building).
-func is_faction_identified(team: GameManager.Team) -> bool:
-	return _identified[team]
+## Hidden information: a side's faction is only revealed by scouting (a unit
+## getting within IDENTIFY_RANGE_CELLS of its keep), and only to the side that
+## scouted. Without `by`, the answer is the human's view: does the player know
+## `team`, or for the player's own side, does anybody.
+func is_faction_identified(team: GameManager.Team, by: int = ANYBODY) -> bool:
+	var known_to: Dictionary = _identified[team]
+	if by != ANYBODY:
+		return known_to.has(by)
+	if team == GameManager.Team.PLAYER:
+		return not known_to.is_empty()
+	return known_to.has(GameManager.Team.PLAYER)
 
 
-func identify_faction(team: GameManager.Team) -> void:
-	if _identified[team]:
-		return
-	_identified[team] = true
-	faction_identified.emit(team)
+## Without `by`, every side learns it.
+func identify_faction(team: GameManager.Team, by: int = ANYBODY) -> void:
+	var known: bool = is_faction_identified(team)
+	for side in GameManager.teams:
+		if side != team and (by == ANYBODY or by == side):
+			_identified[team][side] = true
+	if not known and is_faction_identified(team):
+		faction_identified.emit(team)
 
 
-## Per-match state. Faction picks survive (same pattern as GameManager
-## difficulty); only the scouting knowledge resets.
 func reset() -> void:
-	_identified = GameManager.per_team(false)
+	_identified = GameManager.per_team({})

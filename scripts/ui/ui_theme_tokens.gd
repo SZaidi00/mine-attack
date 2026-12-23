@@ -103,6 +103,16 @@ static func apply_colorblind_palette(enabled: bool) -> void:
 		COLOR_VICTORY = COLOR_VICTORY_DEFAULT
 
 
+## A side's color in the interface, the colorblind swap included.
+static func team_color(team: int) -> Color:
+	match team:
+		GameManager.Team.PLAYER:
+			return COLOR_PLAYER
+		GameManager.Team.ENEMY:
+			return COLOR_ENEMY
+	return Color("#F7EE8A") if SettingsManager.get_colorblind() else GameManager.COLOR_THIRD
+
+
 static func apply_display_font(control: Control) -> void:
 	control.add_theme_font_override("font", DISPLAY_FONT)
 

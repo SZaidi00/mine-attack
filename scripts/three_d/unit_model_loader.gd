@@ -103,8 +103,8 @@ static func instantiate(key: String, team: int = GameManager.Team.PLAYER, allow_
 
 static func apply_faction(instance: Node3D, team: int, accent_mats: Array[Material]) -> void:
 	var faction_name := ""
-	var identified := team != GameManager.Team.ENEMY \
-		or FactionManager.is_faction_identified(GameManager.Team.ENEMY)
+	var identified := team == GameManager.Team.PLAYER \
+		or FactionManager.is_faction_identified(team)
 	var faction: Resource = FactionManager.get_faction(team)
 	if identified and faction != null:
 		faction_name = str(faction.get("faction_id")).capitalize()

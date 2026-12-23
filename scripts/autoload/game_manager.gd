@@ -103,7 +103,11 @@ var _cached_modifiers_key: String = ""
 var game_speed: float = 1.0
 # The AI's opener for the current match (key into AI_OPENERS). "balanced" is
 # the neutral default; real matches reroll it via roll_ai_opener().
-var ai_opener: String = "balanced"
+var ai_opener: String:
+	get: return openers[Team.ENEMY]
+	set(value): openers[Team.ENEMY] = value
+## Every side's opener; ai_opener and friendly_opener name two of them.
+var openers: Dictionary = {Team.PLAYER: "balanced", Team.ENEMY: "balanced", Team.THIRD: "balanced"}
 # Map seed for the next/current match. -1 means "roll a fresh seed when the
 # match scene loads". A user-typed seed sets map_seed_locked so Play Again
 # replays the same map; unlocked matches re-roll per match (see hud.gd).
@@ -137,7 +141,9 @@ var endless_survived: float = 0.0
 var first_person_mode: bool = false
 # The PLAYER-side commander's opener in first-person mode (ai_opener stays the
 # enemy's); rolled together with it by roll_ai_opener().
-var friendly_opener: String = "balanced"
+var friendly_opener: String:
+	get: return openers[Team.PLAYER]
+	set(value): openers[Team.PLAYER] = value
 # War clock level (0-4, WarClock.Phase), driven by FirstPersonDirector and
 # cleared by reset(). 0 everywhere else, so other modes never escalate.
 var war_level: int = 0
@@ -222,6 +228,12 @@ func team_color(team: Team) -> Color:
 	return [COLOR_PLAYER, COLOR_ENEMY, COLOR_THIRD][team]
 
 
+## Whose 2D drawings a side uses. Only two sets exist; every side but the
+## player's looks hostile, and the 3D view recolors the third one.
+func art_side(team: Team) -> Team:
+	return Team.PLAYER if team == Team.PLAYER else Team.ENEMY
+
+
 ## Scene-tree group of a side's units, also its key in match logs.
 func team_key(team: Team) -> String:
 	return ["player", "enemy", "third"][team]
@@ -288,9 +300,9 @@ func reset_after_scene_switch() -> void:
 ## the main menu's Play flow and after every restart/quit scene switch, so no
 ## two matches play out identically; tests keep the "balanced" default.
 func roll_ai_opener() -> void:
-	ai_opener = _roll_opener_for(Team.ENEMY)
-	if first_person_mode:
-		friendly_opener = _roll_opener_for(Team.PLAYER)
+	for team in teams:
+		if is_ai_team(team):
+			openers[team] = _roll_opener_for(team)
 	DebugLog.log_command("GameManager", "roll_ai_opener", ai_opener)
 
 
@@ -311,7 +323,7 @@ func _roll_opener_for(team: Team) -> String:
 
 ## The opener a team's commander is playing.
 func get_ai_opener(team: Team = Team.ENEMY) -> String:
-	return friendly_opener if team == Team.PLAYER else ai_opener
+	return openers[team]
 
 
 ## The active opener's effect table (see AI_OPENERS).
@@ -319,11 +331,11 @@ func get_ai_opener_data(team: Team = Team.ENEMY) -> Dictionary:
 	return AI_OPENERS.get(get_ai_opener(team), AI_OPENERS["balanced"])
 
 
-## True when an AI commander runs this team: always the enemy, and the
+## True when an AI commander runs this team: always the others, and the
 ## player's own side too in first-person mode. Rate scaling (income, training,
 ## retaliation) keys off this so two commanders fight on equal terms.
 func is_ai_team(team: Team) -> bool:
-	return team == Team.ENEMY or first_person_mode
+	return team != Team.PLAYER or first_person_mode
 
 
 func reset() -> void:
@@ -488,7 +500,7 @@ func get_ai_coin_multiplier(team: Team = Team.ENEMY) -> float:
 	var mult: float = get_difficulty_modifiers().coin
 	if first_person_mode:
 		mult *= float(Constants.FP_WAR_INCOME_MULT[war_level])
-		if team == Team.ENEMY:
+		if team != Team.PLAYER:
 			mult *= float(Constants.FP_ENEMY_INCOME_EDGE[difficulty])
 	return mult
 

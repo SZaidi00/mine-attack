@@ -143,7 +143,7 @@ func _repath_units_crossing_cell() -> void:
 
 
 func _draw() -> void:
-	var texture: Texture2D = _TEXTURES[team]
+	var texture: Texture2D = _TEXTURES[GameManager.art_side(team)]
 	var tex_size: Vector2 = texture.get_size()
 	var alpha: float = 1.0 if _is_built else 0.55
 	var team_color: Color = _team_color()

@@ -130,8 +130,8 @@ static func create(s: Node2D, grid: GridWorld) -> StructureProxy3D:
 	p.entity = s
 
 	var team_v: Variant = s.get("team")
-	p._team = GameManager.Team.ENEMY if team_v == GameManager.Team.ENEMY else GameManager.Team.PLAYER
-	p._enemy = p._team == GameManager.Team.ENEMY
+	p._team = int(team_v) if team_v != null else int(GameManager.Team.PLAYER)
+	p._enemy = p._team != GameManager.Team.PLAYER
 
 	# Local position: the proxy is not inside the tree yet, and the parent
 	# container sits at the origin, so local == global here.
@@ -317,7 +317,7 @@ func _try_build_glb(key: String) -> bool:
 func _apply_glb_reveal_state() -> void:
 	if not _enemy or _model_wrapper == null:
 		return
-	if FactionManager.is_faction_identified(GameManager.Team.ENEMY):
+	if FactionManager.is_faction_identified(_team):
 		return
 	_reveal_mult = Color(0.5, 0.56, 0.56)
 	for mat in _glow_mats:

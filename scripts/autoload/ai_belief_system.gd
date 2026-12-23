@@ -129,7 +129,7 @@ func get_believed_faction(team: GameManager.Team) -> String:
 ## the truth is returned. Needs 3+ fresh sightings for any guess.
 func infer_enemy_faction(team: GameManager.Team) -> String:
 	var their_team: GameManager.Team = GameManager.rival_of(team)
-	if FactionManager.is_faction_identified(their_team):
+	if FactionManager.is_faction_identified(their_team, team):
 		var faction: FactionData = FactionManager.get_faction(their_team)
 		if faction != null:
 			_believed_faction[team] = faction.faction_id

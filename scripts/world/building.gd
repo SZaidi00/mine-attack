@@ -234,7 +234,7 @@ func _process(delta: float) -> void:
 	# Revamp Phase 2/8: an opposing unit within 8 cells identifies this
 	# building's hidden faction — player scouts reveal the enemy faction, AI
 	# scouts reveal the player's (icon appears next to the HP bar and HUD).
-	if not FactionManager.is_faction_identified(team):
+	if not _known_to_all_rivals():
 		_identify_accum += delta
 		if _identify_accum >= 0.5:
 			_identify_accum = 0.0
@@ -701,20 +701,27 @@ func cancel_queue(index: int) -> bool:
 	return true
 
 
+func _known_to_all_rivals() -> bool:
+	for side in GameManager.enemies_of(team):
+		if not FactionManager.is_faction_identified(team, side):
+			return false
+	return true
+
+
 ## Revamp Phase 2/8: a faction stays hidden until any OPPOSING unit gets
 ## within IDENTIFY_RANGE_CELLS of this building (scouting works both ways:
 ## player units identify the enemy faction, AI units identify the player's).
 func _check_faction_identified() -> void:
 	var range_px: float = FactionManager.IDENTIFY_RANGE_CELLS * GridWorld.CELL_SIZE
 	for unit in GameManager.get_enemy_units(team):
-		if unit is Node2D and global_position.distance_to(unit.global_position) <= range_px:
-			FactionManager.identify_faction(team)
+		if unit is Unit and not FactionManager.is_faction_identified(team, unit.team) \
+				and global_position.distance_to(unit.global_position) <= range_px:
+			FactionManager.identify_faction(team, unit.team)
 			queue_redraw()
-			return
 
 
 func _draw() -> void:
-	var texture: Texture2D = _BUILDING_TEXTURES[team]
+	var texture: Texture2D = _BUILDING_TEXTURES[GameManager.art_side(team)]
 	var sprite_size: Vector2 = texture.get_size()
 	var sprite_rect: Rect2 = Rect2(-sprite_size.x / 2.0, -sprite_size.y, sprite_size.x, sprite_size.y)
 	draw_texture(texture, sprite_rect.position)

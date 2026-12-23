@@ -109,3 +109,51 @@ func test_every_side_looks_different() -> void:
 	for team in GameManager.teams:
 		colors[GameManager.team_color(team)] = true
 	assert_eq(colors.size(), 3)
+
+
+func test_scouting_tells_only_the_scouts_side() -> void:
+	FactionManager.third_faction_id = "brute"
+	watch_signals(FactionManager)
+	FactionManager.identify_faction(THIRD, ENEMY)
+	assert_true(FactionManager.is_faction_identified(THIRD, ENEMY))
+	assert_false(FactionManager.is_faction_identified(THIRD), "red scouting purple tells the player nothing")
+	assert_signal_not_emitted(FactionManager, "faction_identified")
+	FactionManager.identify_faction(THIRD, PLAYER)
+	assert_true(FactionManager.is_faction_identified(THIRD))
+	assert_signal_emit_count(FactionManager, "faction_identified", 1)
+	FactionManager.reset()
+	assert_false(FactionManager.is_faction_identified(THIRD, ENEMY), "forgotten in the next match")
+
+
+func test_three_sides_play_three_different_factions() -> void:
+	var saved := [FactionManager.player_faction_id, FactionManager.enemy_faction_id]
+	FactionManager.player_faction_id = "brute"
+	for i in range(10):
+		FactionManager.pick_random_enemy_faction()
+		var picks: Array = ["brute", FactionManager.enemy_faction_id, FactionManager.third_faction_id]
+		picks.sort()
+		assert_eq(picks, ["arcane", "brute", "industrial"])
+	FactionManager.player_faction_id = saved[0]
+	FactionManager.enemy_faction_id = saved[1]
+
+
+func test_the_third_side_is_a_full_ai_side() -> void:
+	assert_true(GameManager.is_ai_team(THIRD))
+	assert_false(GameManager.is_ai_team(PLAYER), "the human's side, outside first person")
+	GameManager.openers[THIRD] = "rush"
+	assert_eq(GameManager.get_ai_opener(THIRD), "rush")
+	assert_eq(GameManager.ai_opener, "balanced", "each side has its own opener")
+	GameManager.openers[THIRD] = "balanced"
+	assert_eq(GameManager.art_side(THIRD), ENEMY, "2D art: anyone but the player looks hostile")
+
+
+func test_each_side_has_its_own_color() -> void:
+	var colorblind: bool = SettingsManager.get_colorblind()
+	for mode: bool in [false, true]:
+		SettingsManager.set_colorblind(mode)
+		for pair: Array in [[PLAYER, ENEMY], [PLAYER, THIRD], [ENEMY, THIRD]]:
+			for color_of: Callable in [ArtStyle3D.team_color, UIThemeTokens.team_color]:
+				var a: Color = color_of.call(pair[0])
+				var b: Color = color_of.call(pair[1])
+				assert_gt(Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length(), 0.3)
+	SettingsManager.set_colorblind(colorblind)

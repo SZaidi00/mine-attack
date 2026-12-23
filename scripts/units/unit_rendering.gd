@@ -53,7 +53,7 @@ func _get_unit_texture() -> Texture2D:
 		var idx: int = clampi(unit.data.miner_level - 1, 0, 2)
 		if textures.size() > idx and textures[idx] != null:
 			return textures[idx]
-		return _MINER_TEXTURES[unit.team][idx]
+		return _MINER_TEXTURES[GameManager.art_side(unit.team)][idx]
 
 	if textures.size() > 0 and textures[0] != null:
 		return textures[0]
@@ -163,7 +163,7 @@ func draw() -> void:
 			unit.draw_texture_rect_region(fill_texture, fill_rect, src_rect)
 		# Colorblind mode: the green/orange fill is hue-only, so enemy bars get
 		# a white frame as a second, shape-based cue.
-		if SettingsManager.get_colorblind() and unit.team == GameManager.Team.ENEMY:
+		if SettingsManager.get_colorblind() and unit.team != GameManager.Team.PLAYER:
 			unit.draw_rect(bar_rect, Color.WHITE, false, 1.0)
 
 	if unit.trapped:

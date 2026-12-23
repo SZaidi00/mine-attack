@@ -157,6 +157,8 @@ func build_summary(winner: GameManager.Team) -> Dictionary:
 			"units_lost": get_units_lost(team),
 			"coin_mined": EconomyManager.get_coin_mined(team),
 			"damage_dealt": get_damage_dealt(team),
+			"faction": FactionManager.get_faction(team).faction_id if FactionManager.get_faction(team) != null else "",
+			"max_tier": _max_research_tier(team),
 		}
 	# Final data point at the moment of game over so the graphs always end at
 	# the true match end, not up to SAMPLE_INTERVAL before it.

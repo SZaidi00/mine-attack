@@ -53,7 +53,7 @@ func _run_awareness(delta: float) -> void:
 ## and while the army is defending (home needs every body).
 func _run_scouting() -> void:
 	var their_team: GameManager.Team = GameManager.rival_of(ai.team)
-	if FactionManager.is_faction_identified(their_team):
+	if FactionManager.is_faction_identified(their_team, ai.team):
 		_run_rescouting()
 		return
 	if ai._scout != null:

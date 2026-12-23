@@ -940,9 +940,9 @@ func _build_faction_popup() -> void:
 func _on_faction_identified_popup(team: GameManager.Team) -> void:
 	# Only the player learning the ENEMY faction warrants a popup (the AI
 	# scouting the player's base is its own business).
-	if team != GameManager.Team.ENEMY:
+	if team == GameManager.Team.PLAYER:
 		return
-	var faction: FactionData = FactionManager.get_faction(GameManager.Team.ENEMY)
+	var faction: FactionData = FactionManager.get_faction(team)
 	if faction == null:
 		return
 	_faction_popup_icon.texture = faction.icon

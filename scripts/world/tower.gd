@@ -273,7 +273,7 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, attack_range, Color(1.0, 0.85, 0.4, 0.08))
 		draw_arc(Vector2.ZERO, attack_range, 0, TAU, 48, Color(1.0, 0.85, 0.4, 0.45), 2.0, true)
 
-	var texture: Texture2D = _TEXTURES[team]
+	var texture: Texture2D = _TEXTURES[GameManager.art_side(team)]
 	var tex_size: Vector2 = texture.get_size()
 	var alpha: float = 1.0 if _is_built else 0.55
 	# The tower stands on the ground line at the bottom of the surface row.
