@@ -65,7 +65,7 @@ static func lock_text(layer_index: int, reach: int) -> String:
 ## Screen y of the top edge of a layer (1-based; LAYERS + 1 = mine floor).
 func _edge_y(layer_index: int) -> float:
 	var row := 1 + (layer_index - 1) * Constants.ROWS_PER_LAYER
-	var point := Vector3(_camera.global_position.x, Presentation3D.ROCK_HEIGHT,
+	var point := Vector3(_camera.global_position.x, Presentation3D.rock_height,
 		row * GridWorld.CELL_SIZE * Presentation3D.WORLD_SCALE)
 	if _camera.is_position_behind(point):
 		return -INF

@@ -21,6 +21,10 @@ for r in rows:
     print("seed %-4d %-8s %2d:%02d lvl %d hp %s lost %s peak %s mined %s %s/%s %s/%s wall %ds" % (
         r["seed"], "TIMEOUT" if r["timeout"] else r["winner"], r["sec"] // 60, r["sec"] % 60, r["level"], r["hp"],
         r["lost"], r["peak"], r["mined"], *r["factions"], *r["openers"], r["wall_ms"] // 1000))
+    c = r.get("career")
+    if c:
+        print("   player: earned %d (mined %d) kills %d deaths %d structure %d" % (c["earned"], c["mined"], c["kills"], c["deaths"], c["structure"]))
+        print("   " + "; ".join("%d:%02d %s" % (t // 60, t % 60, e) for t, e in c["log"] if "=" not in e or "delivered" in e or "bought" in e)[:900])
 if rows:
     secs = sorted(r["sec"] for r in rows)
     print("matches %d  friendly %d  enemy %d  timeouts %d  length min %d median %d max %d s" % (

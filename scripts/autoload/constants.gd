@@ -1277,3 +1277,91 @@ const FP_LAST_STAND_DECAY: float = 0.002
 const FP_LAST_STAND_DECAY_GROWTH: float = 0.002
 # The enemy commander's income edge over the friendly one, by difficulty.
 const FP_ENEMY_INCOME_EDGE: Array[float] = [0.85, 1.0, 1.12, 1.25, 1.45]
+
+# The player's classes. Prices are personal coin (the purse), not the RTS
+# training costs in COSTS. "hp"/"damage"/"speed" are the avatar's own numbers:
+# one human aiming by hand is worth more than one trained unit.
+# range/cooldown are the reach (px) and seconds between strikes; alt_* is the
+# right-mouse ability.
+const FP_CLASS_ORDER: Array[String] = ["miner", "swordsman", "archer", "wizard", "dragon"]
+const FP_CLASSES: Dictionary = {
+	"miner": {
+		"name": "Miner", "price": 0, "hp": 90, "speed": 84.0, "damage": 8, "range": 40.0,
+		"cooldown": 0.5, "aoe": 0.0, "eye": 0.40,
+		"role": "Dig gold. The only class that can enter the mine.",
+		"alt": "Prospect", "alt_text": "ping nearby gold", "alt_cooldown": 14.0,
+	},
+	"swordsman": {
+		"name": "Soldier", "price": 120, "hp": 320, "speed": 96.0, "damage": 24, "range": 46.0,
+		"cooldown": 0.45, "aoe": 0.0, "eye": 0.42,
+		"role": "Tough and cheap. Strong against walls and keeps.",
+		"alt": "Block", "alt_text": "hold to soak most of every hit", "alt_cooldown": 0.0,
+	},
+	"archer": {
+		"name": "Archer", "price": 240, "hp": 180, "speed": 92.0, "damage": 40, "range": 260.0,
+		"cooldown": 0.8, "aoe": 0.0, "eye": 0.42,
+		"role": "Long reach. Can shoot dragons out of the sky.",
+		"alt": "Steady aim", "alt_text": "hold to zoom and hit harder", "alt_cooldown": 0.0,
+	},
+	"wizard": {
+		"name": "Wizard", "price": 420, "hp": 150, "speed": 84.0, "damage": 70, "range": 190.0,
+		"cooldown": 1.2, "aoe": 48.0, "eye": 0.44,
+		"role": "Fireballs that burn whole groups.",
+		"alt": "Blink", "alt_text": "teleport forward", "alt_cooldown": 6.0,
+	},
+	"dragon": {
+		"name": "Dragon", "price": 800, "hp": 420, "speed": 104.0, "damage": 90, "range": 200.0,
+		"cooldown": 1.3, "aoe": 60.0, "eye": 0.40,
+		"role": "Flies over the battle. Soldiers cannot reach you.",
+		"alt": "Dive", "alt_text": "burst of speed", "alt_cooldown": 5.0,
+	},
+}
+const FP_SPRINT_MULT: float = 1.45
+const FP_STAMINA_SEC: float = 4.0
+const FP_STAMINA_REGEN: float = 0.8  # stamina seconds regained per second
+const FP_BODY_RADIUS: float = 7.0  # px; kept small so one-cell tunnels fit
+const FP_BLOCK_DAMAGE_MULT: float = 0.3
+const FP_BLOCK_SPEED_MULT: float = 0.5
+const FP_AIM_DAMAGE_MULT: float = 1.6
+const FP_AIM_SPEED_MULT: float = 0.45
+const FP_BLINK_PX: float = 128.0
+const FP_DIVE_SEC: float = 0.7
+const FP_DIVE_SPEED_MULT: float = 2.6
+# Structures shrug off part of a hit, except from soldiers.
+const FP_STRUCTURE_DAMAGE_MULT: float = 0.6
+
+# Mining by hand. Index = pick level (1-3); the level also sets the depth the
+# player may dig, like miner levels do for the armies.
+const FP_PICK_DAMAGE: Array[int] = [0, 10, 16, 26]
+const FP_PICK_CARRY: Array[int] = [0, 40, 70, 110]
+const FP_PICK_PRICE: Array[int] = [0, 0, 150, 350]
+const FP_MINE_REACH_PX: float = 42.0
+const FP_SWINGS_PER_SEC: float = 2.4
+const FP_PROSPECT_RADIUS: int = 6
+# Share of every deposit that the friendly commander gets on top (the player
+# keeps the full amount).
+const FP_DEPOSIT_TITHE: float = 0.75
+const FP_DEPOSIT_RADIUS: float = 96.0
+const FP_ARMORY_RADIUS: float = 150.0
+const FP_LADDER_RADIUS: float = 56.0
+# No class changes for this long after taking a hit.
+const FP_SWAP_COMBAT_LOCK: float = 4.0
+
+# Fighting pays too: bounties per kill, and coin per point of keep damage.
+const FP_BOUNTY: Dictionary = {
+	"miner": 6, "engineer": 8, "pigeon": 5, "crawler": 14,
+	"swordsman": 14, "archer": 18, "wizard": 30, "dragon": 60,
+}
+const FP_STRUCTURE_BOUNTY: int = 40
+const FP_SIEGE_COIN_PER_DAMAGE: float = 0.05
+
+# Dying in a bought class loses that class; the player is back as a miner
+# almost at once. Dying as a miner is the real timeout, and it grows.
+const FP_RESPAWN_FIGHTER_SEC: float = 5.0
+const FP_RESPAWN_MINER_SEC: float = 12.0
+const FP_RESPAWN_MINER_STEP: float = 4.0
+const FP_RESPAWN_MINER_MAX: float = 28.0
+
+# 3D look: tunnels are waist-high for the RTS camera, so first person raises
+# the rock and closes it with a ceiling.
+const FP_ROCK_HEIGHT: float = 0.62

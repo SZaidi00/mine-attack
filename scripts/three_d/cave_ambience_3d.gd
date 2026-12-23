@@ -141,7 +141,7 @@ func _make_drips() -> GPUParticles3D:
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(6.0, 0.02, 4.0)
-	pm.emission_shape_offset = Vector3(0.0, Presentation3D.ROCK_HEIGHT + 0.25, 0.0)
+	pm.emission_shape_offset = Vector3(0.0, Presentation3D.rock_height + 0.25, 0.0)
 	pm.direction = Vector3.DOWN
 	pm.spread = 0.0
 	pm.gravity = Vector3(0.0, -2.2, 0.0)
@@ -178,7 +178,7 @@ func _make_dust() -> GPUParticles3D:
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(6.0, 0.05, 4.0)
-	pm.emission_shape_offset = Vector3(0.0, Presentation3D.ROCK_HEIGHT + 0.3, 0.0)
+	pm.emission_shape_offset = Vector3(0.0, Presentation3D.rock_height + 0.3, 0.0)
 	pm.direction = Vector3.DOWN
 	pm.spread = 25.0
 	pm.gravity = Vector3(0.0, -0.6, 0.0)

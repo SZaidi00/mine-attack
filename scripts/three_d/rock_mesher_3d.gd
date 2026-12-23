@@ -110,7 +110,7 @@ func _jittered(x_start: int, y_start: int) -> PackedVector3Array:
 				ArtStyle3D.cell_hash(id, ROCK_SALT + 1) - 0.5,
 				ArtStyle3D.cell_hash(id, ROCK_SALT + 2) - 0.5,
 				ArtStyle3D.cell_hash(id, ROCK_SALT + 3) - 0.5) * 2.0 * ROCK_JITTER
-			out.append(Vector3(x * HeightField3D.CELL_WORLD, Presentation3D.ROCK_HEIGHT,
+			out.append(Vector3(x * HeightField3D.CELL_WORLD, Presentation3D.rock_height,
 				y * HeightField3D.CELL_WORLD) + jitter)
 	return out
 

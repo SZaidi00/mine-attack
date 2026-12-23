@@ -9,6 +9,8 @@ extends Node
 ##   --seeds <a,b,c>     one match per map seed (factions/openers roll from it)
 ##   --difficulty <0-4>  GameManager.Difficulty (default 1 = NORMAL)
 ##   --cap <sec>         give up after this many match seconds ("timeout": true)
+##   --player            a scripted player (PlayerBot) takes part
+##   --miner-only        that player never leaves the mine (income measurement)
 ##   --no-clock          freeze the war clock at level 0 (the "before" picture)
 ##
 ## tools/war_sim/run.sh spreads seeds over several processes.
@@ -17,6 +19,9 @@ var _seeds: Array[int] = []
 var _difficulty: int = 1
 var _cap: float = 1800.0
 var _clock: bool = true
+var _player: bool = false
+var _miner_only: bool = false
+var _bot: PlayerBot = null
 var _main: Node = null
 var _seed: int = 0
 var _began: int = 0
@@ -41,6 +46,11 @@ func _ready() -> void:
 			"--cap":
 				i += 1
 				_cap = args[i].to_float()
+			"--player":
+				_player = true
+			"--miner-only":
+				_player = true
+				_miner_only = true
 			"--no-clock":
 				_clock = false
 		i += 1
@@ -80,7 +90,12 @@ func _next() -> void:
 	_t0 = GameManager.match_time
 	_began = Time.get_ticks_msec()
 	var director := _main.get_node("FirstPersonDirector")
-	if director.has_method("bench_avatar"):
+	if _player:
+		_bot = PlayerBot.new()
+		_bot.setup(director)
+		_bot.fights = not _miner_only
+		_main.add_child(_bot)
+	else:
 		director.call("bench_avatar")
 	if not _clock:
 		director.get_node("WarClock").set_process(false)
@@ -109,7 +124,13 @@ func _finish(winner: String, timeout: bool) -> void:
 	if _finishing:
 		return
 	_finishing = true
+	var career: Dictionary = {}
+	if _player:
+		var d: FirstPersonDirector = _main.get_node("FirstPersonDirector")
+		career = { "earned": d.earned, "mined": d.mined, "kills": d.total_kills(), "deaths": d.deaths,
+			"structure": d.total_structure_damage(), "log": _bot.log_events }
 	print("WARSIM ", JSON.stringify({
+		"career": career,
 		"seed": _seed, "winner": winner, "timeout": timeout,
 		"sec": int(GameManager.match_time - _t0), "level": GameManager.war_level,
 		"hp": [_hp(0), _hp(1)], "phase_hp": _phase_hp,

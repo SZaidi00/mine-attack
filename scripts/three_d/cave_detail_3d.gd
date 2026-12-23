@@ -120,7 +120,7 @@ func _maybe_stalactite(pos: Vector2i, dir: Vector2i, in_cave: bool, cx: float, c
 		var h := lerpf(0.05, 0.1, _hash(pos, salt + 10 + i))
 		var r := lerpf(0.01, 0.018, _hash(pos, salt + 20 + i))
 		var off := (_hash(pos, salt + 30 + i) - 0.5) * _half * 1.2
-		var lip := Vector3(cx + dir.x * (_half + 0.012), Presentation3D.ROCK_HEIGHT - h * 0.5, cz + dir.y * (_half + 0.012))
+		var lip := Vector3(cx + dir.x * (_half + 0.012), Presentation3D.rock_height - h * 0.5, cz + dir.y * (_half + 0.012))
 		# A cone flipped tip-down, hanging off the rock lip.
 		var basis := Basis(Vector3.RIGHT, PI) * Basis.from_scale(Vector3(r, h, r))
 		drip_xf.append(Transform3D(basis, lip + along * off))
@@ -140,7 +140,7 @@ func _add_gems(pos: Vector2i, cell: GridWorld.Cell, cx: float, cz: float) -> voi
 		var oz := (_hash(pos, 50 + i) - 0.5) * 0.18
 		var lean := Vector3(oz, 0.0, -ox) * 4.0
 		var basis := Basis.from_euler(Vector3(lean.x, _hash(pos, 60 + i) * TAU, lean.z)) * Basis.from_scale(Vector3(r, h, r))
-		var xf := Transform3D(basis, Vector3(cx + ox, Presentation3D.ROCK_HEIGHT + h * 0.35, cz + oz))
+		var xf := Transform3D(basis, Vector3(cx + ox, Presentation3D.rock_height + h * 0.35, cz + oz))
 		var tint: Color = (GEM_TINT if gem else CACHE_TINT).lerp(Color.WHITE, _hash(pos, 70 + i) * 0.3)
 		if gem:
 			gem_xf.append(xf)

@@ -177,7 +177,8 @@ func _build_hp_bar() -> void:
 func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 0.016) -> void:
 	if dead or unit == null or not is_instance_valid(unit):
 		return
-	var now_visible: bool = _on_layer(underground_view) and unit.visible
+	# The first-person player is looking out of this body.
+	var now_visible: bool = _on_layer(underground_view) and unit.visible and unit.get("avatar") != true
 	if not now_visible and not visible:
 		# Off the active layer or fog-hidden: nothing renders, so no pose,
 		# ground-snap, or HP-bar work is needed. A visibility flip, a move,

@@ -37,6 +37,13 @@ var shelter_in_place: bool = false
 ## suspended and pigeons fly along possess_dir instead of patrolling.
 var possessed: bool = false
 var possess_dir: Vector2 = Vector2.ZERO
+## First-person mode: this unit is the player's own body, driven entirely by
+## AvatarController. It joins "units" (so enemies see and fight it) but not
+## the team-name group, which is how commanders find their army: nobody can
+## order, count, garrison or cull the player. No idle AI, no state machine,
+## no team research on its stats. Set before the unit enters the tree.
+var avatar: bool = false
+var avatar_damage_mult: float = 1.0
 
 var _state: State = State.IDLE
 var _path: PackedVector2Array = PackedVector2Array()
@@ -240,7 +247,7 @@ func _ready() -> void:
 	# Undead are factionless by design: no faction abilities or stat bonuses
 	# (every ability in unit_abilities.gd and every bonus in
 	# _apply_faction_bonuses gates on _faction != null / is_undead).
-	if data.is_undead:
+	if data.is_undead or avatar:
 		_faction = null
 	else:
 		_faction = FactionManager.get_faction(team)
@@ -248,17 +255,18 @@ func _ready() -> void:
 		# selection via the HUD (inert until the Necromancy research completes).
 		if GameManager.is_ai_team(team) and data.unit_name.to_lower() == "wizard":
 			_raise_mode = "troops"
-	if data.is_miner:
-		_apply_miner_upgrade()
-	# Faction bonuses run first: they capture _base_speed/_base_max_hp that
-	# _apply_research_bonuses recomputes from.
-	_apply_faction_bonuses()
-	_apply_research_bonuses()
+	if not avatar:
+		if data.is_miner:
+			_apply_miner_upgrade()
+		# Faction bonuses run first: they capture _base_speed/_base_max_hp that
+		# _apply_research_bonuses recomputes from.
+		_apply_faction_bonuses()
+		_apply_research_bonuses()
 	hp = data.max_hp
 	add_to_group("units")
 	_roster_dirty = true
 	_add_hover_area()
-	add_to_group(team_name())
+	add_to_group(&"fp_avatar" if avatar else StringName(team_name()))
 	_movement_offset = Vector2(randf_range(-8, 8), randf_range(-6, 6))
 	_post_point = global_position
 	_connect_view_mode()
@@ -266,8 +274,9 @@ func _ready() -> void:
 	# Spawners (the building) are responsible for issuing the first command.
 	# This avoids double-ordering a miner before its first _process tick.
 	# Deferred safety net: if a surface miner is still idle after spawn, send it in.
-	if data.is_scout:
-		# Pigeons are autonomous scouts; no spawn command needed.
+	if data.is_scout or avatar:
+		# Pigeons are autonomous scouts; no spawn command needed. The player's
+		# avatar takes no commands at all.
 		return
 	if data.is_miner:
 		# Any destroyed tile can open a new path or ore pocket; wake up immediately.
@@ -355,6 +364,10 @@ func _process(delta: float) -> void:
 		_hit_flash_timer -= delta
 		if _hit_flash_timer <= 0:
 			queue_redraw()
+
+	# The player's own body: AvatarController does the rest.
+	if avatar:
+		return
 
 	if _flee_timer > 0:
 		_flee_timer -= delta
@@ -620,6 +633,8 @@ func get_vision_layer() -> int:
 ## unlocks layers 5-7 immediately (level 3); Surface War caps miners at
 ## layer 4 (level 2). Used for every miner-level dig gate.
 func get_effective_miner_level() -> int:
+	if avatar:
+		return data.miner_level
 	if ResearchManager.has_branch(team, "deep_delve"):
 		return 3
 	if ResearchManager.has_branch(team, "surface_war"):

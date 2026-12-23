@@ -120,7 +120,7 @@ func _rebuild_lava_shimmer() -> void:
 			if cell == null or cell.type == GridWorld.CellType.EMPTY or cell.is_wall:
 				continue
 			var center: Vector2 = _grid.grid_to_world(pos, true)
-			var origin := Vector3(center.x * WORLD_SCALE, Presentation3D.ROCK_HEIGHT + Presentation3D.GROUND_LIFT, center.y * WORLD_SCALE)
+			var origin := Vector3(center.x * WORLD_SCALE, Presentation3D.rock_height + Presentation3D.GROUND_LIFT, center.y * WORLD_SCALE)
 			xforms.append(Transform3D(Basis.from_scale(Vector3(cell_size, 1.0, cell_size)), origin))
 			colors.append(Color.WHITE)
 	_lava_shimmer_mesh.instance_count = xforms.size()
@@ -148,7 +148,7 @@ func _build_cavein_zone() -> void:
 			quad.name = "Shadow_%d_%d" % [dx, dy]
 			quad.mesh = _cell_quad_mesh()
 			quad.scale = Vector3(cell_size, 1.0, cell_size)
-			quad.position = Vector3(dx * cell_size, Presentation3D.ROCK_HEIGHT + Presentation3D.GROUND_LIFT, dy * cell_size)
+			quad.position = Vector3(dx * cell_size, Presentation3D.rock_height + Presentation3D.GROUND_LIFT, dy * cell_size)
 			quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			quad.set_material_override(_cavein_zone_mat)
 			_cavein_zone.add_child(quad)

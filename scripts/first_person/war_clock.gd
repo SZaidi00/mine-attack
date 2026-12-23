@@ -61,7 +61,7 @@ func time_to_next() -> float:
 
 ## Share of max HP both keeps lose per second, `seconds` into the last stand.
 static func decay_rate(seconds: float) -> float:
-	return Constants.FP_LAST_STAND_DECAY + Constants.FP_LAST_STAND_DECAY_GROWTH * floorf(seconds / 60.0)
+	return Constants.FP_LAST_STAND_DECAY + Constants.FP_LAST_STAND_DECAY_GROWTH * floorf(maxf(0.0, seconds) / 60.0)
 
 
 func _process(delta: float) -> void:

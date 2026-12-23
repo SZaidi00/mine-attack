@@ -311,7 +311,7 @@ func _add_crystals(pos: Vector2i, cx: float, cz: float, cell: GridWorld.Cell, xf
 		var oz := (ArtStyle3D.cell_hash(pos, 50 + i) - 0.5) * 0.16
 		# Clusters splay outward from the tile center.
 		var lean := Vector3(oz, 0.0, -ox) * 4.5
-		var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, Presentation3D.ROCK_HEIGHT + h * 0.35, cz + oz))
+		var xf := Transform3D(Basis.IDENTITY, Vector3(cx + ox, Presentation3D.rock_height + h * 0.35, cz + oz))
 		xf.basis = Basis.from_euler(Vector3(lean.x, ArtStyle3D.cell_hash(pos, 60 + i) * TAU, lean.z)) * Basis.from_scale(Vector3(r, h, r))
 		xforms.append(xf)
 		var tint := ArtStyle3D.PALETTE.rust.lerp(ArtStyle3D.PALETTE.ore_bright, richness)
@@ -538,7 +538,7 @@ func _maybe_add_pebble(pos: Vector2i, cx: float, cz: float, chance: float, pebbl
 	else:
 		pz = cz - half_cell + ext_z * squash * 0.5 + PEBBLE_MARGIN
 		px = cx + span * (h2 * 2.0 - 1.0)
-	var place := Transform3D(Basis.from_scale(Vector3(squash, 1.0, squash)), Vector3(px, Presentation3D.ROCK_HEIGHT, pz))
+	var place := Transform3D(Basis.from_scale(Vector3(squash, 1.0, squash)), Vector3(px, Presentation3D.rock_height, pz))
 	(pebble_xfs[kind] as Array[Transform3D]).append(place * norm)
 
 

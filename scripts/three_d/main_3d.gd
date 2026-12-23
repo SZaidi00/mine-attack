@@ -98,6 +98,9 @@ var _shake: float = 0.0
 ## Stable for the frame so multi-step camera corrections do not chase new jitter.
 var _frame_shake_offset := Vector3.ZERO
 var _breach_played: bool = false
+## FirstPersonView while that mode runs, else null. It drives the camera
+## itself whenever drives_camera() says so.
+var first_person: Node = null
 ## Endgame cinematic state: the ground point of the first base collapse
 ## (captured from the building's destroyed signal, since the building leaves
 ## its group before game_over fires), then the wall-clock swoop anchors.
@@ -113,6 +116,7 @@ var _cine_from_dolly := 0.0
 ## "random" follows a pinned map seed (Play Again replays the same look) and
 ## rolls fresh otherwise.
 func _enter_tree() -> void:
+	Presentation3D.set_first_person(GameManager.first_person_mode)
 	var roll: int = GameManager.map_seed if GameManager.map_seed_locked else randi()
 	MapTheme3D.apply(MapTheme3D.resolve(GameManager.map_theme_request, roll))
 
@@ -124,9 +128,12 @@ func _ready() -> void:
 	ArtStyle3D.apply_quality(ArtStyle3D.quality_from_string(SettingsManager.get_graphics_quality()))
 	_camera = $CameraRig/Camera3D
 	_camera.fov = CAMERA_FOV
-	_vignette = ZoomVignette.new()
-	_vignette.name = "ZoomVignette"
-	add_child(_vignette)
+	# The vignette and the depth ruler frame an overhead view: none in first
+	# person (every use is null-guarded).
+	if not GameManager.first_person_mode:
+		_vignette = ZoomVignette.new()
+		_vignette.name = "ZoomVignette"
+		add_child(_vignette)
 	_storm_overlay = StormOverlay.new()
 	_storm_overlay.name = "StormOverlay"
 	add_child(_storm_overlay)
@@ -226,10 +233,11 @@ func _ready() -> void:
 	_cave_ambience.name = "CaveAmbience3D"
 	$World3D.add_child(_cave_ambience)
 	_cave_ambience.setup(grid, _camera)
-	_depth_ruler = DepthRuler.new()
-	_depth_ruler.name = "DepthRuler"
-	add_child(_depth_ruler)
-	_depth_ruler.setup(_camera)
+	if not GameManager.first_person_mode:
+		_depth_ruler = DepthRuler.new()
+		_depth_ruler.name = "DepthRuler"
+		add_child(_depth_ruler)
+		_depth_ruler.setup(_camera)
 
 	# Endgame cinematic wiring: the losing building leaves the "buildings"
 	# group before GameManager.game_over fires, so the collapse site comes
@@ -257,10 +265,26 @@ func _ready() -> void:
 	_pc.view_mode_changed.connect(_on_view_mode_changed)
 	_selection_rings.setup(_pc)
 	_apply_view(_pc.get_current_view_mode() == PlayerController.ViewMode.UNDERGROUND, true)
+	if GameManager.first_person_mode:
+		_strip_overview_layers()
 
 	# 3D rework phase 4: colorblind toggle re-skins the board live — team
 	# colors are baked into proxy materials at build time, so rebuild them.
 	SettingsManager.setting_changed.connect(_on_setting_changed)
+
+
+## First person: the flat fog sheet, the hologram of the other layer and the
+## order rings are all made for a camera high above the board.
+func _strip_overview_layers() -> void:
+	for layer: Node3D in [_fog, _ghost, _selection_rings]:
+		layer.process_mode = Node.PROCESS_MODE_DISABLED
+		layer.hide()
+		layer.visibility_changed.connect(_keep_hidden.bind(layer))
+
+
+func _keep_hidden(layer: Node3D) -> void:
+	if layer.visible:
+		layer.hide.call_deferred()
 
 
 ## Live settings reactions (phase 4 + perf pass): colorblind re-skins the
@@ -297,6 +321,10 @@ func _to_ground(pos2d: Vector2) -> Vector3:
 
 
 func _process(delta: float) -> void:
+	if first_person != null and is_instance_valid(first_person) and first_person.call("drives_camera"):
+		_shake = maxf(0.0, _shake - 4.0 * delta)
+		_frame_shake_offset = _shake_offset()
+		return
 	if _cine_active:
 		_zoom_target = -1.0
 		_step_cinematic()
@@ -701,7 +729,7 @@ func _terrain_point_at(screen_pos: Variant) -> Variant:
 	if _underground_view:
 		# Two-level ground: the rock top if the ray lands on undug rock there,
 		# else the tunnel floor behind it.
-		var top := origin + dir * ((Presentation3D.ROCK_HEIGHT - origin.y) / dir.y)
+		var top := origin + dir * ((Presentation3D.rock_height - origin.y) / dir.y)
 		if float(_terrain.call("world_height_at", top.x, top.z)) > 0.0:
 			return top
 		return origin + dir * (-origin.y / dir.y)
@@ -793,6 +821,7 @@ func _apply_view(underground: bool, initial: bool) -> void:
 
 
 func _exit_tree() -> void:
+	Presentation3D.set_first_person(false)
 	# WeatherManager is an autoload and outlives the shell; drop the volcano
 	# shake hooks or the next match's signals would call into a freed shell.
 	if WeatherManager.volcano_warning_started.is_connected(_on_volcano_warning_started):

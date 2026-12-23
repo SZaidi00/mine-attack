@@ -50,7 +50,8 @@ func _build(text: String, color: Color, fire_style: bool) -> void:
 	_label.text = text
 	_label.modulate = color
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.pixel_size = 0.01
+	# At eye level the overhead size fills the screen.
+	_label.pixel_size = 0.0028 if Presentation3D.first_person else 0.01
 	_label.font_size = 32
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.outline_size = 8

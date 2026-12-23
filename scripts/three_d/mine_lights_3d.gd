@@ -77,7 +77,9 @@ func _lamp_spots(budget: int) -> Array[Vector3]:
 	for unit in get_tree().get_nodes_in_group("units"):
 		if spots.size() >= budget:
 			break
-		if unit.get("team") != GameManager.Team.PLAYER or unit.get("is_underground") != true:
+		# The first-person player carries their own lamp (FirstPersonView).
+		if unit.get("team") != GameManager.Team.PLAYER or unit.get("is_underground") != true \
+				or unit.get("avatar") == true:
 			continue
 		var at := Presentation3D.to_3d((unit as Node2D).global_position, LAMP_HEIGHT)
 		# The shaft lamp already covers anyone standing at the ladder foot.
@@ -97,6 +99,8 @@ func _make_lamp(reach: float, energy: float) -> OmniLight3D:
 	lamp.omni_range = reach
 	lamp.omni_attenuation = 1.1
 	lamp.light_energy = energy
+	if Presentation3D.first_person:
+		lamp.light_cull_mask = ~ViewModel3D.LAYER
 	lamp.shadow_enabled = false
 	add_child(lamp)
 	return lamp

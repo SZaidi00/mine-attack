@@ -34,6 +34,7 @@ var _title_label: Label
 # Endless mode pick: set by the PLAY / ENDLESS MODE buttons before the faction
 # screen, committed to GameManager in _on_play.
 var _endless_pick: bool = false
+var _first_person_pick: bool = false
 var _faction_title: Label
 var _faction_hint: Label
 var _time: float = 0.0
@@ -189,6 +190,9 @@ func _build_card() -> void:
 
 	_add_menu_button(column, "PLAY", func(): _choose_mode(false), true)
 	_add_menu_button(column, "Endless Mode", func(): _choose_mode(true), false)
+	# Mouse look and WASD: no touch controls for this one yet.
+	if not PlatformInfo.touch_controls_enabled():
+		_add_menu_button(column, "First Person", func(): _choose_mode(false, true), false)
 	_add_menu_button(column, "Tutorial", func(): _tutorial_panel.visible = true, false)
 	_add_menu_button(column, "Settings", func(): _settings_panel.visible = true, false)
 	# iOS apps must not quit themselves (App Store review); Android uses Back.
@@ -567,12 +571,17 @@ func _select_faction(faction_id: String) -> void:
 
 ## PLAY (standard) or ENDLESS MODE: remembers the pick and opens the
 ## faction screen, retitled for the mode.
-func _choose_mode(endless: bool) -> void:
+func _choose_mode(endless: bool, first_person: bool = false) -> void:
 	_endless_pick = endless
+	_first_person_pick = first_person
 	if _faction_title != null:
 		_faction_title.text = "ENDLESS MODE — CHOOSE YOUR FACTION" if endless else "CHOOSE YOUR FACTION"
+		if first_person:
+			_faction_title.text = "FIRST PERSON — CHOOSE YOUR SIDE"
 	if _faction_hint != null:
-		if endless:
+		if first_person:
+			_faction_hint.text = "Two AI commanders run the war. You are one miner in it: dig gold, buy a class, and tip the balance"
+		elif endless:
 			var key := str(_difficulty_option.selected)
 			var best: float = SettingsManager.get_endless_best(key)
 			var text := "5 quiet minutes to build up, then the enemy attacks without end. How long can you last?"
@@ -616,6 +625,7 @@ func _on_play() -> void:
 	GameManager.set_difficulty(_difficulty_option.selected as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(_adaptive_check.button_pressed)
 	GameManager.set_endless_mode(_endless_pick)
+	GameManager.set_first_person_mode(_first_person_pick)
 	_commit_map_seed()
 	FactionManager.set_player_faction(_selected_faction_id)
 	FactionManager.pick_random_enemy_faction()
@@ -638,13 +648,13 @@ func _on_play() -> void:
 ## the wide authored board for "3d". main.gd's _enter_tree resolves the
 ## matching MapDefinition from this launch intent.
 func _play_world_profile() -> String:
-	return "legacy" if SettingsManager.get_play_mode() == "2d" else "wide"
+	return "legacy" if SettingsManager.get_play_mode() == "2d" and not _first_person_pick else "wide"
 
 
 ## Scene the Play button loads, from the persisted play-mode setting: the 3D
 ## shell by default, the standalone 2D sim for the legacy mode.
 func _play_scene_path() -> String:
-	return "res://scenes/main_3d.tscn" if SettingsManager.get_play_mode() == "3d" \
+	return "res://scenes/main_3d.tscn" if SettingsManager.get_play_mode() == "3d" or _first_person_pick \
 			else "res://scenes/main.tscn"
 
 

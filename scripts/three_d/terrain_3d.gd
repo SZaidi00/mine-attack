@@ -243,7 +243,7 @@ func world_height_at(world_x: float, world_z: float) -> float:
 	if _underground_view and world_z > 0.0 and _grid != null:
 		var cell := Vector2i(floori(world_x / HeightField3D.CELL_WORLD), floori(world_z / HeightField3D.CELL_WORLD))
 		if cell.y > GridWorld.Y_MIN:
-			return 0.0 if _is_open(cell) else Presentation3D.ROCK_HEIGHT
+			return 0.0 if _is_open(cell) else Presentation3D.rock_height
 	return height_field.height_at(world_x, world_z)
 
 
@@ -506,6 +506,10 @@ func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 			var heights := _corner_heights(pos)
 			var color := _cell_color(cell, pos, 0)
 			var fog_state: int = _grid.fog_state_at(GameManager.Team.PLAYER, pos)
+			if Presentation3D.first_person:
+				# At eye level the void tint reads as a hole in the snow. The
+				# air hides the distance instead; enemies stay fog-gated.
+				fog_state = 2
 			match fog_state:
 				0:
 					color = FOG_VOID_TINT
@@ -754,6 +758,29 @@ func _add_excavated_floor(pos: Vector2i) -> void:
 	_rock.add_tri(p01, p00, c, s01, s00, color)
 	if _has_floor_seam(pos):
 		_add_floor_seam(pos, cx, cz, color)
+	if Presentation3D.first_person:
+		_add_ceiling(pos, cx, cz, half, color)
+
+
+## First person only: a rough roof over a tunnel cell, facing down. It runs a
+## full cell past the walls and dips there, so it always ends inside rock and
+## no gap shows however far a wall top was pulled back.
+func _add_ceiling(pos: Vector2i, cx: float, cz: float, half: float, floor_color: Color) -> void:
+	var tint := floor_color.darkened(0.42)
+	var sag := 0.02 + 0.05 * ArtStyle3D.cell_hash(pos, FLOOR_SEAM_SALT + 7)
+	var top := Presentation3D.rock_height
+	var out := half * 2.0
+	var rim := top - 0.075
+	var middle := Vector3(cx, top - sag, cz)
+	var a := Vector3(cx - out, rim, cz - out)
+	var b := Vector3(cx + out, rim, cz - out)
+	var c := Vector3(cx + out, rim, cz + out)
+	var d := Vector3(cx - out, rim, cz + out)
+	var dark := tint.darkened(0.25)
+	_rock.add_tri(b, a, middle, dark, dark, tint)
+	_rock.add_tri(c, b, middle, dark, dark, tint)
+	_rock.add_tri(d, c, middle, dark, dark, tint)
+	_rock.add_tri(a, d, middle, dark, dark, tint)
 
 
 ## Subtle deterministic seam/crack strips, drawn at FLOOR_SEAM_LIFT (under the

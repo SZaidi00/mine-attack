@@ -79,6 +79,9 @@ func take_damage(amount: int, attacker: Node2D = null, environmental: bool = fal
 	if not can_be_damaged_by(attacker):
 		_spawn_immune_popup()
 		return
+	# First-person avatar: blocking soaks most of a hit.
+	if unit.avatar and not environmental:
+		amount = maxi(1, roundi(amount * unit.avatar_damage_mult))
 	# Bulwark research: flat damage reduction, but a hit always lands for 1+.
 	if unit._armor > 0:
 		amount = maxi(1, amount - unit._armor)
@@ -105,7 +108,7 @@ func take_damage(amount: int, attacker: Node2D = null, environmental: bool = fal
 		# Supply Drop (Industrial): a dragon kill generates coin for its team.
 		unit._abilities.on_kill_supply_drop(attacker)
 		unit._die()
-	elif not environmental:
+	elif not environmental and not unit.avatar:
 		if unit.data.is_miner:
 			unit._navigation._start_flee()
 		else:
