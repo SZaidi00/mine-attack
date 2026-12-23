@@ -215,9 +215,9 @@ const FIGHTER_UPGRADES: Dictionary = {
 		3: { "hp": 200, "damage": 70.0 },
 	},
 	"oracle": {
-		1: { "hp": 90, "damage": 7.0 },
-		2: { "hp": 120, "damage": 9.0 },
-		3: { "hp": 150, "damage": 11.0 },
+		1: { "hp": 120, "damage": 7.0 },
+		2: { "hp": 155, "damage": 9.0 },
+		3: { "hp": 195, "damage": 11.0 },
 	},
 	"yeti": {
 		1: { "hp": 440, "damage": 24.0 },
@@ -225,9 +225,9 @@ const FIGHTER_UPGRADES: Dictionary = {
 		3: { "hp": 720, "damage": 37.5 },
 	},
 	"steambot": {
-		1: { "hp": 90, "damage": 60.0 },
-		2: { "hp": 115, "damage": 75.0 },
-		3: { "hp": 145, "damage": 94.0 },
+		1: { "hp": 90, "damage": 54.0 },
+		2: { "hp": 115, "damage": 67.5 },
+		3: { "hp": 145, "damage": 84.0 },
 	},
 	"treant": {
 		1: { "hp": 400, "damage": 18.0 },
