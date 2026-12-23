@@ -75,6 +75,8 @@ static func _base_damage_hint(summary: Dictionary, winner: String) -> String:
 		if p < player_min:
 			player_min = p
 			player_min_t = t
+		if summary.get("teams", {}).size() > 2:
+			continue  # may be the other rival's work
 		var e: float = float(sample.get("enemy_base_hp", 1.0))
 		if e < enemy_min:
 			enemy_min = e

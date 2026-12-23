@@ -418,14 +418,28 @@ func _closest_point(structure: Node2D) -> Vector2:
 
 ## The rock cell in front of the miner, or NO_CELL.
 func aim_cell() -> Vector2i:
-	if not is_alive() or not is_miner() or not unit.is_underground:
+	if not is_alive() or not is_miner():
 		return NO_CELL
+	if not unit.is_underground:
+		return _aim_crater_rock()
 	var d: float = 0.0
 	while d <= Constants.FP_MINE_REACH_PX:
 		var cell: Vector2i = unit._grid.world_to_grid(unit.global_position + facing * d)
 		if cell.y <= GridWorld.Y_MIN:
 			return NO_CELL
 		if unit._grid.has_cell(cell) and unit._grid.is_solid(cell):
+			return cell
+		d += 3.0
+	return NO_CELL
+
+
+## Gold rocks lie on the ground only in the round map's crater.
+func _aim_crater_rock() -> Vector2i:
+	var rocks: Array[Vector2i] = GridWorld.layout.surface_gold()
+	var d: float = 0.0
+	while d <= Constants.FP_MINE_REACH_PX and not rocks.is_empty():
+		var cell: Vector2i = unit._grid.world_to_grid(unit.global_position + facing * d)
+		if cell in rocks and unit._grid.get_cell(cell).type == GridWorld.CellType.ORE:
 			return cell
 		d += 3.0
 	return NO_CELL
@@ -449,19 +463,24 @@ func pack_load() -> int:
 	return unit.carried_coin + unit.carried_timber
 
 
+func pack_size() -> int:
+	return unit.bag_size()
+
+
 func _chop(cell: Vector2i) -> bool:
+	unit.works_surface_gold = false
 	cooldown = 1.0 / Constants.FP_SWINGS_PER_SEC
 	var problem: String = ""
 	if unit._grid.forest.is_burning(cell):
 		problem = "Too hot. Wait until the fire is out"
-	elif pack_load() >= unit.data.carry_capacity:
+	elif pack_load() >= pack_size():
 		bag_full.emit()
 		problem = "Your pack is full. Take it to the keep"
 	if problem != "":
 		_say(problem)
 		struck.emit(&"air", null)
 		return true
-	var room: int = unit.data.carry_capacity - pack_load()
+	var room: int = pack_size() - pack_load()
 	unit.carried_timber += unit._grid.forest.chop(cell, mini(room, Constants.FP_CHOP_WOOD[unit.data.miner_level]))
 	AudioManager.play("pickaxe", unit.global_position, -10.0)
 	struck.emit(&"wood", null)
@@ -493,7 +512,8 @@ func _dig() -> bool:
 		_say(problem)
 		struck.emit(&"air", null)
 		return true
-	if pack_load() >= unit.data.carry_capacity:
+	unit.works_surface_gold = not unit.is_underground
+	if pack_load() >= pack_size():
 		bag_full.emit()
 		# Keep digging for the tunnel, but the gold would be lost: refuse ore.
 		var cell: GridWorld.Cell = unit._grid.get_cell(target)
@@ -503,7 +523,7 @@ func _dig() -> bool:
 			return true
 	var coin: int = unit._grid.damage_cell(target, unit.data.mining_damage, unit.data.miner_level)
 	AudioManager.play("pickaxe", unit.global_position, -8.0)
-	unit.carried_coin = mini(unit.data.carry_capacity - unit.carried_timber, unit.carried_coin + coin)
+	unit.carried_coin += clampi(coin, 0, maxi(0, pack_size() - pack_load()))
 	unit._mine_hit_flash = 0.08
 	struck.emit(&"rock", null)
 	return true
