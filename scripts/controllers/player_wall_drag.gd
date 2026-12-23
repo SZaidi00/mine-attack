@@ -60,7 +60,7 @@ func update(cell: Vector2i) -> String:
 	_sync_ghosts()
 	if valid == 0:
 		return placement._placement_error("wall", _anchor)
-	return "%d wall%s · %d timber" % [valid, "" if valid == 1 else "s", valid * placement._structure_cost("wall")]
+	return "%d wall%s · %d timber" % [valid, "" if valid == 1 else "s", valid * FactionManager.get_structure_cost(GameManager.Team.PLAYER, "wall")]
 
 
 ## Places the run ending at cell; returns how many walls were built.

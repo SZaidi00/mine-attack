@@ -13,6 +13,7 @@ extends Node
 ##   --miner-only        that player never leaves the mine (income measurement)
 ##   --factions <a:b>    pin factions, e.g. brute:arcane (friendly:enemy)
 ##   --openers <a:b>     pin openers, e.g. rush:turtle
+##   --timeline          one sample a minute per side: crew, army, stocks
 ##   --no-clock          freeze the war clock at level 0 (the "before" picture)
 ##
 ## tools/war_sim/run.sh spreads seeds over several processes.
@@ -21,6 +22,10 @@ var _seeds: Array[int] = []
 var _difficulty: int = 1
 var _cap: float = 1800.0
 var _clock: bool = true
+var _timeline: bool = false
+var _samples: Array = []
+var _next_sample: float = 0.0
+var _states: Array[Dictionary] = [{}, {}]
 var _factions: PackedStringArray = []
 var _openers: PackedStringArray = []
 var _player: bool = false
@@ -65,6 +70,8 @@ func _ready() -> void:
 			"--openers":
 				i += 1
 				_openers = args[i].split(":")
+			"--timeline":
+				_timeline = true
 			"--no-clock":
 				_clock = false
 		i += 1
@@ -83,6 +90,9 @@ func _next() -> void:
 	_built = [{}, {}]
 	_first = [{}, {}]
 	_finishing = false
+	_samples = []
+	_next_sample = 60.0
+	_states = [{}, {}]
 	GameManager.set_first_person_mode(true)
 	GameManager.set_endless_mode(false)
 	GameManager.set_difficulty(_difficulty as GameManager.Difficulty)
@@ -133,6 +143,11 @@ func _process(_delta: float) -> void:
 		for t in [0, 1]:
 			_peak[t] = maxi(_peak[t], _fighters(t))
 			_track(t)
+			if _timeline:
+				_sample_states(t)
+		if _timeline and GameManager.match_time - _t0 >= _next_sample:
+			_samples.append(_sample())
+			_next_sample += 60.0
 		if not _phase_hp.has(GameManager.war_level):
 			_phase_hp[GameManager.war_level] = [_hp(0), _hp(1)]
 	if GameManager.match_time - _t0 >= _cap:
@@ -154,6 +169,28 @@ func _track(t: int) -> void:
 	var foe: Node2D = _base(1 - t)
 	if foe != null and int(foe.get("_hp")) < int(foe.get("max_hp")) and not _first[t].has("hit_keep"):
 		_first[t]["hit_keep"] = now
+
+
+## Where the miners' time goes: seconds per state since the last sample.
+func _sample_states(t: int) -> void:
+	for u: Unit in get_tree().get_nodes_in_group("player" if t == 0 else "enemy"):
+		if u.data.is_miner and u._state != Unit.State.DEAD:
+			var key: String = Unit.State.keys()[u._state] + ("_u" if u.is_underground else "_s")
+			_states[t][key] = int(_states[t].get(key, 0)) + 1
+
+
+func _sample() -> Dictionary:
+	var out: Dictionary = { "sec": int(GameManager.match_time - _t0), "sides": [] }
+	for t in [0, 1]:
+		var units: Dictionary = {}
+		for u: Unit in get_tree().get_nodes_in_group("player" if t == 0 else "enemy"):
+			if u._state != Unit.State.DEAD:
+				units[u.data.unit_name] = int(units.get(u.data.unit_name, 0)) + 1
+		out.sides.append({ "units": units, "gold": EconomyManager.get_coin(t), "timber": EconomyManager.get_timber(t),
+			"mined": EconomyManager.get_coin_mined(t), "cut": EconomyManager.get_timber_cut(t),
+			"lost": MatchStats.get_units_lost(t), "level": EconomyManager.get_miner_level(t), "time": _states[t] })
+		_states[t] = {}
+	return out
 
 
 func _built_counts(t: int) -> Dictionary:
@@ -187,6 +224,7 @@ func _finish(winner: String, timeout: bool) -> void:
 		"peak": _peak, "mined": [EconomyManager.get_coin_mined(0), EconomyManager.get_coin_mined(1)],
 		"timber": [EconomyManager.get_timber_cut(0), EconomyManager.get_timber_cut(1)],
 		"built": [_built_counts(0), _built_counts(1)], "first": _first,
+		"timeline": _samples,
 		"wall_ms": Time.get_ticks_msec() - _began,
 	}))
 	_teardown.call_deferred()

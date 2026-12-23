@@ -21,11 +21,15 @@ func _ready() -> void:
 	queue_redraw()
 
 
+func get_demolish_refund() -> int:
+	return roundi(total_cost * Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
+
+
 ## Player-initiated demolition: refunds 25% of the total cost directly as
 ## coin and removes the trap.
 func demolish() -> void:
 	remove_from_group("traps")
-	var refund: int = roundi(total_cost * Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
+	var refund: int = get_demolish_refund()
 	if refund > 0 and team == GameManager.Team.PLAYER:
 		EconomyManager.add_coin(team, refund)
 	queue_free()

@@ -61,7 +61,7 @@ func _find_repair_target() -> Node2D:
 	var best: Node2D = null
 	var best_d2: float = INF
 	var own_side: float = -1.0 if unit.team == GameManager.Team.PLAYER else 1.0
-	for group: String in ["towers", "walls", "lanterns", "lumber_camps", "buildings"]:
+	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for structure in unit.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != unit.team:
 				continue

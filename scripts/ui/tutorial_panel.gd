@@ -35,10 +35,11 @@ const _PAGES: Array = [
 	},
 	{
 		"title": "ECONOMY & MINERS",
-		"intro": "Coin funds everything: units, structures, and research. Your building also trickles a small baseline income, but the mine is where fortunes are made.",
+		"intro": "Two resources. GOLD from the mine pays for units, upgrades, research, traps and lumber camps. TIMBER from the forests pays for towers, walls, lanterns and repairs. Miners do both jobs.",
 		"entries": [
 			{"icon": _ICON_MINER, "heading": "Miners (train with 1)", "text": "Your workforce, and they wait for your order. Select them (I picks the idle ones) and right-click your mine. From then on they dig, haul the gold home, and go back by themselves."},
 			{"icon": _ICON_COIN, "heading": "Miners dig gold", "text": "Right-click ore to order mining runs. Ore depletes over time, so keep pushing into deeper, richer veins."},
+			{"icon": _ICON_TRAP, "heading": "Lumber camps and timber", "text": "Build a lumber camp near trees (it costs gold), then right-click a tree with miners selected. The Gold / Timber panel moves miners between jobs. Wood is finite, and dragon fire burns it."},
 			{"icon": _ICON_MINER, "heading": "Miner upgrades", "text": "Upgrade miners at your building to unlock deeper mine layers (level 1 reaches layers 1–2, level 2 layers 3–4, level 3 layers 5–7)."},
 			{"icon": _ICON_COIN, "heading": "Never fully broke", "text": "If every miner is dead and you cannot afford a new one, a welfare trickle kicks in so the economy can always recover."},
 		],
@@ -50,15 +51,15 @@ const _PAGES: Array = [
 			{"icon": _ICON_SWORDSMAN, "heading": "Swordsman (2)", "text": "Cheap melee frontline. Upgrade fighters to level 3 for more HP and damage."},
 			{"icon": _ICON_ARCHER, "heading": "Archer (3)", "text": "Ranged fighter that kites away from melee threats; also shoots down dragons and pigeons."},
 			{"icon": _ICON_WIZARD, "heading": "Wizard (4)", "text": "Expensive AoE spell damage. With Necromancy research, wizards raise undead from fallen warriors."},
-			{"icon": _ICON_DRAGON, "heading": "Dragon (5)", "text": "Flying heavy hitter, strong against air and ground. Only archers and other fliers can answer it."},
-			{"icon": _ICON_ENGINEER, "heading": "Engineer (7)", "text": "Support unit with no attack. Channels repairs on damaged walls, towers, lanterns, and buildings for a coin cost. Idle engineers seek work on their own."},
-			{"icon": _ICON_CRAWLER, "heading": "Crawler (8)", "text": "Underground-only raider: it dives into the mine at spawn and can never surface or dig. Raid enemy miners through breached walls."},
+			{"icon": _ICON_DRAGON, "heading": "Dragon (5)", "text": "Flying heavy hitter, strong against air and ground. Only archers and wizards can hurt it."},
+			{"icon": _ICON_ENGINEER, "heading": "Engineer (7)", "text": "Support unit with no attack. Channels repairs on damaged walls, towers, lanterns, and buildings for timber. Idle engineers seek work on their own."},
+			{"icon": _ICON_CRAWLER, "heading": "Crawler (8)", "text": "Underground fighter: it guards your mine and hunts enemy miners in theirs. It never surfaces and cannot dig, so its way in is the central wall once it is breached."},
 			{"icon": _ICON_TOWER, "heading": "Pigeon (6)", "text": "Trained from towers. A flying scout that extends your vision — fragile, so keep it away from archers."},
 		],
 	},
 	{
 		"title": "STRUCTURES",
-		"intro": "Open the radial build menu with the Build button on the HUD and place structures on the map. Placement costs coin, and each option greys out when unaffordable.",
+		"intro": "Open the radial build menu with the Build button on the HUD and place structures on the map. Towers, walls and lanterns cost timber; traps and lumber camps cost gold.",
 		"entries": [
 			{"icon": _ICON_BUILDING, "heading": "Your building", "text": "Trains every unit, receives miner deposits, sends new units where you point it (click it, then right-click your mine or open ground), and is your life line — when it falls, the match is lost. The enemy's building is your win condition."},
 			{"icon": _ICON_LANTERN, "heading": "Lanterns", "text": "Provide vision on the surface and underground, piercing the fog of war. Upgrade tiers 1→3 for wider sight."},

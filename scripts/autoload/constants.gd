@@ -211,8 +211,6 @@ const UNDERGROUND_LANTERN_HP: int = 200
 const UNDERGROUND_LANTERN_BUILD_TIME: float = 3.0
 const UNDERGROUND_LANTERN_MAX_COUNT: int = 7
 const UNDERGROUND_LANTERN_MIN_DISTANCE: int = 2  # cells between underground lanterns
-# Destroyed lanterns drop this share of their build cost as a coin pickup.
-const LANTERN_SALVAGE_RATIO: float = 0.5
 
 # ─── PLACEABLE STRUCTURES (Revamp Phase 3) ───
 # Sentry towers: static surface defenses that auto-attack the highest-priority

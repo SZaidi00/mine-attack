@@ -190,7 +190,7 @@ func _is_cell_clear(cell: Vector2i) -> bool:
 	if not grid.is_walkable(cell) or not grid.is_inside_tree():
 		return false
 	var center: Vector2 = grid.grid_to_world(cell)
-	for group: StringName in [&"units", &"towers", &"walls", &"lanterns", &"traps", &"lumber_camps"]:
+	for group: StringName in Structure.PLACEABLE_GROUPS + [&"units"]:
 		for node: Node2D in grid.get_tree().get_nodes_in_group(group):
 			if node.global_position.distance_to(center) < GridWorld.CELL_SIZE * 1.5:
 				return false

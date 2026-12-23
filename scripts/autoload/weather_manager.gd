@@ -357,7 +357,7 @@ func _start_volcano() -> void:
 ## A random built surface tower/wall/lantern, or null.
 func _random_meteor_structure() -> Node2D:
 	var pool: Array = []
-	for group in ["towers", "walls", "lanterns", "lumber_camps"]:
+	for group: StringName in Structure.GROUPS:
 		for s in get_tree().get_nodes_in_group(group):
 			if s.get("is_underground_lantern") == true:
 				continue

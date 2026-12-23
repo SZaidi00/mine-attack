@@ -17,7 +17,6 @@ signal notice(text: String)
 
 const _PROJECTILE_SCENE: PackedScene = preload("res://scenes/projectile.tscn")
 const NO_CELL := Vector2i(-9999, -9999)
-const _STRUCTURE_GROUPS: Array[StringName] = [&"buildings", &"towers", &"walls", &"lanterns", &"lumber_camps"]
 ## Aim help: how far off the crosshair (radians) a shot or a swing still
 ## counts. Melee is generous; ranged only forgives a body's width.
 const MELEE_CONE: float = 0.85
@@ -377,7 +376,7 @@ func _structure_ahead(reach: float) -> Node2D:
 		return null
 	var best: Node2D = null
 	var best_d: float = INF
-	for group: StringName in _STRUCTURE_GROUPS:
+	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for s: Node2D in unit.get_tree().get_nodes_in_group(group):
 			if s.get("team") == unit.team or not s.has_method("take_damage"):
 				continue

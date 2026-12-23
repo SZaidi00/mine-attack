@@ -172,7 +172,7 @@ func _select_structures(structures: Array) -> void:
 
 func _unit_at(world_pos: Vector2) -> Unit:
 	var best: Unit = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for unit in pc.get_tree().get_nodes_in_group("units"):
 		var d: float = unit.get_combat_position().distance_to(world_pos)
 		if d < GridWorld.CELL_SIZE / 1.5 and d < best_dist:
@@ -193,7 +193,7 @@ func _enemy_unit_at(world_pos: Vector2) -> Unit:
 
 ## Enemy structure near the click point (Fog of War: only while visible).
 func _enemy_structure_at(world_pos: Vector2) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls", "lumber_camps"]:
+	for group: StringName in Structure.GROUPS:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if structure.team == GameManager.Team.PLAYER:
 				continue
@@ -206,7 +206,7 @@ func _enemy_structure_at(world_pos: Vector2) -> Node2D:
 
 ## Own placeable structure near the click point (lanterns/towers/walls/traps).
 func _own_structure_at(world_pos: Vector2) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls", "traps", "lumber_camps"]:
+	for group: StringName in Structure.PLACEABLE_GROUPS:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if structure.team != GameManager.Team.PLAYER:
 				continue
@@ -220,7 +220,7 @@ func _building_at(world_pos: Vector2) -> Node2D:
 	# instead of a radius around its base point, so clicks anywhere on the
 	# building register as building clicks.
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for building in pc.get_tree().get_nodes_in_group("buildings"):
 		var rect: Rect2 = building.call("get_bounds_rect")
 		if not rect.has_point(world_pos):
@@ -241,7 +241,7 @@ func _enemy_building_at(world_pos: Vector2) -> Node2D:
 
 func _mine_entry_at(world_pos: Vector2) -> Node2D:
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for entry in pc.get_tree().get_nodes_in_group("mine_entries"):
 		var d: float = entry.global_position.distance_to(world_pos)
 		if d < GridWorld.CELL_SIZE * 2.0 and d < best_dist:
@@ -266,7 +266,7 @@ func _filter_crawlers(units: Array) -> Array:
 ## (traps excluded — engineers only fix walls/towers/lanterns), or the team's
 ## building picked against its full body rect.
 func _friendly_structure_at(world_pos: Vector2) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls", "lumber_camps"]:
+	for group: StringName in Structure.GROUPS:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if structure.team != GameManager.Team.PLAYER:
 				continue

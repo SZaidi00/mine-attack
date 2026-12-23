@@ -145,7 +145,7 @@ func _run_lantern_placement() -> bool:
 		return false
 	var lanterns: Array = _own_surface_lanterns()
 	# Timber: the first tower comes before a second lantern.
-	var reserve: int = _tower_cost() if _own_tower_count() == 0 and _tower_allowed() else 0
+	var reserve: int = FactionManager.get_structure_cost(ai.team, "tower") if _own_tower_count() == 0 and _tower_allowed() else 0
 	var timber: int = EconomyManager.get_timber(ai.team)
 	if lanterns.size() < _Constants.LANTERN_MAX_COUNT:
 		var cost: int = Lantern.cost_for(false, 1)
@@ -198,14 +198,13 @@ func _run_tower_placement() -> bool:
 	var building: Node2D = ai._combat._get_building()
 	if building == null:
 		return false
-	var max_count: int = _Constants.TOWER_MAX_COUNT \
-		+ int(ResearchManager.get_stat_bonus(ai.team, "tower_max_count_bonus"))
+	var max_count: int = FactionManager.get_structure_limit(ai.team, "tower")
 	var count: int = _own_tower_count()
 	if count >= max_count:
 		return false
 	if not _tower_allowed():
 		return false
-	var cost: int = _tower_cost()
+	var cost: int = FactionManager.get_structure_cost(ai.team, "tower")
 	# First tower: cost only. Later towers leave a little for repairs.
 	var needed: int = cost
 	if count > 0:
@@ -268,7 +267,7 @@ func _tower_cell_valid(cell: Vector2i) -> bool:
 	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
 	if cell.x * team_dir < 2:
 		return false  # own half only (center wall columns are neutral)
-	for group: String in ["lanterns", "towers", "walls", "traps", "lumber_camps"]:
+	for group: StringName in Structure.PLACEABLE_GROUPS:
 		for structure in ai.get_tree().get_nodes_in_group(group):
 			if ai._grid.world_to_grid(structure.global_position) == cell:
 				return false
@@ -345,15 +344,6 @@ func _own_tower_count() -> int:
 		if tower.team == ai.team:
 			n += 1
 	return n
-
-
-## Faction/research-adjusted tower price — single source for the placement
-## gate and the economy's save goal (_current_save_goal in ai_economy).
-func _tower_cost() -> int:
-	var cost: int = FactionManager.get_tower_cost(ai.team)
-	if ResearchManager.has_branch(ai.team, "siege_master"):
-		cost = roundi(cost * _Constants.SIEGE_MASTER_TOWER_COST_MULT)
-	return cost
 
 
 func _get_mine_entry() -> Node2D:

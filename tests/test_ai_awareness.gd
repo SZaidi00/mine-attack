@@ -228,7 +228,7 @@ func test_first_lantern_needs_only_its_cost() -> void:
 func test_second_lantern_waits_for_the_first_tower() -> void:
 	_spawn_lantern(ENEMY, Vector2(_building_for(ENEMY).global_position.x - 160, 16))
 	var buffered: int = Constants.LANTERN_T1_COST + Constants.ENEMY_LANTERN_BUFFER
-	_set_enemy_timber(buffered + _ai._awareness._tower_cost() - 1)
+	_set_enemy_timber(buffered + FactionManager.get_structure_cost(ENEMY, "tower") - 1)
 	assert_false(_ai._run_lantern_placement(), "the first tower's timber is kept back")
 	_spawn_tower(ENEMY, Vector2(800, 16))
 	_set_enemy_timber(buffered - 1)
@@ -263,7 +263,7 @@ func test_ai_builds_tower_once_it_has_vision() -> void:
 	assert_true(_ai._run_tower_placement(), "with vision the AI fortifies")
 	var towers: Array = _enemy_towers()
 	assert_eq(towers.size(), 1, "the tower stands")
-	assert_eq(EconomyManager.get_timber(ENEMY), 800 - _ai._awareness._tower_cost(), "the tower is paid in timber")
+	assert_eq(EconomyManager.get_timber(ENEMY), 800 - FactionManager.get_structure_cost(ENEMY, "tower"), "the tower is paid in timber")
 	assert_eq(EconomyManager.get_coin(ENEMY), 500, "and no gold is spent")
 	var cell: Vector2i = _grid.world_to_grid(towers[0].global_position)
 	assert_true(_grid.is_surface_row(cell.y), "towers stand on the surface row")
@@ -286,9 +286,9 @@ func test_turtle_opener_builds_towers_first() -> void:
 
 func test_first_tower_needs_only_its_cost() -> void:
 	_spawn_lantern(ENEMY, Vector2(_building_for(ENEMY).global_position.x - 160, 16))
-	_set_enemy_timber(_ai._awareness._tower_cost() - 1)
+	_set_enemy_timber(FactionManager.get_structure_cost(ENEMY, "tower") - 1)
 	assert_false(_ai._run_tower_placement(), "below cost the first tower waits")
-	_set_enemy_timber(_ai._awareness._tower_cost())
+	_set_enemy_timber(FactionManager.get_structure_cost(ENEMY, "tower"))
 	assert_true(_ai._run_tower_placement(), "the first tower buys at cost")
 	assert_eq(_enemy_towers().size(), 1)
 
@@ -305,7 +305,7 @@ func test_ai_tower_count_respects_the_cap() -> void:
 func test_second_tower_leaves_timber_for_repairs() -> void:
 	_spawn_lantern(ENEMY, Vector2(_building_for(ENEMY).global_position.x - 160, 16))
 	_spawn_tower(ENEMY, Vector2(800, 16))
-	var needed: int = _ai._awareness._tower_cost() + Constants.ENEMY_TOWER_BUFFER
+	var needed: int = FactionManager.get_structure_cost(ENEMY, "tower") + Constants.ENEMY_TOWER_BUFFER
 	_set_enemy_timber(needed - 1)
 	assert_false(_ai._run_tower_placement(), "the second tower waits for the buffer")
 	_set_enemy_timber(needed)

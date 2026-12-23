@@ -416,7 +416,7 @@ func _count_engineers() -> int:
 ## design and don't count toward the second-engineer threshold).
 func _count_own_structures() -> int:
 	var n: int = 0
-	for group: String in ["towers", "walls", "lanterns", "lumber_camps"]:
+	for group: StringName in Structure.GROUPS:
 		for structure in ai.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != ai.team:
 				continue
@@ -430,7 +430,7 @@ func _count_own_structures() -> int:
 ## ENEMY_ENGINEER_DAMAGE_FRACTION of max HP and past the recent-damage lockout
 ## (a live siege can't be out-repaired, so don't hire for one).
 func _has_damaged_structure() -> bool:
-	for group: String in ["towers", "walls", "lanterns", "lumber_camps", "buildings"]:
+	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for structure in ai.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != ai.team:
 				continue

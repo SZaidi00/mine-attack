@@ -164,11 +164,11 @@ func _refund_text(structures: Array) -> String:
 	for s in structures:
 		if not is_instance_valid(s):
 			continue
-		var refund: int = roundi(s.get("total_cost") * hud._Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
-		if s.is_in_group("traps") or s.is_in_group("lumber_camps"):
-			gold += refund
-		else:
+		var refund: int = s.get_demolish_refund()
+		if s is Structure and s.pays_in_timber():
 			timber += refund
+		else:
+			gold += refund
 	var parts: PackedStringArray = []
 	if timber > 0:
 		parts.append("%d timber" % timber)

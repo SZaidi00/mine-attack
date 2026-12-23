@@ -992,7 +992,10 @@ func _apply_fighter_upgrade() -> void:
 	# Keep the research recompute base authoritative (unit_hp_mult rides on top).
 	_base_max_hp = new_max_hp
 	data.damage_per_hit = stats.damage * dmg_mult
-	_base_fighter_damage = data.damage_per_hit
+	if unit_id == "dragon":
+		_base_dragon_damage = data.damage_per_hit
+	else:
+		_base_fighter_damage = data.damage_per_hit
 	hp += hp_gain
 	_fighter_level_applied = level
 	queue_redraw()

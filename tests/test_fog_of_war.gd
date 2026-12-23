@@ -266,7 +266,7 @@ func test_lantern_destruction_drops_salvage_and_loses_vision() -> void:
 		if child is CoinPickup:
 			salvage = child
 	assert_not_null(salvage, "destroyed lantern must drop a coin pickup")
-	assert_eq(salvage.coin_value, int(Constants.LANTERN_T1_COST * Constants.LANTERN_SALVAGE_RATIO), "salvage is half the build cost")
+	assert_eq(salvage.coin_value, int(Constants.LANTERN_T1_COST * Constants.STRUCTURE_SALVAGE_RATIO), "salvage is half the build cost")
 
 
 # ─── Underground lanterns ───

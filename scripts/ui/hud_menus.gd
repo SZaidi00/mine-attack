@@ -6,10 +6,10 @@ const SettingsPanel = preload("res://scripts/ui/settings_panel.gd")
 
 var hud: HUD
 
-const _ICON_LANTERN: Texture2D = preload("res://frost_mines_assets/icons/button_build_lantern.png")
+const _ICON_LANTERN: Texture2D = preload("res://frost_mines_assets/props/lantern_t1.png")
 const _ICON_MINE_LANTERN: Texture2D = preload("res://frost_mines_assets/props/lantern_underground.png")
-const _ICON_TOWER: Texture2D = preload("res://frost_mines_assets/icons/button_build_tower.png")
-const _ICON_WALL: Texture2D = preload("res://frost_mines_assets/icons/button_build_wall.png")
+const _ICON_TOWER: Texture2D = preload("res://frost_mines_assets/props/tower_player.png")
+const _ICON_WALL: Texture2D = preload("res://frost_mines_assets/props/wall_player.png")
 const _ICON_COIN: Texture2D = preload("res://frost_mines_assets/icons/icon_coin.png")
 
 const _CARD_SIZE: Vector2 = Vector2(212, 110)
@@ -37,6 +37,8 @@ var _build_cards: Array[_BuildCard] = []
 var _selected_kind: String = ""
 var _dim: ColorRect = null
 var _settings_panel: Control = null
+var _unit_guide: Control = null
+var _tutorial_panel: Control = null
 
 
 func _init(h: HUD) -> void:
@@ -68,10 +70,12 @@ func _build_pause_menu() -> void:
 	title.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
 	vbox.add_child(title)
 
-	_add_pause_button(vbox, "Resume", func(): _close_settings(); hud.get_tree().paused = false)
+	_add_pause_button(vbox, "Resume", func(): hud.get_tree().paused = false)
+	_add_pause_button(vbox, "Unit guide", func(): _unit_guide.visible = true)
+	_add_pause_button(vbox, "How to play", func(): _tutorial_panel.visible = true)
 	_add_pause_button(vbox, "Settings", _toggle_settings)
-	_add_pause_button(vbox, "Restart", func(): _close_settings(); hud._on_pause_restart())
-	_add_pause_button(vbox, "Quit to Menu", func(): _close_settings(); hud._quit_to_menu())
+	_add_pause_button(vbox, "Restart", func(): hud._on_pause_restart())
+	_add_pause_button(vbox, "Quit to Menu", func(): hud._quit_to_menu())
 
 	var diff_row: HBoxContainer = HBoxContainer.new()
 	var diff_label: Label = Label.new()
@@ -111,16 +115,21 @@ func _build_pause_menu() -> void:
 	# (buttons or Space/Esc via hud's pause sync) and renders on top of it.
 	_settings_panel = SettingsPanel.create()
 	hud._pause_panel.add_child(_settings_panel)
+	_unit_guide = UnitGuide.create()
+	hud._pause_panel.add_child(_unit_guide)
+	_tutorial_panel = TutorialPanel.create()
+	hud._pause_panel.add_child(_tutorial_panel)
+	# Leaving the pause menu any way closes whatever was open over it.
+	hud._pause_panel.visibility_changed.connect(func() -> void:
+		if not hud._pause_panel.visible:
+			_settings_panel.visible = false
+			_unit_guide.visible = false
+			_tutorial_panel.visible = false)
 
 
 func _toggle_settings() -> void:
 	if _settings_panel != null:
 		_settings_panel.visible = not _settings_panel.visible
-
-
-func _close_settings() -> void:
-	if _settings_panel != null:
-		_settings_panel.visible = false
 
 
 func _add_pause_button(parent: Control, text: String, callback: Callable) -> void:
@@ -228,7 +237,7 @@ func _build_build_menu() -> void:
 	_build_cards.append(_add_build_card(grid, "tower", "Tower", _ICON_TOWER))
 	_build_cards.append(_add_build_card(grid, "wall", "Wall", _ICON_WALL))
 	_build_cards.append(_add_build_card(grid, "trap", "Trap", null, "◇"))
-	_build_cards.append(_add_build_card(grid, "pigeon", "Pigeon", _make_pigeon_icon()))
+	_build_cards.append(_add_build_card(grid, "pigeon", "Pigeon", pigeon_icon()))
 
 	var footer := Label.new()
 	footer.text = "Select a blueprint to place"
@@ -259,9 +268,8 @@ func _add_build_card(parent: Control, kind: String, display_name: String, textur
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 4)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	btn.add_child(content)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 
 	if texture != null:
 		var icon: TextureRect = TextureRect.new()
@@ -465,11 +473,9 @@ func _update_build_menu() -> void:
 				else:
 					state = _CardState.AVAILABLE
 			"tower":
-				cost = FactionManager.get_tower_cost(team)
-				if ResearchManager.has_branch(team, "siege_master"):
-					cost = roundi(cost * hud._Constants.SIEGE_MASTER_TOWER_COST_MULT)
+				cost = FactionManager.get_structure_cost(team, "tower")
 				count = tower_count
-				max_count = hud._Constants.TOWER_MAX_COUNT
+				max_count = FactionManager.get_structure_limit(team, "tower")
 				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
 				tooltip = "Static defense: shoots enemies within %d cells (fighters first), doubles as a %d-cell vision source. Surface only, on your half, away from buildings and the mine entry." % [hud._Constants.TOWER_RANGE_CELLS, hud._Constants.TOWER_VISION]
 				if count >= max_count:
@@ -479,8 +485,8 @@ func _update_build_menu() -> void:
 				else:
 					state = _CardState.AVAILABLE
 			"wall":
-				cost = FactionManager.get_wall_cost(team)
-				max_count = FactionManager.get_wall_max_count(team)
+				cost = FactionManager.get_structure_cost(team, "wall")
+				max_count = FactionManager.get_structure_limit(team, "wall")
 				count = wall_count
 				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
 				tooltip = "A barrier segment that blocks movement and projectiles (%d HP). Surface only, on your half. Placed next to another of your walls it links into a chain — posts with rails between them." % hud._Constants.PLACED_WALL_HP
@@ -613,7 +619,7 @@ static func _pixel_icon(pixels: Array[String], palette: Dictionary) -> ImageText
 ## The pigeon has no sprite asset (the in-game unit is code-drawn), so the
 ## build-card icon is a tiny pixel-art bird generated here. 14x14 so the
 ## nearest-neighbor upscale to _ICON_SIZE (42) lands on an exact 3x factor.
-func _make_pigeon_icon() -> ImageTexture:
+static func pigeon_icon() -> ImageTexture:
 	var pixels: Array[String] = [
 		"..............",
 		"....ww........",

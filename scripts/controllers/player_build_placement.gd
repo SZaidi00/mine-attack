@@ -251,7 +251,7 @@ func _placement_error(kind: String, cell: Vector2i) -> String:
 ## Any placed structure standing on the given cell (any team — occupancy is
 ## physical).
 func _structure_at_cell(cell: Vector2i) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls", "traps", "lumber_camps"]:
+	for group: StringName in Structure.PLACEABLE_GROUPS:
 		for structure in pc.get_tree().get_nodes_in_group(group):
 			if pc._grid.world_to_grid(structure.global_position) == cell:
 				return structure
@@ -270,27 +270,6 @@ func _reserved_cell_error(cell: Vector2i) -> String:
 		if cell.x == entry_cell.x and absi(cell.y - entry_cell.y) <= 1:
 			return "blocked by the mine entry"
 	return ""
-
-
-## Price of a tower/wall/trap after faction pricing and research
-## discounts (Siege Master, Stone Masonry). Lanterns return 0: their price
-## depends on tier/upgrade and try_place_lantern checks it itself.
-func _structure_cost(kind: String) -> int:
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	match kind:
-		"tower":
-			var cost: int = FactionManager.get_tower_cost(team)
-			if ResearchManager.has_branch(team, "siege_master"):
-				cost = roundi(cost * pc._Constants.SIEGE_MASTER_TOWER_COST_MULT)
-			return cost
-		"wall":
-			var mult: float = maxf(0.1, 1.0 - ResearchManager.get_stat_bonus(team, "wall_cost_mult"))
-			return maxi(1, roundi(FactionManager.get_wall_cost(team) * mult))
-		"trap":
-			return pc._Constants.TRAP_COST
-		"lumber_camp":
-			return pc._Constants.LUMBER_CAMP_COST
-	return 0
 
 
 ## Camps and traps cost gold; everything that is built from wood costs timber.
@@ -320,7 +299,7 @@ func _pay(kind: String, cost: int, world_pos: Vector2) -> bool:
 ## Ghost-only affordability check (the click path rejects with its own
 ## popup), so the preview turns red before the player clicks.
 func _can_afford(kind: String) -> bool:
-	return can_pay(kind, _structure_cost(kind))
+	return can_pay(kind, FactionManager.get_structure_cost(GameManager.Team.PLAYER, kind))
 
 
 ## Tower rules (Revamp Phase 3): own half's surface band, not within 2 cells of
@@ -344,7 +323,7 @@ func _tower_placement_error(cell: Vector2i) -> String:
 	for tower in pc.get_tree().get_nodes_in_group("towers"):
 		if tower.team == team:
 			count += 1
-	var max_count: int = pc._Constants.TOWER_MAX_COUNT + int(ResearchManager.get_stat_bonus(team, "tower_max_count_bonus"))
+	var max_count: int = FactionManager.get_structure_limit(team, "tower")
 	if count >= max_count:
 		return "max towers reached"
 	return ""
@@ -367,7 +346,7 @@ func _wall_placement_error(cell: Vector2i) -> String:
 	for wall in pc.get_tree().get_nodes_in_group("walls"):
 		if wall.team == team:
 			count += 1
-	var max_count: int = FactionManager.get_wall_max_count(team) + int(ResearchManager.get_stat_bonus(team, "wall_max_count_bonus"))
+	var max_count: int = FactionManager.get_structure_limit(team, "wall")
 	if count >= max_count:
 		return "max walls reached"
 	return ""
@@ -430,7 +409,7 @@ func try_place_structure(kind: String, world_pos: Vector2) -> bool:
 		pc._commands._reject_command("build", err, world_pos)
 		return false
 	var team: GameManager.Team = GameManager.Team.PLAYER
-	var cost: int = _structure_cost(kind)
+	var cost: int = FactionManager.get_structure_cost(GameManager.Team.PLAYER, kind)
 	var scene: PackedScene
 	match kind:
 		"tower":

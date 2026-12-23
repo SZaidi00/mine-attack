@@ -502,7 +502,7 @@ func _add_unit_breakdown_icons() -> void:
 		"Dragon": _ICON_DRAGON,
 		# No sprite asset exists for the pigeon; reuse the build menu's
 		# generated pixel-art bird so the trailing count reads as the pigeon.
-		"Pigeon": _menus._make_pigeon_icon(),
+		"Pigeon": HUDMenus.pigeon_icon(),
 	}
 	for unit_name: String in _unit_count_labels:
 		var label: Label = _unit_count_labels[unit_name]

@@ -145,7 +145,7 @@ func _stamp_all_clearances() -> void:
 	# wall segments, traps, mine entries) — occupancy the cell types don't
 	# record.
 	var tree := _grid.get_tree()
-	for group in [&"buildings", &"towers", &"lanterns", &"walls", &"traps", &"lumber_camps", &"mine_entries"]:
+	for group: StringName in Structure.PLACEABLE_GROUPS + [&"buildings", &"mine_entries"]:
 		for node in tree.get_nodes_in_group(group):
 			if node is not Node2D:
 				continue
