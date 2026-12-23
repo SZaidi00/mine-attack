@@ -100,3 +100,21 @@ func test_minimap_hides_enemy_activity_in_fog() -> void:
 	var seen_cell: Vector2i = grid.world_to_grid(seen.global_position)
 	assert_eq(grid.fog_state_at(GameManager.Team.PLAYER, seen_cell), 2)
 	assert_true(_minimap.is_entity_shown(seen, true), "visible enemy unit shows")
+
+
+func test_clip_to_layer_trims_the_trapezoid_to_the_viewed_band() -> void:
+	var ts := float(GridWorld.CELL_SIZE)
+	# A trapezoid spanning row -40 (beyond the mountains) to row 10 (the mine).
+	var fp := PackedVector2Array([
+		Vector2(-1000.0, -40.0 * ts), Vector2(1000.0, -40.0 * ts),
+		Vector2(500.0, 10.0 * ts), Vector2(-500.0, 10.0 * ts)])
+	var surface: PackedVector2Array = _minimap.clip_to_layer(fp, false)
+	assert_almost_eq(surface[0].y, GridWorld.SURFACE_TOP * ts, 0.01, "top trimmed to the band")
+	assert_almost_eq(surface[2].y, ts, 0.01, "bottom trimmed to row 0's lower edge")
+	# The sides keep their slope: x is interpolated along each side.
+	var t := (ts - fp[0].y) / (fp[3].y - fp[0].y)
+	assert_almost_eq(surface[3].x, lerpf(-1000.0, -500.0, t), 0.01)
+	var mine: PackedVector2Array = _minimap.clip_to_layer(fp, true)
+	assert_almost_eq(mine[0].y, ts, 0.01, "underground view starts at row 1")
+	assert_almost_eq(mine[0].x, lerpf(-1000.0, -500.0, t), 0.01)
+	assert_almost_eq(mine[2].y, 10.0 * ts, 0.01, "inside the mine nothing is trimmed")
