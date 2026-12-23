@@ -71,17 +71,20 @@ func test_industrial_starting_miners() -> void:
 
 
 func test_industrial_cost_overrides() -> void:
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "swordsman"), 75)
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "archer"), 120)
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "wizard"), 200)
+	var overrides: Dictionary = FactionManager.get_faction(PLAYER).cost_overrides
+	for unit_id: String in ["swordsman", "archer", "wizard"]:
+		assert_eq(FactionManager.get_unit_cost(PLAYER, unit_id), int(overrides[unit_id]), unit_id)
+		assert_lt(int(overrides[unit_id]), int(Constants.COSTS[unit_id]), "%s is cheaper than for the others" % unit_id)
 	assert_eq(FactionManager.get_unit_cost(PLAYER, "miner"), 50, "miner has no override")
 	assert_eq(FactionManager.get_unit_cost(PLAYER, "dragon"), 400, "dragon has no override")
 
 
 func test_arcane_cost_multiplier() -> void:
 	FactionManager.set_player_faction("arcane")
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "swordsman"), 110, "arcane units cost +10%")
-	assert_eq(FactionManager.get_unit_cost(PLAYER, "miner"), 55)
+	var mult: float = FactionManager.get_faction(PLAYER).unit_cost_mult
+	assert_gt(mult, 1.0, "arcane units cost more")
+	assert_eq(FactionManager.get_unit_cost(PLAYER, "swordsman"), roundi(100 * mult))
+	assert_eq(FactionManager.get_unit_cost(PLAYER, "miner"), roundi(50 * mult))
 	FactionManager.set_player_faction("industrial")
 
 
@@ -95,33 +98,59 @@ func test_neutral_faction_keeps_base_costs() -> void:
 
 func test_brute_swordsman_stats() -> void:
 	FactionManager.set_player_faction("brute")
+	var brute: FactionData = FactionManager.get_faction(PLAYER)
 	var sw: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, Vector2(-600, 16))
-	assert_eq(sw.data.max_hp, 195, "brute swordsman +30% HP")
-	assert_almost_eq(sw.data.damage_per_hit, 8.25, 0.01, "brute swordsman +10% damage")
+	assert_gt(brute.swordsman_hp_mult, 1.0, "brute swordsmen are tougher")
+	assert_eq(sw.data.max_hp, roundi(150 * brute.swordsman_hp_mult))
+	assert_almost_eq(sw.data.damage_per_hit, 7.5 * brute.swordsman_dmg_mult, 0.01)
 	FactionManager.set_player_faction("industrial")
 
 
 func test_arcane_wizard_damage() -> void:
 	FactionManager.set_player_faction("arcane")
+	var arcane: FactionData = FactionManager.get_faction(PLAYER)
 	var wiz: Node2D = _spawn_unit("res://scripts/resources/units/wizard.tres", PLAYER, Vector2(-600, 16))
-	assert_almost_eq(wiz.data.damage_per_hit, 46.875, 0.01, "arcane wizard +25% damage")
-	assert_eq(wiz.data.max_hp, 54, "arcane wizard -10% HP")
+	assert_gt(arcane.wizard_dmg_mult, 1.0, "arcane wizards hit harder")
+	assert_almost_eq(wiz.data.damage_per_hit, 37.5 * arcane.wizard_dmg_mult, 0.01)
+	assert_eq(wiz.data.max_hp, roundi(60 * arcane.wizard_hp_mult))
 	FactionManager.set_player_faction("industrial")
 
 
 func test_brute_miner_stats() -> void:
 	FactionManager.set_player_faction("brute")
-	var miner: Node2D = _spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, Vector2(-600, 16))
-	assert_eq(miner.data.max_hp, 65, "brute miner +15 HP")
-	assert_eq(miner.data.carry_capacity, 15, "brute miner -5 carry")
-	assert_almost_eq(miner.data.mining_swings_per_sec, 1.6, 0.01, "brute miner -20% mining speed")
+	_assert_miner_bonuses()
 	FactionManager.set_player_faction("industrial")
 
 
 func test_industrial_miner_stats() -> void:
+	_assert_miner_bonuses()
+
+
+func _assert_miner_bonuses() -> void:
+	var faction: FactionData = FactionManager.get_faction(PLAYER)
 	var miner: Node2D = _spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, Vector2(-600, 16))
-	assert_eq(miner.data.carry_capacity, 30, "industrial miner +10 carry")
-	assert_almost_eq(miner.data.mining_swings_per_sec, 2.5, 0.01, "industrial miner +25% mining speed")
+	assert_eq(miner.data.max_hp, 50 + faction.miner_hp_bonus)
+	assert_eq(miner.data.carry_capacity, 20 + faction.miner_carry_bonus)
+	assert_almost_eq(miner.data.mining_swings_per_sec, 2.0 * faction.miner_mining_mult, 0.01)
+
+
+## The faction picker's bullet points are written by hand next to the numbers.
+func test_the_menu_text_matches_the_numbers() -> void:
+	var text := {}
+	var data := {}
+	for id: String in ["arcane", "brute", "industrial"]:
+		data[id] = load("res://scripts/resources/factions/%s.tres" % id)
+		text[id] = "\n".join(data[id].highlights)
+	var pct := func(mult: float) -> int: return absi(roundi((mult - 1.0) * 100.0))
+	assert_string_contains(text.arcane, "Wizards +%d%% damage" % pct.call(data.arcane.wizard_dmg_mult))
+	assert_string_contains(text.arcane, "cost +%d%% more" % pct.call(data.arcane.unit_cost_mult))
+	assert_string_contains(text.brute, "Swordsmen +%d%% HP" % pct.call(data.brute.swordsman_hp_mult))
+	assert_string_contains(text.brute, "mine %d%% slower, carry %d less" % [pct.call(data.brute.miner_mining_mult), -data.brute.miner_carry_bonus])
+	var costs: Dictionary = data.industrial.cost_overrides
+	assert_string_contains(text.industrial, "%d/%d/%dg, +%dg and +%d miner" % [costs.swordsman, costs.archer, costs.wizard,
+		data.industrial.starting_gold_bonus, data.industrial.starting_miner_bonus])
+	assert_string_contains(text.industrial, "+%d%% mining, +%d carry, +%d%% ore gold" % [pct.call(data.industrial.miner_mining_mult),
+		data.industrial.miner_carry_bonus, pct.call(data.industrial.miner_ore_yield_mult)])
 
 
 func test_neutral_faction_keeps_base_stats() -> void:
