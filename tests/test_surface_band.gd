@@ -47,6 +47,9 @@ func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
 func _finish_construction(structure: Node2D) -> void:
 	structure.set("_build_progress", structure.get("build_time"))
 	await wait_seconds(0.2)
+	# Vision is updated one side per frame: count frames too, a busy
+	# machine draws few of them in 0.2 seconds.
+	await wait_process_frames(6)
 
 
 # ─── Map generation ───

@@ -67,6 +67,9 @@ func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
 func _finish_construction(structure: Node2D) -> void:
 	structure.set("_build_progress", structure.get("build_time"))
 	await wait_seconds(0.2)
+	# Vision is updated one side per frame: count frames too, a busy
+	# machine draws few of them in 0.2 seconds.
+	await wait_process_frames(6)
 
 
 func _count_pickups() -> int:
@@ -119,7 +122,7 @@ func test_tower_invulnerable_while_building_then_fires() -> void:
 	assert_eq(tower.hp, tower.max_hp, "under-construction tower takes no damage")
 	# Under construction the tower reveals nothing: the cell at its built
 	# vision edge (4 cells away) stays dark while it builds.
-	await wait_seconds(0.1)
+	await wait_process_frames(6)
 	assert_false(_grid.is_visible_to(PLAYER, _grid.grid_to_world(Vector2i(-8, 0))),
 		"under-construction tower must not light fog")
 	await _finish_construction(tower)
@@ -196,7 +199,7 @@ func test_fighters_auto_attack_enemy_tower() -> void:
 	tower.team = ENEMY  # pretend the enemy built it here
 	await _finish_construction(tower)
 	var swordsman: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, tower.global_position + Vector2(-128, 16))
-	await wait_seconds(0.1)  # let the swordsman's vision register on the fog map
+	await wait_process_frames(6)  # let the swordsman's vision register on the fog map
 	var pick = swordsman.call("_nearest_visible_enemy_structure")
 	assert_eq(pick, tower, "fighters auto-attack visible enemy towers")
 
