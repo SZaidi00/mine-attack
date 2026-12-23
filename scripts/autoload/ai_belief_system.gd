@@ -1,12 +1,10 @@
 extends Node
 
-## AI belief system (Revamp Phase 8): tracks what each team *thinks* the map
-## looks like, as opposed to what is true. Cells and enemy units are only
-## recorded while actually visible to that team (fog of war); intel that is
-## not re-seen decays in confidence until it stops counting. The maps are
-## infrastructure for belief-driven decisions — current consumers are AI
-## scouting (stop once the enemy faction is known) and faction inference from
-## observed army composition.
+## AI belief system (Revamp Phase 8): what each team *thinks* its enemies have,
+## as opposed to what is true. Units are only recorded while visible to that
+## team (fog of war), and intel that is not re-seen decays in confidence until it
+## stops counting. Read by AI scouting, faction inference and the choice of a
+## rival (AIRival).
 
 ## Seconds between full vision sweeps (per team).
 const UPDATE_INTERVAL: float = 0.5
@@ -14,8 +12,6 @@ const UPDATE_INTERVAL: float = 0.5
 const CONFIDENCE_DECAY_PER_SEC: float = 0.1
 ## Beliefs below this confidence no longer count as enemy army strength.
 const ARMY_CONFIDENCE_FLOOR: float = 0.3
-## fog_state_at value for "currently visible" (grid_fog_of_war.gd has no enum).
-const _FOG_VISIBLE: int = 2
 
 ## What the AI remembers about one enemy unit.
 class UnitBelief:
@@ -27,7 +23,6 @@ class UnitBelief:
 	var estimated_hp: int = 0
 	var confidence: float = 1.0
 
-var _believed_cells: Dictionary = {}  # team -> {Vector2i -> CellType int}
 var _believed_units: Dictionary = {}  # team -> {unit instance_id -> UnitBelief}
 var _believed_faction: Dictionary = {}  # team -> String ("unknown" until scouted)
 var _grudges: Dictionary = {}  # team -> {rival -> damage taken from it lately}
@@ -42,7 +37,6 @@ func _ready() -> void:
 ## Per-match state: beliefs reference unit instance ids and a grid that only
 ## live for one scene, so everything clears between matches.
 func reset() -> void:
-	_believed_cells = GameManager.per_team({})
 	_believed_units = GameManager.per_team({})
 	_believed_faction = GameManager.per_team("unknown")
 	_grudges = GameManager.per_team({})
@@ -70,29 +64,12 @@ func _process(delta: float) -> void:
 	_due = GameManager.teams.filter(GameManager.is_ai_team)
 
 
-## Refresh one team's beliefs from its live vision: visible cells are copied
-## verbatim (carved-out cells are forgotten), visible enemy units create or
-## refresh a UnitBelief at full confidence. Cells and units out of sight keep
-## their stale belief unchanged.
+## Refresh one team's beliefs from its live vision: visible enemy units create or
+## refresh a UnitBelief at full confidence, units out of sight keep theirs.
 func update_belief_from_vision(team: GameManager.Team) -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid == null:
 		return
-	var cells: Dictionary = _believed_cells[team]
-	# One bulk read: asking per cell stalled a frame on every sweep.
-	var origin := Vector2i(GridWorld.X_MIN, GridWorld.SURFACE_TOP)
-	var size := Vector2i(GridWorld.X_MAX, GridWorld.LAST_ROW) - origin + Vector2i.ONE
-	var fog: PackedByteArray = grid.fog_states_rect(team, origin, size)
-	for y in range(size.y):
-		for x in range(size.x):
-			if fog[y * size.x + x] != _FOG_VISIBLE:
-				continue
-			var pos := origin + Vector2i(x, y)
-			var cell: GridWorld.Cell = grid.get_cell(pos)
-			if cell == null:
-				cells.erase(pos)  # dug out since we last looked
-			else:
-				cells[pos] = cell.type
 	var units: Dictionary = _believed_units[team]
 	for unit in get_tree().get_nodes_in_group("units"):
 		if unit.team == team or unit._state == Unit.State.DEAD:
@@ -141,11 +118,6 @@ func grudges(team: GameManager.Team) -> Dictionary:
 
 func note_damage(victim: GameManager.Team, attacker: GameManager.Team, amount: int) -> void:
 	_grudges[victim][attacker] = _grudges[victim].get(attacker, 0.0) + amount
-
-
-## Believed type of a grid cell, or -1 when the team has never seen it.
-func get_believed_cell(team: GameManager.Team, grid_pos: Vector2i) -> int:
-	return int(_believed_cells[team].get(grid_pos, -1))
 
 
 ## The team's current best guess at the enemy faction ("unknown" until

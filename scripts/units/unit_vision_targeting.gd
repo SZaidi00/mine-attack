@@ -198,15 +198,17 @@ func _find_crawler_target() -> Unit:
 			continue
 		if not u.is_underground:
 			continue
+		# The cheap question first: nearly everyone is too far away.
+		var d: float = unit.combat_distance_squared_to(u)
+		if d > best_dist:
+			continue
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot auto-attack what the team cannot see.
 		if not _team_can_see(u.global_position):
 			continue
-		var d: float = unit.combat_distance_squared_to(u)
-		if d <= best_dist:
-			best_dist = d
-			best = u
+		best_dist = d
+		best = u
 	return best
 
 
@@ -223,15 +225,17 @@ func _find_rally_target() -> Unit:
 			continue
 		if u.is_underground:
 			continue
+		# The cheap question first: nearly everyone is too far away.
+		var d: float = unit.combat_distance_squared_to(u)
+		if d > best_dist:
+			continue
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot hunt what the team cannot see.
 		if not _team_can_see(u.global_position):
 			continue
-		var d: float = unit.combat_distance_squared_to(u)
-		if d <= best_dist:
-			best_dist = d
-			best = u
+		best_dist = d
+		best = u
 	return best
 
 
