@@ -156,6 +156,7 @@ func _ready() -> void:
 	_build_spawn_point_button()
 	_build_possess_controls()
 	_build_endless_pill()
+	_build_worker_row()
 	var touch_pc: PlayerController = _get_player_controller()
 	if touch_pc != null:
 		add_child(TouchBar.create(touch_pc))
@@ -316,10 +317,10 @@ func _build_raise_button() -> void:
 	_apply_ui_scale.call_deferred()
 
 
-## Spawn-point arm toggle ("Set Spawn"): the next left-click on a surface
-## cell becomes the building's muster point for newly trained fighters and
-## engineers. Miners and crawlers still head straight into the mine. Sits
-## with the stance buttons, before Kill, like the Raise toggle.
+## Spawn-point arm toggle ("Set Spawn"): the next left-click points newly
+## trained units there (PlayerCommands.set_rally_at) — the same as selecting
+## the base and right-clicking. Sits with the stance buttons, before Kill,
+## like the Raise toggle.
 func _build_spawn_point_button() -> void:
 	_spawn_point_button = Button.new()
 	_spawn_point_button.custom_minimum_size = Vector2(100, 70)
@@ -327,7 +328,7 @@ func _build_spawn_point_button() -> void:
 	_spawn_point_button.toggle_mode = true
 	UIThemeTokens.apply_button_theme(_spawn_point_button, UIThemeTokens.ButtonVariant.SECONDARY)
 	_spawn_point_button.text = "Set\nSpawn"
-	_spawn_point_button.tooltip_text = "Set a spawn point: newly trained fighters and engineers walk there automatically; miners and crawlers still head into the mine. Left-click a surface cell to place it, right-click or Esc to cancel. Place it again elsewhere to move it."
+	_spawn_point_button.tooltip_text = "Choose where newly trained units go. Click open ground for the army, your mine to send new miners to work, or Shift + ground for a miner waiting spot. Click your base to clear both. Same as selecting your base and right-clicking."
 	_command_row.add_child(_spawn_point_button)
 	_command_row.move_child(_spawn_point_button, _kill_button.get_index())
 	_spawn_point_button.pressed.connect(_toggle_spawn_point_armed)
@@ -385,6 +386,7 @@ func _process(delta: float) -> void:
 	_update_weather_banner()
 	_update_volcano_banner()
 	_update_endless_pill()
+	_update_worker_row(pc)
 	# Formation-mode readout: brief label, hidden again after ~2s.
 	if _formation_label != null and _formation_label_timer > 0.0:
 		_formation_label_timer -= delta
@@ -1044,6 +1046,71 @@ func _build_endless_pill() -> void:
 	UIThemeTokens.apply_display_font(_endless_label)
 	_endless_pill.add_child(_endless_label)
 	add_child(_endless_pill)
+
+
+## Workers, under the top bar: how many miners are waiting for an order
+## (click or I selects them), and what a right-click does while the base is
+## selected.
+var _idle_miner_button: Button = null
+var _base_hint: Label = null
+
+
+func _build_worker_row() -> void:
+	var column := VBoxContainer.new()
+	column.name = "WorkerRow"
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.position = Vector2(12, 104)
+	column.add_theme_constant_override("separation", 6)
+	_idle_miner_button = Button.new()
+	_idle_miner_button.icon = _ICON_MINER
+	_idle_miner_button.expand_icon = true
+	_idle_miner_button.custom_minimum_size = Vector2(176, 40)
+	_idle_miner_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_idle_miner_button.focus_mode = Control.FOCUS_NONE
+	_idle_miner_button.tooltip_text = "Miners waiting for an order. Click (or press I) to select them, then right-click your mine."
+	UIThemeTokens.apply_button_theme(_idle_miner_button, UIThemeTokens.ButtonVariant.PRIMARY)
+	_idle_miner_button.visible = false
+	_idle_miner_button.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		var pc: PlayerController = _get_player_controller()
+		if pc != null:
+			pc.select_idle_miners())
+	column.add_child(_idle_miner_button)
+	_base_hint = Label.new()
+	_base_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_base_hint.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_base_hint.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	var hint_style := UIThemeTokens.make_panel_style()
+	hint_style.set_content_margin_all(10)
+	_base_hint.add_theme_stylebox_override("normal", hint_style)
+	_base_hint.visible = false
+	column.add_child(_base_hint)
+	add_child(column)
+
+
+func _update_worker_row(pc: PlayerController) -> void:
+	if _idle_miner_button == null or pc == null:
+		return
+	var playing: bool = GameManager.game_active and not GameManager.is_ai_team(GameManager.Team.PLAYER)
+	var waiting: int = pc.idle_miners().size() if playing else 0
+	_idle_miner_button.visible = waiting > 0
+	if waiting > 0:
+		_idle_miner_button.text = "%d idle miner%s" % [waiting, "" if waiting == 1 else "s"]
+	_base_hint.visible = playing and pc.is_base_selected()
+	# The base panel opens over the tip card's corner.
+	var tips := get_node_or_null("TutorialHints") as Control
+	if tips != null:
+		tips.visible = not _base_hint.visible
+	if _base_hint.visible:
+		_base_hint.text = _base_rally_text(pc._selected_base)
+
+
+func _base_rally_text(base: Node2D) -> String:
+	var verb: String = "Tap" if PlatformInfo.touch_controls_enabled() else "Right-click"
+	var miners: String = ["wait at the base", "go to the mine", "wait at the green flag"][base.call("get_miner_rally")]
+	var army: String = "gathers at the gold flag" if base.call("has_spawn_point") else "waits at the base"
+	return "New miners %s\nNew army %s\n\n%s your mine: send new miners to dig\n%s open ground: gather the army there" % [miners, army, verb, verb] \
+		+ ("" if PlatformInfo.touch_controls_enabled() else "\nShift + right-click ground: miners wait there\nRight-click your base: clear both")
 
 
 func _endless_director() -> EndlessDirector:

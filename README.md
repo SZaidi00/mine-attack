@@ -79,6 +79,8 @@ This produces `build/MineAttack.html`, `build/MineAttack.app`, `build/MineAttack
 
 - **Left-click / drag**: select units (Shift adds to selection).
 - **Right-click**: context order — move, attack, mine, breach the wall, enter/exit the mine.
+- **Click your base, then right-click**: choose where new units go. Your mine sends new miners to dig, open ground gathers the army, **Shift** + ground is a waiting spot for miners, and the base itself clears both.
+- **I**: select miners who are waiting for an order.
 - **1 / 2 / 3 / 4 / 5 / 6**: train Miner / Swordsman / Archer / Wizard / Dragon / Pigeon.
 - **Ctrl+A / Ctrl+M / Ctrl+F / Ctrl+D**: select all units / miners / fighters / dragons.
 - **R**: open the research panel. **K / Delete**: disband selected units.
@@ -112,6 +114,7 @@ Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders f
 ## Playing the game
 
 - Train units from the bottom bar and watch production in the queue panel on the right.
+- Miners wait at the base until you send them to the mine, including the ones you start with. After that they dig, deliver, and go back by themselves.
 - Miners dig blind: they don't know where ore is until a tile yields gold — then they remember it and come back.
 - Upgrade miners (layers, carry, speed) and each fighter type (HP, damage) from the bottom bar.
 - Stances: **Attack** (rush the enemy base), **Defend** (hold), **Garrison** (mine), **Rally** (right-click a point — fighters hunt everything on the surface, miners included).

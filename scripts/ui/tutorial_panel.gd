@@ -37,7 +37,7 @@ const _PAGES: Array = [
 		"title": "ECONOMY & MINERS",
 		"intro": "Coin funds everything: units, structures, and research. Your building also trickles a small baseline income, but the mine is where fortunes are made.",
 		"entries": [
-			{"icon": _ICON_MINER, "heading": "Miners (train with 1)", "text": "Your workforce. Send them underground to dig ore, then they haul it back and deposit coin at your building."},
+			{"icon": _ICON_MINER, "heading": "Miners (train with 1)", "text": "Your workforce, and they wait for your order. Select them (I picks the idle ones) and right-click your mine. From then on they dig, haul the gold home, and go back by themselves."},
 			{"icon": _ICON_COIN, "heading": "Miners dig gold", "text": "Right-click ore to order mining runs. Ore depletes over time, so keep pushing into deeper, richer veins."},
 			{"icon": _ICON_MINER, "heading": "Miner upgrades", "text": "Upgrade miners at your building to unlock deeper mine layers (level 1 reaches layers 1–2, level 2 layers 3–4, level 3 layers 5–7)."},
 			{"icon": _ICON_COIN, "heading": "Never fully broke", "text": "If every miner is dead and you cannot afford a new one, a welfare trickle kicks in so the economy can always recover."},
@@ -60,7 +60,7 @@ const _PAGES: Array = [
 		"title": "STRUCTURES",
 		"intro": "Open the radial build menu with the Build button on the HUD and place structures on the map. Placement costs coin, and each option greys out when unaffordable.",
 		"entries": [
-			{"icon": _ICON_BUILDING, "heading": "Your building", "text": "Trains every unit, receives miner deposits, and is your life line — when it falls, the match is lost. The enemy's building is your win condition."},
+			{"icon": _ICON_BUILDING, "heading": "Your building", "text": "Trains every unit, receives miner deposits, sends new units where you point it (click it, then right-click your mine or open ground), and is your life line — when it falls, the match is lost. The enemy's building is your win condition."},
 			{"icon": _ICON_LANTERN, "heading": "Lanterns", "text": "Provide vision on the surface and underground, piercing the fog of war. Upgrade tiers 1→3 for wider sight."},
 			{"icon": _ICON_TOWER, "heading": "Towers", "text": "Static surface defenses that auto-attack enemies in range — and train pigeons."},
 			{"icon": _ICON_WALL, "heading": "Walls", "text": "Single-cell barriers that block movement and projectiles. They must be torn down before troops pass."},
@@ -92,7 +92,7 @@ const _PAGES: Array = [
 		"intro": "Left-click selects, right-click orders. Every order marker shows what your units understood: blue rings are moves, red are attacks, gold is mining.",
 		"entries": [
 			{"icon": _ICON_SWORDSMAN, "heading": "Keys", "text": "1–8 train units · Tab surface/underground · Q attack-move · F cycle formation (line / column / spread) · R research · Space pause · Esc menu · F3 debug overlay."},
-			{"icon": _ICON_ARCHER, "heading": "Smart selection", "text": "Drag a box to select groups. Ctrl+A all units, Ctrl+M miners, Ctrl+F fighters, Ctrl+D dragons, K disbands. Ctrl+1–9 saves a control group, Alt+1–9 recalls it."},
+			{"icon": _ICON_ARCHER, "heading": "Smart selection", "text": "Drag a box to select groups. Ctrl+A all units, Ctrl+M miners, I idle miners, Ctrl+F fighters, Ctrl+D dragons, K disbands. Ctrl+1–9 saves a control group, Alt+1–9 recalls it."},
 			{"icon": _ICON_TOWER, "heading": "Queue orders", "text": "Shift + right-click queues waypoints behind the current order, so a squad can patrol or run a multi-leg route without babysitting."},
 			{"icon": _ICON_LANTERN, "heading": "Scout", "text": "The enemy faction is hidden until you get a unit close to their building. Send a swordsman or pigeon early so you know what you are facing."},
 		],

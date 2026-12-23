@@ -18,6 +18,8 @@ signal view_mode_changed(mode: ViewMode)
 
 var _selected_units: Array = []
 var _selected_structures: Array = []
+## The player's own base while it is selected (right-click sets rallies).
+var _selected_base: Node2D = null
 ## Last enemy unit left-clicked for inspection — enemies can't be selected,
 ## but the HUD top bar shows the inspected unit's name and live HP.
 var _inspected_enemy: Unit = null
@@ -285,6 +287,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_selection._select_units(get_tree().get_nodes_in_group("player"))
 	elif event.is_action_pressed(_Constants.INPUT_SELECT_MINERS):
 		_selection._select_units(_selection._filter_miners(get_tree().get_nodes_in_group("player")))
+	elif event.is_action_pressed(_Constants.INPUT_SELECT_IDLE_MINERS):
+		select_idle_miners()
 	elif event.is_action_pressed(_Constants.INPUT_SELECT_FIGHTERS):
 		_selection._select_units(_selection._filter_fighters(get_tree().get_nodes_in_group("player")))
 	elif event.is_action_pressed(_Constants.INPUT_SELECT_DRAGONS):
@@ -411,6 +415,29 @@ func toggle_attack_move() -> void:
 ## Touch bar: cycle line -> column -> spread (desktop F).
 func cycle_formation() -> void:
 	_cycle_formation()
+
+
+func is_base_selected() -> bool:
+	return is_instance_valid(_selected_base)
+
+
+## Miners standing on the surface with no work order.
+func idle_miners() -> Array:
+	return _selection._filter_miners(get_tree().get_nodes_in_group("player")).filter(func(u: Unit) -> bool:
+		return u._state == Unit.State.IDLE and not u.is_underground and not u.has_mine_job and not u.possessed)
+
+
+## HUD "Idle miners" button / I: select them all and look at them.
+func select_idle_miners() -> void:
+	var idle: Array = idle_miners()
+	if idle.is_empty():
+		return
+	_selection._select_units(idle)
+	var shell: Node3D = Presentation3D.shell(get_tree())
+	if shell != null:
+		if is_underground_view():
+			set_view(false)
+		shell.call("focus_on_world", idle[0].global_position)
 
 
 ## Touch bar: select every living player fighter (desktop Ctrl+F).

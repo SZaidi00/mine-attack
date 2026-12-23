@@ -125,6 +125,12 @@ func _build_card(hint: Dictionary) -> PanelContainer:
 func _build_hints() -> void:
 	_hints = [
 		{
+			"id": "send_miners",
+			"title": "Put your miners to work",
+			"body": "Your miners are waiting. Click the idle miner button (or press I), then right-click your mine. To send every new miner there, click your base and right-click the mine.",
+			"condition": _cond_idle_miners,
+		},
+		{
 			"id": "first_miner",
 			"title": "Miners fuel everything",
 			"body": "Your miners dig underground ore and haul it home. Click the Miner button (or press 1) to train more — a bigger crew means a faster economy.",
@@ -188,6 +194,13 @@ func _build_hints() -> void:
 
 
 # ─── Conditions ───
+
+func _cond_idle_miners() -> bool:
+	if GameManager.is_ai_team(GameManager.Team.PLAYER):
+		return false
+	var pc := get_node_or_null("/root/Main/PlayerController") as PlayerController
+	return pc != null and not pc.idle_miners().is_empty()
+
 
 func _cond_first_miner() -> bool:
 	return EconomyManager.get_units_trained(GameManager.Team.PLAYER) >= 1

@@ -18,6 +18,10 @@ signal destroyed(team: GameManager.Team)
 signal coin_deposited(team: GameManager.Team, amount: int)
 signal unit_spawned(unit: Node2D)
 signal spawn_point_changed(has_point: bool)
+signal miner_rally_changed(kind: MinerRally)
+
+## Where newly trained miners go. NONE: they wait beside the base.
+enum MinerRally { NONE, MINE, POINT }
 
 @export var team: GameManager.Team = GameManager.Team.PLAYER
 @export var max_hp: int = _Constants.PLAYER_BUILDING_HP
@@ -43,12 +47,30 @@ var _collapse_t: float = 0.0
 var _last_damage_time: float = -999.0
 # Throttle for the faction-identification scout check (enemy building only).
 var _identify_accum: float = 0.0
-# Spawn point: optional muster destination for newly trained units, set by
-# the player from the HUD ("Set Spawn"). Miners and crawlers always keep
-# their auto-descend into the mine instead.
+# Spawn point: optional muster destination for newly trained fighters and
+# engineers, set by the player from the HUD ("Set Spawn") or by right-clicking
+# with the base selected. Miners have their own rally below; crawlers always
+# descend into the mine.
 var _spawn_point: Vector2 = Vector2.ZERO
 var _has_spawn_point: bool = false
 var _spawn_marker_3d: Node3D = null
+var _miner_rally: MinerRally = MinerRally.NONE
+var _miner_rally_point: Vector2 = Vector2.ZERO
+var _miner_rally_cell: Vector2i = NO_CELL  # a specific rock to start on
+var _miner_marker_3d: Node3D = null
+var _selection_ring_3d: Node3D = null
+## Picked by the player: right-clicks set rally points (PlayerCommands).
+var selected: bool = false:
+	set(value):
+		if selected == value:
+			return
+		selected = value
+		queue_redraw()
+		_rebuild_rally_markers()
+
+const NO_CELL := Vector2i(-9999, -9999)
+const _ARMY_FLAG := Color("#FBBF24")
+const _MINER_FLAG := Color("#6EE7A0")
 
 @onready var _grid: GridWorld = get_node("/root/Main/World/GridWorld")
 
@@ -79,9 +101,12 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	# The 3D spawn marker lives in the shell's effects container, outside this
 	# subtree — free it here so a destroyed/rebuilt building never leaks one.
-	if is_instance_valid(_spawn_marker_3d):
-		_spawn_marker_3d.queue_free()
-		_spawn_marker_3d = null
+	for marker: Node3D in [_spawn_marker_3d, _miner_marker_3d, _selection_ring_3d]:
+		if is_instance_valid(marker):
+			marker.queue_free()
+	_spawn_marker_3d = null
+	_miner_marker_3d = null
+	_selection_ring_3d = null
 
 
 func _on_research_completed(completed_team: GameManager.Team, _tech_id: String) -> void:
@@ -266,17 +291,26 @@ func get_train_time(unit_id: String) -> float:
 	return train_time
 
 
+func _draw_flag(at: Vector2, color: Color) -> void:
+	var flag_base: Vector2 = to_local(at)
+	var pole_top: Vector2 = flag_base + Vector2(0, -26)
+	if selected:
+		draw_dashed_line(to_local(_spawn_position_center()), flag_base, color, 2.0, 8.0)
+	draw_line(flag_base, pole_top, color, 2.0)
+	draw_colored_polygon(PackedVector2Array([pole_top, pole_top + Vector2(13, 4), pole_top + Vector2(0, 8)]), color)
+
+
 ## Spawn point: the player picks a surface cell from the HUD and newly
 ## trained fighters/engineers move there on spawn. The move is issued before
 ## unit_spawned emits, so an explicit stance order (attack/garrison) from
-## PlayerController still wins for fighters. Miners and crawlers are exempt
-## — they head straight into the mine shaft.
+## PlayerController still wins for fighters. Miners follow the miner rally
+## instead, and crawlers head straight into the mine shaft.
 func set_spawn_point(world_pos: Vector2) -> void:
 	_spawn_point = world_pos
 	_has_spawn_point = true
 	queue_redraw()
 	spawn_point_changed.emit(true)
-	_rebuild_spawn_marker_3d()
+	_rebuild_rally_markers()
 
 
 func clear_spawn_point() -> void:
@@ -285,7 +319,7 @@ func clear_spawn_point() -> void:
 	_has_spawn_point = false
 	queue_redraw()
 	spawn_point_changed.emit(false)
-	_rebuild_spawn_marker_3d()
+	_rebuild_rally_markers()
 
 
 func has_spawn_point() -> bool:
@@ -296,15 +330,80 @@ func get_spawn_point() -> Vector2:
 	return _spawn_point
 
 
-## 3D shell marker, rebuilt on every set/clear and freed with the building.
-## In 2D standalone (and tests) effects_parent() is null and only the 2D flag
-## drawn in _draw exists.
-func _rebuild_spawn_marker_3d() -> void:
-	if is_instance_valid(_spawn_marker_3d):
-		_spawn_marker_3d.queue_free()
-		_spawn_marker_3d = null
+## New miners climb down and dig, starting on `cell` when one is given.
+func set_miner_rally_mine(cell: Vector2i = NO_CELL) -> void:
+	# The flag stands in front of the entrance, not inside its model.
+	_set_miner_rally(MinerRally.MINE, _own_mine_position() + Vector2(0, GridWorld.CELL_SIZE * 1.5), cell)
+
+
+## New miners walk to a surface spot and wait there.
+func set_miner_rally_point(world_pos: Vector2) -> void:
+	_set_miner_rally(MinerRally.POINT, world_pos, NO_CELL)
+
+
+func clear_miner_rally() -> void:
+	if _miner_rally != MinerRally.NONE:
+		_set_miner_rally(MinerRally.NONE, Vector2.ZERO, NO_CELL)
+
+
+func get_miner_rally() -> MinerRally:
+	return _miner_rally
+
+
+func _set_miner_rally(kind: MinerRally, at: Vector2, cell: Vector2i) -> void:
+	_miner_rally = kind
+	_miner_rally_point = at
+	_miner_rally_cell = cell
+	queue_redraw()
+	_rebuild_rally_markers()
+	miner_rally_changed.emit(kind)
+
+
+func _own_mine_position() -> Vector2:
+	for entry in get_tree().get_nodes_in_group("mine_entries"):
+		if entry.get("team") == team:
+			return entry.global_position
+	return global_position
+
+
+## First order for a fresh miner. AI-run teams work at once; the player's
+## miners follow the rally, or wait beside the base for an order.
+func _dispatch_new_miner(unit: Node2D) -> void:
+	if GameManager.is_ai_team(team):
+		unit.call("climb_down_ladder")
+		return
+	unit.set("has_mine_job", false)
+	match _miner_rally:
+		MinerRally.MINE:
+			if _miner_rally_cell != NO_CELL and _grid.is_solid(_miner_rally_cell):
+				unit.call("mine_cell", _miner_rally_cell)
+			if unit.get("_state") == Unit.State.IDLE:
+				unit.call("climb_down_ladder")
+		MinerRally.POINT:
+			unit.call("station_at", _miner_rally_point)
+
+
+## 3D shell markers, rebuilt on every set/clear/selection and freed with the
+## building. In 2D standalone (and tests) effects_parent() is null and only
+## the 2D flags drawn in _draw exist.
+func _rebuild_rally_markers() -> void:
+	for marker: Node3D in [_spawn_marker_3d, _miner_marker_3d, _selection_ring_3d]:
+		if is_instance_valid(marker):
+			marker.queue_free()
+	_spawn_marker_3d = null
+	_miner_marker_3d = null
+	_selection_ring_3d = null
+	if not is_inside_tree():
+		return
+	if selected:
+		_selection_ring_3d = SpawnPointMarker3D.create_ring(get_tree(), global_position,
+			width_cells * GridWorld.CELL_SIZE * 0.75, _ARMY_FLAG)
+	# The dotted trail from the base shows only while it is selected.
+	var from: Vector2 = _spawn_position_center() if selected else Vector2.INF
 	if _has_spawn_point:
-		_spawn_marker_3d = SpawnPointMarker3D.create(get_tree(), _spawn_point)
+		_spawn_marker_3d = SpawnPointMarker3D.create(get_tree(), _spawn_point, _ARMY_FLAG, from)
+	if _miner_rally != MinerRally.NONE:
+		_miner_marker_3d = SpawnPointMarker3D.create(get_tree(), _miner_rally_point, _MINER_FLAG, from)
 
 
 func queue_unit(unit_id: String) -> bool:
@@ -349,23 +448,26 @@ func _spawn_front(_unit_id: String, data: UnitData, paid_cost: int = -1) -> void
 	if _has_spawn_point and not data_copy.is_miner and not data_copy.is_crawler:
 		unit.call("move_to", _spawn_point)
 	unit_spawned.emit(unit)
-	# Make sure miners head straight into the shaft as soon as they spawn.
 	if data_copy.is_miner and unit.has_method("climb_down_ladder"):
-		unit.call("climb_down_ladder")
+		_dispatch_new_miner(unit)
 	# Crawlers are underground-only: they walk to the own mine entry and
 	# descend immediately, then live down there permanently.
 	elif data_copy.is_crawler and unit.has_method("climb_down_ladder"):
 		unit.call("climb_down_ladder")
 
 
-func _spawn_position() -> Vector2:
+## The spot in front of the base where units appear, without the scatter.
+func _spawn_position_center() -> Vector2:
 	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
 	# Multi-row bands spawn on the base's middle lane; the legacy 1-row board
 	# keeps its original origin-height spawn.
 	var spawn_y: float = _front_row_world_y() if GridWorld.SURFACE_ROWS > 1 else global_position.y
-	var base: Vector2 = Vector2(global_position.x + dir * (width_cells * GridWorld.CELL_SIZE / 2.0 + 24), spawn_y)
+	return Vector2(global_position.x + dir * (width_cells * GridWorld.CELL_SIZE / 2.0 + 24), spawn_y)
+
+
+func _spawn_position() -> Vector2:
 	# Phase 3.4: slight spawn offset so multiple trained units don't stack into one sprite.
-	return base + Vector2(randf_range(-8, 8), randf_range(-6, 6))
+	return _spawn_position_center() + Vector2(randf_range(-8, 8), randf_range(-6, 6))
 
 
 ## World y of the walkable lane units use beside the base: the body's middle
@@ -621,9 +723,11 @@ func _draw() -> void:
 			var icon_size := Vector2(24, 24)
 			var icon_pos := Vector2(bar_pos.x + bar_w + 6, bar_pos.y + bar_h / 2.0 - icon_size.y / 2.0)
 			draw_texture_rect(faction.icon, Rect2(icon_pos, icon_size), false)
-	# Spawn point: gold pole + pennant at the muster cell (local coords).
+	# Rally flags: gold for the army, green for miners.
 	if _has_spawn_point:
-		var flag_base: Vector2 = to_local(_spawn_point)
-		var pole_top: Vector2 = flag_base + Vector2(0, -26)
-		draw_line(flag_base, pole_top, Color("#FBBF24"), 2.0)
-		draw_colored_polygon(PackedVector2Array([pole_top, pole_top + Vector2(13, 4), pole_top + Vector2(0, 8)]), Color("#FBBF24"))
+		_draw_flag(_spawn_point, _ARMY_FLAG)
+	if _miner_rally != MinerRally.NONE:
+		_draw_flag(_miner_rally_point, _MINER_FLAG)
+	if selected:
+		var bounds: Rect2 = get_bounds_rect()
+		draw_rect(Rect2(to_local(bounds.position), bounds.size).grow(3.0), _ARMY_FLAG, false, 2.0)

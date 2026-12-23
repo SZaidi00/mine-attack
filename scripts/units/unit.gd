@@ -27,6 +27,10 @@ const UnitPigeon = preload("res://scripts/units/unit_pigeon.gd")
 
 var hp: int = 0
 var carried_coin: int = 0
+## Miners only: true once sent to work. A miner with the job climbs down and
+## keeps finding ore by itself; without it, it waits where it stands. The
+## player's miners spawn without one (building.gd); AI-run miners always have it.
+var has_mine_job: bool = true
 var is_underground: bool = false
 var selected: bool = false
 var hovered: bool = false
@@ -834,7 +838,7 @@ func _spawn_undead_from(corpse: Corpse) -> void:
 func _deferred_enter_mine_check() -> void:
 	if data == null or not data.is_miner:
 		return
-	if not is_underground and _state == State.IDLE:
+	if has_mine_job and not is_underground and _state == State.IDLE:
 		climb_down_ladder()
 
 

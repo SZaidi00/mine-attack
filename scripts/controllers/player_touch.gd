@@ -146,10 +146,20 @@ func _on_up(index: int, pos: Vector2) -> void:
 ## A tap: select what's under the finger, or order the selection there.
 func tap(screen_pos: Vector2) -> void:
 	var selected: Array = pc._selected_units.filter(func(u): return is_instance_valid(u))
+	var world_pos: Vector2 = pc._commands._screen_to_world(screen_pos)
 	if selected.is_empty():
+		# With the base selected a tap on the ground or the mine sets a rally;
+		# units and structures still get selected.
+		if pc.is_base_selected() and pc._selection._unit_at(world_pos) == null \
+				and pc._selection._own_structure_at(world_pos) == null:
+			# Tapping the base again closes it instead of clearing its rallies.
+			if pc._selection._building_at(world_pos) == pc._selected_base:
+				pc._selection._select_units([])
+			else:
+				pc._commands.set_rally_at(world_pos)
+			return
 		pc._selection._single_select(screen_pos)
 		return
-	var world_pos: Vector2 = pc._commands._screen_to_world(screen_pos)
 	var own: Unit = pc._selection._unit_at(world_pos)
 	# Tapping an own unit selects it (a double-tap picks its whole type).
 	if own != null and own.team == GameManager.Team.PLAYER:

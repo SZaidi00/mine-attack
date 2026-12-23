@@ -68,15 +68,17 @@ func _process_mine(delta: float) -> void:
 
 func _handle_idle_miner() -> void:
 	# Full miners (and miners flagged with nothing left to dig) deposit at the
-	# building. Otherwise surface miners climb down the ladder — digging only
-	# happens inside the mine — and underground miners resume a pending mine
+	# building. Otherwise surface miners with a job climb down the ladder —
+	# digging only happens inside the mine — and those without one wait, while
+	# underground miners resume a pending mine
 	# command or look for the next cell to dig.
 	if unit.carried_coin >= unit.data.carry_capacity or (unit._deposit_requested and unit.carried_coin > 0):
 		unit._commands.deposit_coin()
 	elif _seek_nearby_coin_pickup():
 		pass
 	elif not unit.is_underground:
-		unit._commands.climb_down_ladder()
+		if unit.has_mine_job:
+			unit._commands.climb_down_ladder()
 	elif unit._pending_mine_cell != Vector2i(-9999, -9999):
 		unit._commands.mine_cell(unit._pending_mine_cell)
 	elif unit._mine_exhausted:

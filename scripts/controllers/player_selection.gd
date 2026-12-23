@@ -56,7 +56,8 @@ func _single_select(screen_pos: Vector2) -> void:
 		if not shift:
 			pc._inspected_enemy = null
 			_select_units([])
-		# TODO: building selection UI.
+			pc._selected_base = clicked_building
+			clicked_building.set("selected", true)
 		return
 	# Enemy units can't be selected — a left click inspects them instead: the
 	# HUD top bar shows the unit's name and live HP. Fog of War still applies
@@ -127,6 +128,7 @@ func _select_units(units: Array) -> void:
 			u.selected = false
 			u.queue_redraw()
 	pc._selected_units = units
+	_deselect_base()
 	if not units.is_empty():
 		# A real selection replaces any enemy inspection.
 		pc._inspected_enemy = null
@@ -142,12 +144,19 @@ func _select_units(units: Array) -> void:
 	pc._selected_structures = []
 
 
+func _deselect_base() -> void:
+	if is_instance_valid(pc._selected_base):
+		pc._selected_base.set("selected", false)
+	pc._selected_base = null
+
+
 func _select_structures(structures: Array) -> void:
 	for s in pc._selected_structures:
 		if is_instance_valid(s):
 			s.selected = false
 			s.queue_redraw()
 	pc._selected_structures = structures
+	_deselect_base()
 	pc._inspected_enemy = null
 	for s in pc._selected_structures:
 		if is_instance_valid(s):

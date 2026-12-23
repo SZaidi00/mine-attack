@@ -116,6 +116,9 @@ func _update_selection_label(pc: PlayerController) -> void:
 		hud._selection_label.text = "%s — HP %d/%d — Demolish for %dg" % [name, hp, max_hp, refund]
 		return
 	if selected_units.is_empty() and selected_structures.is_empty():
+		if pc.is_base_selected():
+			hud._selection_label.text = "Your base — HP %d/%d" % [pc._selected_base.get("_hp"), pc._selected_base.get("max_hp")]
+			return
 		# Enemy inspection: left-clicking an enemy unit shows its name and live
 		# HP here until the player selects something else or it dies.
 		var inspected = pc._inspected_enemy

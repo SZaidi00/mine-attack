@@ -23,6 +23,9 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 	# Drop dead units from the selection before issuing anything.
 	pc._selected_units = pc._selected_units.filter(func(u): return is_instance_valid(u))
 	if pc._selected_units.is_empty():
+		if pc.is_base_selected():
+			set_rally_at(_screen_to_world(screen_pos), shift_queued)
+			return
 		DebugLog.log_reject("PlayerController", "RMB command", "no selected units")
 		return
 	var world_pos: Vector2 = _screen_to_world(screen_pos)
@@ -121,6 +124,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		for u in pc._selected_units:
 			if u.data.is_miner and u.carried_coin > 0:
 				u.deposit_coin()
+				u.has_mine_job = true  # then back down
 			elif u.is_underground:
 				u.exit_mine()
 			else:
@@ -347,9 +351,9 @@ func _handle_rally_input(event: InputEvent) -> void:
 		DebugLog.log_command("PlayerController", "rally", "placement cancelled")
 
 
-## Spawn point (HUD "Set Spawn"): a building-level muster destination for
-## newly trained fighters and engineers. Toggle the armed state; the next
-## left-click on a surface cell sets it, right-click or Esc cancels. Arming
+## Spawn point (HUD "Set Spawn"): where newly trained units go. Toggle the
+## armed state; the next left-click sets it (see set_rally_at for what each
+## target means), right-click or Esc cancels. Arming
 ## cancels the other armed modes; the other modes cancel this one on entry.
 func toggle_spawn_point_armed() -> void:
 	pc._spawn_point_armed = not pc._spawn_point_armed
@@ -361,23 +365,46 @@ func toggle_spawn_point_armed() -> void:
 
 
 func _set_spawn_point(screen_pos: Vector2) -> void:
-	_set_spawn_point_at(_screen_to_world(screen_pos))
+	set_rally_at(_screen_to_world(screen_pos), Input.is_key_pressed(KEY_SHIFT))
 
 
-func _set_spawn_point_at(world_pos: Vector2) -> void:
+## Point the base's new units somewhere. What was clicked decides who it is
+## for: the own mine or rock inside it sends miners to work, open ground is the
+## army's muster point (with Shift: the miners'), and the base itself clears
+## both.
+func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 	pc._spawn_point_armed = false
-	# Surface cells only: spawned units live on the surface band and cannot
-	# path to an underground target.
-	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
-	if not pc._grid.is_surface_row(grid_pos.y):
-		_reject_command("spawn_point", "must be a surface cell", world_pos)
-		return
 	var building: Node2D = _player_building()
 	if building == null:
-		DebugLog.log_reject("PlayerController", "spawn_point", "no player building")
+		DebugLog.log_reject("PlayerController", "rally_point", "no player building")
 		return
-	building.call("set_spawn_point", world_pos)
-	DebugLog.log_command("PlayerController", "spawn_point", "point=%s" % str(world_pos))
+	var entry: Node2D = pc._selection._mine_entry_at(world_pos)
+	if entry == null and pc._selection._building_at(world_pos) == building:
+		building.call("clear_spawn_point")
+		building.call("clear_miner_rally")
+		DebugLog.log_command("PlayerController", "rally_point", "cleared")
+		return
+	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
+	var cell: GridWorld.Cell = pc._grid.get_cell(grid_pos)
+	if entry != null and entry.get("team") == GameManager.Team.PLAYER:
+		building.call("set_miner_rally_mine")
+	elif entry != null:
+		_reject_command("rally_point", "cannot enter the enemy mine", world_pos)
+		return
+	elif not pc._grid.is_surface_row(grid_pos.y):
+		# Underground: a rock on the own side (or the wall) is a work order.
+		if cell == null or grid_pos.x > 1 or not (GridMining._is_diggable_type(cell.type) or pc._grid.is_central_wall(grid_pos)):
+			_reject_command("rally_point", "nothing to dig there", world_pos)
+			return
+		building.call("set_miner_rally_mine", grid_pos)
+	elif not pc._grid.is_walkable(grid_pos):
+		_reject_command("rally_point", "blocked ground", world_pos)
+		return
+	elif for_miners:
+		building.call("set_miner_rally_point", world_pos)
+	else:
+		building.call("set_spawn_point", world_pos)
+	DebugLog.log_command("PlayerController", "rally_point", "point=%s miners=%s" % [str(world_pos), str(for_miners)])
 	_spawn_order_marker(world_pos, Color("#FBBF24"))
 
 

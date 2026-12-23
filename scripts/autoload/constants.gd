@@ -1194,6 +1194,7 @@ const INPUT_SELECT: StringName = &"lmb"
 const INPUT_COMMAND: StringName = &"rmb"
 const INPUT_SELECT_ALL: StringName = &"select_all"
 const INPUT_SELECT_MINERS: StringName = &"select_miners"
+const INPUT_SELECT_IDLE_MINERS: StringName = &"select_idle_miners"
 const INPUT_SELECT_FIGHTERS: StringName = &"select_fighters"
 const INPUT_SELECT_DRAGONS: StringName = &"select_dragons"
 const INPUT_TRAIN_MINER: StringName = &"train_miner"
@@ -1233,6 +1234,7 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "train_crawler", "label": "Train Crawler"},
 	{"action": "select_all", "label": "Select All"},
 	{"action": "select_miners", "label": "Select Miners"},
+	{"action": "select_idle_miners", "label": "Select Idle Miners"},
 	{"action": "select_fighters", "label": "Select Fighters"},
 	{"action": "select_dragons", "label": "Select Dragons"},
 	{"action": "toggle_view", "label": "Toggle View"},
