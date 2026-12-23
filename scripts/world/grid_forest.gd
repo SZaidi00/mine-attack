@@ -4,7 +4,7 @@ extends RefCounted
 ## The surface forests: which cells hold a tree, how much wood is left in
 ## each, and which ones are on fire. Trees block ground units (dragons and
 ## pigeons pass over them) and are finite: a felled tree leaves a stump and
-## opens its cell. Only endless mode grows them back.
+## opens its cell. They grow back in endless mode and around Wild camps.
 ##
 ## Generation is seeded from the map seed on its own RNG stream, so the ore
 ## and mountains of a seed are untouched. Both sides always get exactly the
@@ -25,14 +25,16 @@ const _GROVE_GAP: int = 3
 const _KEEP_GAP: int = 4
 const _MINE_GAP: int = 4
 const _SITE_ATTEMPTS: int = 60
+const _REGROW_TICK_SEC: float = 1.0
 
 var grid: GridWorld
 ## Vector2i -> wood left (int).
 var trees: Dictionary = {}
 ## Vector2i -> { "age": float, "gen": int, "spread": bool }.
 var burning: Dictionary = {}
-## Felled cells: Vector2i -> seconds since the tree fell.
+## Felled cells: Vector2i -> seconds it has been growing back.
 var stumps: Dictionary = {}
+var _regrow_clock: float = 0.0
 ## Fire spread rolls (random per match, like weather).
 var _fire_rng := RandomNumberGenerator.new()
 
@@ -114,6 +116,17 @@ func is_exposed(cell: Vector2i) -> bool:
 	return false
 
 
+## True when enough unburnt trees stand around a cell to hide in.
+func gives_cover(cell: Vector2i) -> bool:
+	if not grid.is_walkable(cell):
+		return false
+	var count: int = 0
+	for near in trees_in_range(cell, _Constants.AMBUSH_COVER_CELLS):
+		if not burning.has(near):
+			count += 1
+	return count >= _Constants.AMBUSH_COVER_TREES
+
+
 # ─── Changes ───
 
 ## Take up to `amount` wood from a tree. Returns the wood gained.
@@ -153,8 +166,11 @@ func ignite(cell: Vector2i, generation: int = 0) -> bool:
 func process(delta: float) -> void:
 	if not burning.is_empty():
 		_process_fire(delta)
-	if GameManager.endless_mode and not stumps.is_empty():
-		_process_regrowth(delta)
+	if not stumps.is_empty():
+		_regrow_clock += delta
+		if _regrow_clock >= _REGROW_TICK_SEC:
+			_process_regrowth(_regrow_clock)
+			_regrow_clock = 0.0
 
 
 func _process_fire(delta: float) -> void:
@@ -175,13 +191,30 @@ func _process_fire(delta: float) -> void:
 
 
 func _process_regrowth(delta: float) -> void:
+	var planters: Array[LumberCamp] = _replanting_camps()
+	if planters.is_empty() and not GameManager.endless_mode:
+		return
 	for cell: Vector2i in stumps.keys():
+		var tended: bool = planters.any(func(camp: LumberCamp) -> bool: return camp.reaches(cell))
+		if not tended and not GameManager.endless_mode:
+			continue
 		stumps[cell] += delta
-		if stumps[cell] < _Constants.FOREST_REGROW_SEC or not _is_cell_clear(cell):
+		var needed: float = _Constants.CAMP_REPLANT_SEC if tended else _Constants.FOREST_REGROW_SEC
+		if stumps[cell] < needed or not _is_cell_clear(cell):
 			continue
 		stumps.erase(cell)
 		_plant(cell)
 		tree_regrown.emit(cell)
+
+
+func _replanting_camps() -> Array[LumberCamp]:
+	var out: Array[LumberCamp] = []
+	if grid.is_inside_tree():
+		for camp: LumberCamp in grid.get_tree().get_nodes_in_group("lumber_camps"):
+			var faction: FactionData = FactionManager.get_faction(camp.team)
+			if faction != null and faction.camps_replant and camp.is_built():
+				out.append(camp)
+	return out
 
 
 ## Nothing standing on the cell or right beside it (a tree must not grow

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="FactionData" format=3 uid="uid://cy4jt0m3kdvrn"]
+
+[ext_resource type="Script" uid="uid://csqfeip6fouko" path="res://scripts/resources/faction_data.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://bts6kc50a6qbm" path="res://frost_mines_assets/icons/faction_wild.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+faction_id = "wild"
+faction_name = "Wild"
+description = "The forest fights with you. Rich in timber, slow in the mines, and helpless when the trees burn."
+icon = ExtResource("2")
+menu_color = Color(0.592, 0.8, 0.227, 1)
+highlights = Array[String](["Ambush: swordsmen standing still among trees are hidden, first hit +75%", "Poison arrows and breath, healing wizards", "Chops 40% faster, camps cost 90g and replant; digs 10% slower"])
+unit_notes = {
+"archer": "Poison: its arrows keep hurting for 4 seconds, and a poisoned unit cannot heal.",
+"dragon": "Breathes poison instead of fire, so it does not burn forests.",
+"miner": "Chops faster and carries more timber, but digs gold slower.",
+"swordsman": "Ambush: hidden while standing still among trees. The first hit from hiding deals 75% more.",
+"wizard": "Mend: heals up to three wounded allies nearby every 3 seconds."
+}
+archer_dmg_mult = 0.9
+wizard_dmg_mult = 0.9
+dragon_dmg_mult = 0.85
+miner_mining_mult = 0.9
+miner_chop_mult = 1.4
+miner_timber_bonus = 8
+lumber_camp_cost = 90
+camps_replant = true
+swordsman_ambush = true
+archer_poison = true
+wizard_mend = true
+dragon_poison_breath = true

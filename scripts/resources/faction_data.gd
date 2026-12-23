@@ -12,6 +12,8 @@ extends Resource
 @export var menu_color: Color = Color("#e2e8f0")
 ## Three short bullet lines shown on the faction-select card.
 @export var highlights: Array[String] = []
+## Unit id -> what is special about this faction's version (unit card).
+@export var unit_notes: Dictionary = {}
 
 # Unit stat modifiers (multipliers, 1.0 = normal).
 @export var swordsman_hp_mult: float = 1.0
@@ -29,6 +31,9 @@ extends Resource
 @export var miner_carry_bonus: int = 0
 ## Scales the coin each mining swing extracts (Industrial efficiency).
 @export var miner_ore_yield_mult: float = 1.0
+## Chopping speed, and extra timber per trip.
+@export var miner_chop_mult: float = 1.0
+@export var miner_timber_bonus: int = 0
 
 # Economy.
 @export var unit_cost_mult: float = 1.0
@@ -47,6 +52,9 @@ extends Resource
 @export var tower_build_time_mult: float = 1.0
 @export var wall_cost: int = 50
 @export var wall_max_count: int = 12
+@export var lumber_camp_cost: int = 150
+## Stumps around this faction's lumber camps grow back.
+@export var camps_replant: bool = false
 
 # Ability flags (see unit.gd — each gates one faction ability).
 @export var swordsman_rune_blade: bool = false
@@ -63,6 +71,11 @@ extends Resource
 @export var dragon_mana_burn: bool = false
 @export var dragon_crush: bool = false
 @export var dragon_supply_drop: bool = false
+@export var swordsman_ambush: bool = false
+@export var archer_poison: bool = false
+@export var wizard_mend: bool = false
+## Poison instead of fire: forests do not burn.
+@export var dragon_poison_breath: bool = false
 
 
 ## Effective purchase cost for a unit type: override first, then multiplier.

@@ -141,7 +141,7 @@ func _assert_miner_bonuses() -> void:
 func test_the_menu_text_matches_the_numbers() -> void:
 	var text := {}
 	var data := {}
-	for id: String in ["arcane", "brute", "industrial"]:
+	for id: String in FactionManager.FACTIONS:
 		data[id] = load("res://scripts/resources/factions/%s.tres" % id)
 		text[id] = "\n".join(data[id].highlights)
 	var pct := func(mult: float) -> int: return absi(roundi((mult - 1.0) * 100.0))
@@ -156,6 +156,18 @@ func test_the_menu_text_matches_the_numbers() -> void:
 	assert_string_contains(text.industrial, "+%d%% mining, +%d%% ore gold" % [pct.call(data.industrial.miner_mining_mult),
 		pct.call(data.industrial.miner_ore_yield_mult)])
 	assert_eq(data.industrial.miner_carry_bonus, 0, "the text lists no carry bonus")
+	assert_string_contains(text.wild, "first hit +%d%%" % pct.call(Constants.AMBUSH_DAMAGE_MULT))
+	assert_string_contains(text.wild, "Chops %d%% faster, camps cost %dg and replant; digs %d%% slower" % [pct.call(data.wild.miner_chop_mult),
+		data.wild.lumber_camp_cost, pct.call(data.wild.miner_mining_mult)])
+	assert_string_contains(data.wild.unit_notes.swordsman, "%d%% more" % pct.call(Constants.AMBUSH_DAMAGE_MULT))
+	assert_string_contains(data.wild.unit_notes.archer, "%d seconds" % roundi(Constants.POISON_ARROW_SEC))
+	assert_string_contains(data.wild.unit_notes.wizard, "every %d seconds" % roundi(Constants.MEND_INTERVAL_SEC))
+
+
+func test_unit_notes_name_real_units() -> void:
+	for id: String in FactionManager.FACTIONS:
+		for unit_id: String in FactionManager.FACTIONS[id].unit_notes:
+			assert_has(UnitCard.ROLES, unit_id, "%s note" % id)
 
 
 func test_neutral_faction_keeps_base_stats() -> void:

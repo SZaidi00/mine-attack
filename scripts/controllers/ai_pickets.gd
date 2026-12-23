@@ -53,7 +53,7 @@ func run() -> void:
 		var point: Vector2 = post_point(k, n)
 		if point == Vector2.INF:
 			continue
-		var unit: Unit = _closest(free, point)
+		var unit: Unit = _closest(_hiders(free), point)
 		unit.station_at(point)
 		if unit._state == Unit.State.MOVE:
 			posts[k] = unit
@@ -66,9 +66,37 @@ func post_point(k: int, n: int) -> Vector2:
 	var t: float = 0.5 if n <= 1 else float(k) / float(n - 1)
 	var cell: Vector2i = GridWorld.layout.front_line(ai.team, _Constants.ENEMY_PICKET_DEPTH, t)
 	cell = ai._grid.nearest_walkable_cell(cell, 6)
+	if _ambushes():
+		cell = _cover_near(cell)
 	if not ai._grid.is_walkable(cell):
 		return Vector2.INF
 	return ai._grid.grid_to_world(cell)
+
+
+func _ambushes() -> bool:
+	var faction: FactionData = FactionManager.get_faction(ai.team)
+	return faction != null and faction.swordsman_ambush
+
+
+## Wild sentries wait where the trees hide them. No trees near = the open post.
+func _cover_near(post: Vector2i) -> Vector2i:
+	var best: Vector2i = post
+	var best_d: float = _Constants.ENEMY_AMBUSH_SEARCH_CELLS + 0.5
+	for tree: Vector2i in ai._grid.forest.trees_in_range(post, _Constants.ENEMY_AMBUSH_SEARCH_CELLS):
+		for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var d: float = Vector2(tree + dir - post).length()
+			if d < best_d and ai._grid.forest.gives_cover(tree + dir):
+				best_d = d
+				best = tree + dir
+	return best
+
+
+## Only swordsmen can hide: Wild posts those while it has any.
+func _hiders(free: Array) -> Array:
+	if not _ambushes():
+		return free
+	var swords: Array = free.filter(func(u: Unit) -> bool: return u.data.id == "swordsman")
+	return free if swords.is_empty() else swords
 
 
 func is_picket(unit: Unit) -> bool:

@@ -11,6 +11,12 @@ description = "Superior economy and production. Weak units, strong attrition."
 icon = ExtResource("2")
 menu_color = Color(0.984, 0.749, 0.141, 1)
 highlights = Array[String](["Cheap fighters: 90/140/230g, +200g and +1 miner at start", "Miners: +15% mining, +10% ore gold", "Swarm: swordsmen +15% speed in groups of 3+"])
+unit_notes = {
+"archer": "Volley: every 12 seconds nearby archers all shoot together.",
+"dragon": "Supply Drop: 10 gold for every kill.",
+"miner": "Digs faster and gets more gold out of the same ore.",
+"swordsman": "Swarm: faster in groups of three or more."
+}
 swordsman_hp_mult = 0.85
 swordsman_dmg_mult = 0.9
 archer_hp_mult = 0.9

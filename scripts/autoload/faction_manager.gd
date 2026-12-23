@@ -14,6 +14,7 @@ const FACTIONS: Dictionary = {
 	"arcane": preload("res://scripts/resources/factions/arcane.tres"),
 	"brute": preload("res://scripts/resources/factions/brute.tres"),
 	"industrial": preload("res://scripts/resources/factions/industrial.tres"),
+	"wild": preload("res://scripts/resources/factions/wild.tres"),
 }
 
 ## Cells around the enemy building a scout must reach to identify its faction.
@@ -34,7 +35,7 @@ func set_player_faction(faction_id: String) -> void:
 
 
 ## The AI's faction is a hidden random pick each match. With three sides or more
-## no faction is on the map twice while there are enough of them.
+## no faction is on the map twice.
 func pick_random_enemy_faction() -> void:
 	if GameManager.teams.size() < 3:
 		enemy_faction_id = FACTIONS.keys()[randi() % FACTIONS.size()]
@@ -44,7 +45,7 @@ func pick_random_enemy_faction() -> void:
 	others.shuffle()
 	enemy_faction_id = others[0]
 	third_faction_id = others[1]
-	fourth_faction_id = others[2] if others.size() > 2 else FACTIONS.keys().pick_random()
+	fourth_faction_id = others[2]
 
 
 func get_faction(team: GameManager.Team) -> FactionData:
@@ -95,7 +96,7 @@ func get_structure_cost(team: GameManager.Team, kind: String) -> int:
 		"trap":
 			return Constants.TRAP_COST
 		"lumber_camp":
-			return Constants.LUMBER_CAMP_COST
+			return faction.lumber_camp_cost if faction else Constants.LUMBER_CAMP_COST
 	return 0
 
 

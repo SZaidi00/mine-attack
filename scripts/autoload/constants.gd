@@ -100,6 +100,30 @@ const FOREST_MIN_IGNITE_RADIUS: float = 40.0
 # Endless mode only: a felled tree grows back after this long.
 const FOREST_REGROW_SEC: float = 150.0
 
+# ─── WILD FACTION ───
+# Ambush (swordsman): standing still among trees hides it from every rival
+# until one comes close; the first strike out of hiding hits harder.
+const AMBUSH_STILL_SEC: float = 1.5
+const AMBUSH_COVER_CELLS: int = 2  # trees this close count as cover...
+const AMBUSH_COVER_TREES: int = 2  # ...and it takes this many, none on fire
+const AMBUSH_REVEAL_PX: float = 64.0
+const AMBUSH_STRIKE_SEC: float = 5.0  # how long after leaving cover the bonus lasts
+const AMBUSH_DAMAGE_MULT: float = 1.75
+# Poison (archer, and the dragon's breath): damage over time. A poisoned unit
+# neither regenerates nor can be mended.
+const POISON_TICK_SEC: float = 1.0
+const POISON_ARROW_DPS: float = 2.0
+const POISON_ARROW_SEC: float = 4.0
+const POISON_BREATH_DPS: float = 5.0
+const POISON_BREATH_SEC: float = 5.0
+# Mend (wizard): heals the worst wounded allies around it.
+const MEND_INTERVAL_SEC: float = 3.0
+const MEND_RADIUS_PX: float = 128.0
+const MEND_TARGETS: int = 3
+const MEND_HP: int = 12
+# A stump within range of a Wild lumber camp grows back after this long.
+const CAMP_REPLANT_SEC: float = 120.0
+
 # ─── LUMBER CAMP ───
 # Costs gold, never timber, so a side can always get back into the wood.
 const LUMBER_CAMP_COST: int = 150
@@ -1111,6 +1135,8 @@ const ENEMY_WAVE_PEEL_FRACTION: float = 0.6
 # Pickets per smarts tier (index = tier 0..5).
 const ENEMY_PICKET_COUNT: Array[int] = [0, 1, 2, 3, 3, 4]
 # Fighters kept at home before any picket is posted.
+# Wild looks this far around a post for trees to hide its sentry in.
+const ENEMY_AMBUSH_SEARCH_CELLS: int = 9
 const ENEMY_PICKET_HOME_GUARD: int = 2
 # Post line as a fraction of the base->midfield distance.
 const ENEMY_PICKET_DEPTH: float = 0.55

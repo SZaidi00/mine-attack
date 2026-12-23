@@ -15,6 +15,8 @@ const _BURNING_GROUND_SCENE: PackedScene = preload("res://scenes/effects/burning
 @export var is_dragon_flame: bool = false
 @export var team: GameManager.Team = GameManager.Team.PLAYER
 @export var aoe_radius: float = 40.0
+## Wild dragon: the breath poisons what it hits and lights no trees.
+@export var is_poison_breath: bool = false
 ## Arcane Shot (Arcane archer): the arrow pierces through the first target
 ## and also strikes the nearest enemy behind it.
 var pierce: bool = false
@@ -48,6 +50,10 @@ const _TRAIL_LIFETIME: float = 0.28
 
 
 func _ready() -> void:
+	var faction: FactionData = FactionManager.get_faction(team)
+	is_poison_breath = is_dragon_flame and faction != null and faction.dragon_poison_breath
+	if is_poison_breath:
+		modulate = Color(0.45, 1.6, 0.35)
 	_flicker = randf() * TAU  # desync flicker between simultaneous breaths
 	queue_redraw()
 
@@ -133,6 +139,11 @@ func _impact() -> void:
 				if not is_fireball and source_faction.archer_heavy_bolt \
 						and source.data.id == "archer":
 					unit.call("apply_slow", 0.7, 2.0)
+				# Poison (Wild): arrows and the dragon's breath.
+				if is_poison_breath:
+					unit._combat.apply_poison(Constants.POISON_BREATH_DPS, Constants.POISON_BREATH_SEC, source)
+				elif not is_fireball and source_faction.archer_poison and source.data.id == "archer":
+					unit._combat.apply_poison(Constants.POISON_ARROW_DPS, Constants.POISON_ARROW_SEC, source)
 	# Arcane Shot (Arcane archer): a piercing arrow continues through the first
 	# target and strikes the nearest enemy just behind it.
 	if pierce and not is_fireball and not hit_units.is_empty():
@@ -167,8 +178,8 @@ func _impact() -> void:
 
 	if not is_fireball:
 		return
-	# Dragon breath sets the forest alight, whoever's half it stands on.
-	if is_dragon_flame:
+	# Dragon fire sets the forest alight, whoever's half it stands on.
+	if is_dragon_flame and not is_poison_breath:
 		var grid := get_node_or_null("/root/Main/World/GridWorld") as GridWorld
 		if grid != null:
 			grid.forest.ignite_at(pos, aoe_radius)

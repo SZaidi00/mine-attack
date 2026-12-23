@@ -186,7 +186,7 @@ func _enemy_unit_at(world_pos: Vector2) -> Unit:
 	# Fog of War: hidden enemy units cannot be clicked (their ghost is a
 	# memory, not a target).
 	if unit != null and unit.team != GameManager.Team.PLAYER \
-			and pc._grid.is_visible_to(GameManager.Team.PLAYER, unit.global_position):
+			and unit.is_seen_by(GameManager.Team.PLAYER):
 		return unit
 	return null
 

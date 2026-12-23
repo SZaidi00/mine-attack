@@ -28,6 +28,7 @@ const _FACTION_PARTICLE_COLORS: Dictionary = {
 	"arcane": Color(0.77, 0.52, 0.99, 0.55),  # purple sparks
 	"brute": Color(0.97, 0.44, 0.44, 0.55),  # red embers
 	"industrial": Color(0.98, 0.79, 0.21, 0.45),  # yellow steam
+	"wild": Color(0.62, 0.86, 0.35, 0.5),  # drifting leaves
 }
 var _diorama: Control
 var _title_label: Label
@@ -364,7 +365,7 @@ func _build_faction_select() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(row)
 
-	for faction_id: String in ["arcane", "brute", "industrial"]:
+	for faction_id: String in FactionManager.FACTIONS:
 		var faction: FactionData = FactionManager.FACTIONS[faction_id]
 		row.add_child(_build_faction_card(faction))
 

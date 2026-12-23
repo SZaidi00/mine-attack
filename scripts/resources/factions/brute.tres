@@ -11,6 +11,13 @@ description = "Raw combat power. Tanky units, slow economy."
 icon = ExtResource("2")
 menu_color = Color(0.93, 0.42, 0.11, 1)
 highlights = Array[String](["Swordsmen +30% HP, Berserk rage when wounded", "Miners fight back when attacked", "Miners mine 15% slower, carry 2 less"])
+unit_notes = {
+"archer": "Heavy Bolt: slows whoever it hits.",
+"dragon": "Crush: its breath stuns for half a second.",
+"miner": "Hits back when attacked.",
+"swordsman": "Berserk: attacks 40% faster when badly wounded.",
+"wizard": "Fortify: its fireballs hit a wider area."
+}
 swordsman_hp_mult = 1.3
 swordsman_dmg_mult = 1.1
 archer_hp_mult = 1.2

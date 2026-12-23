@@ -189,7 +189,7 @@ func nearest_enemy(reach: float) -> Node2D:
 			if node is Unit:
 				if (node as Unit)._state == Unit.State.DEAD or (node as Unit).is_underground != unit.is_underground:
 					continue
-				if not unit.can_damage_unit(node):
+				if node.concealed or not unit.can_damage_unit(node):
 					continue
 			if grid != null and not grid.is_visible_to(GameManager.Team.PLAYER, (node as Node2D).global_position):
 				continue

@@ -142,9 +142,11 @@ static func facts(id: String) -> VBoxContainer:
 	for row: Array in rows:
 		grid.add_child(_label(row[0], Tokens.COLOR_TEXT_DIM, Tokens.FONT_SIZE_SMALL))
 		grid.add_child(_label(row[1], Tokens.COLOR_TEXT_PRIMARY, Tokens.FONT_SIZE_SMALL))
-	for line: String in [ROLES.get(id, ""), TIPS.get(id, "")]:
+	var faction: FactionData = FactionManager.get_faction(PLAYER)
+	var special: String = faction.unit_notes.get(id, "") if faction != null else ""
+	for line: String in [ROLES.get(id, ""), TIPS.get(id, ""), special]:
 		if line != "":
-			var text: Label = _label(line, Tokens.COLOR_TEXT_PRIMARY, Tokens.FONT_SIZE_SMALL + 1)
+			var text: Label = _label(line, faction.menu_color if line == special else Tokens.COLOR_TEXT_PRIMARY, Tokens.FONT_SIZE_SMALL + 1)
 			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			text.custom_minimum_size.x = 310.0
 			box.add_child(text)

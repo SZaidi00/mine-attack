@@ -343,7 +343,7 @@ func find_target(reach: float, cone: float) -> Node2D:
 	for other: Unit in Unit.roster(unit.get_tree()):
 		if other.team == unit.team or other._state == Unit.State.DEAD or other.is_underground != unit.is_underground:
 			continue
-		if not other.can_be_damaged_by(unit) or not unit._grid.is_visible_to(unit.team, other.global_position):
+		if not other.can_be_damaged_by(unit) or not other.is_seen_by(unit.team):
 			continue
 		var gap: Vector2 = other.global_position - from
 		var d: float = gap.length()

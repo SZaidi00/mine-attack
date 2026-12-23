@@ -135,7 +135,7 @@ func _pick_target() -> Node2D:
 	for unit in get_tree().get_nodes_in_group("units"):
 		if unit.team == team or unit._state == Unit.State.DEAD or unit.is_underground:
 			continue
-		if not _grid.is_visible_to(team, unit.global_position):
+		if not unit.is_seen_by(team):
 			continue
 		var d2: float = global_position.distance_squared_to(unit.get_combat_position())
 		if d2 > range_sq:

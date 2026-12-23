@@ -134,9 +134,8 @@ func test_three_sides_play_three_different_factions() -> void:
 	FactionManager.player_faction_id = "brute"
 	for i in range(10):
 		FactionManager.pick_random_enemy_faction()
-		var picks: Array = ["brute", FactionManager.enemy_faction_id, FactionManager.third_faction_id]
-		picks.sort()
-		assert_eq(picks, ["arcane", "brute", "industrial"])
+		var picks: Dictionary = {"brute": true, FactionManager.enemy_faction_id: true, FactionManager.third_faction_id: true}
+		assert_eq(picks.size(), 3)
 	FactionManager.player_faction_id = saved[0]
 	FactionManager.enemy_faction_id = saved[1]
 

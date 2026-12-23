@@ -65,6 +65,7 @@ const _AI_OPENER_WEIGHTS: Dictionary = {
 	"brute": { "balanced": 25, "rush": 45, "boom": 10, "turtle": 20 },
 	"arcane": { "balanced": 20, "rush": 15, "boom": 25, "turtle": 40 },
 	"industrial": { "balanced": 25, "rush": 20, "boom": 45, "turtle": 10 },
+	"wild": { "balanced": 35, "rush": 20, "boom": 25, "turtle": 20 },
 }
 
 const COLOR_PLAYER: Color = Color("#3B82F6")

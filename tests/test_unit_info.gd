@@ -51,7 +51,7 @@ func _assert_card_matches_unit(id: String, context: String) -> void:
 
 
 func test_card_numbers_match_the_unit_in_the_field() -> void:
-	for faction: String in ["", "arcane", "brute", "industrial"]:
+	for faction: String in [""] + FactionManager.FACTIONS.keys():
 		FactionManager.player_faction_id = faction
 		for level in [1, 3]:
 			EconomyManager.reset()

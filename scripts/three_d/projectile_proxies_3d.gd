@@ -33,12 +33,13 @@ const ARROW_ARC_MAX: float = 0.55
 
 const ORB_COLOR := Color(1.0, 0.6, 0.2)
 const FLAME_COLOR := Color(1.0, 0.45, 0.1)
+const POISON_COLOR := Color(0.45, 0.85, 0.15)
 
 ## A dragon flame burst at a 3D point (radius in world units); TreeFire3D
 ## sets nearby trees alight (presentation only).
 signal flame_landed(at: Vector3, radius: float)
 
-enum _Kind { ARROW, ORB, FLAME }
+enum _Kind { ARROW, ORB, FLAME, POISON }
 enum HitStyle { ARROW, ORB, FLAME, MELEE, CAST }
 
 var _grid: GridWorld
@@ -52,6 +53,7 @@ var _pools: Dictionary = {
 	_Kind.ARROW: [],
 	_Kind.ORB: [],
 	_Kind.FLAME: [],
+	_Kind.POISON: [],
 }
 var _hit_pool: Array[Node3D] = []
 var _hit_parts: Dictionary = {}  # fx instance id -> parts Dictionary
@@ -102,7 +104,7 @@ func _process(delta: float) -> void:
 
 func _kind_of(proj: Node2D) -> int:
 	if proj.get("is_dragon_flame") == true:
-		return _Kind.FLAME
+		return _Kind.POISON if proj.get("is_poison_breath") == true else _Kind.FLAME
 	if proj.get("is_fireball") == true:
 		return _Kind.ORB
 	# Tinted arrows (Arcane tower magic missiles) read as colored orbs.
@@ -137,7 +139,7 @@ func _sync_tracer(tracer: MeshInstance3D, proj: Node2D) -> void:
 	var height := ARROW_HEIGHT
 	if kind == _Kind.ORB:
 		height = ORB_HEIGHT
-	elif kind == _Kind.FLAME:
+	elif kind == _Kind.FLAME or kind == _Kind.POISON:
 		height = FLAME_HEIGHT
 	var pos2: Vector2 = proj.global_position
 	var target: Vector2 = proj.get("target_position")
@@ -167,7 +169,7 @@ func _sync_tracer(tracer: MeshInstance3D, proj: Node2D) -> void:
 	if trail != null and not trail.emitting:
 		trail.restart()
 		trail.emitting = true
-	if kind == _Kind.FLAME:
+	if kind == _Kind.FLAME or kind == _Kind.POISON:
 		var s: float = 1.0 + 0.18 * sin(Time.get_ticks_msec() / 40.0 + float(proj.get_instance_id() % 100))
 		tracer.scale = Vector3.ONE * s
 	elif kind == _Kind.ORB:
@@ -238,15 +240,18 @@ func _build_tracer(kind: int) -> MeshInstance3D:
 			flame.radial_segments = 10
 			flame.rings = 6
 			tracer.mesh = flame
-			tracer.set_material_override(_tracer_material(kind, FLAME_COLOR, 2.6))
-			var halo := FxKit3D.glow_sprite(0.55, Color(1.0, 0.5, 0.12, 0.9), 2.4)
+			var poison: bool = kind == _Kind.POISON
+			var color: Color = POISON_COLOR if poison else FLAME_COLOR
+			tracer.set_material_override(_tracer_material(kind, color, 1.6 if poison else 2.6))
+			var halo := FxKit3D.glow_sprite(0.55, Color(POISON_COLOR if poison else Color(1.0, 0.5, 0.12), 0.9), 1.4 if poison else 2.4)
 			tracer.add_child(halo)
 			tracer.set_meta("halo", halo)
 			if ArtStyle3D.detail_enabled():
-				var trail := FxKit3D.make_trail(60, 0.45, 0.24, FxKit3D.fire_ramp(), true, FxKit3D.flame_texture(), 1.8)
+				var trail := FxKit3D.make_trail(60, 0.45, 0.24, _orb_ramp(POISON_COLOR) if poison else FxKit3D.fire_ramp(), true,
+					FxKit3D.soft_texture() if poison else FxKit3D.flame_texture(), 1.2 if poison else 1.8)
 				tracer.add_child(trail)
 				tracer.set_meta("trail", trail)
-			var light := FxKit3D.make_light(FLAME_COLOR, 1.8, 1.8)
+			var light := FxKit3D.make_light(color, 1.8, 1.8)
 			if light != null:
 				tracer.add_child(light)
 				tracer.set_meta("light", light)
@@ -360,8 +365,9 @@ func _spawn_landing(tracer: MeshInstance3D) -> void:
 				maxf(float(tracer.get_meta("aoe", 0.0)) * Presentation3D.WORLD_SCALE, 0.18))
 		_:
 			var blast := maxf(float(tracer.get_meta("aoe", 0.0)) * Presentation3D.WORLD_SCALE, 0.25)
-			spawn_hit(at, HitStyle.FLAME, FLAME_COLOR, blast)
-			flame_landed.emit(at, blast)
+			spawn_hit(at, HitStyle.FLAME, POISON_COLOR if kind == _Kind.POISON else FLAME_COLOR, blast)
+			if kind == _Kind.FLAME:
+				flame_landed.emit(at, blast)
 
 
 ## Spawn a pooled hit/cast effect at a 3D point. size ~ blast radius (world).

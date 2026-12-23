@@ -278,7 +278,7 @@ func test_r7_materials_are_isolated_per_instance() -> void:
 
 
 func test_r7_player_faction_variants_share_the_base_rig() -> void:
-	for faction in ["arcane", "brute", "industrial"]:
+	for faction in FactionManager.FACTIONS:
 		FactionManager.set_player_faction(faction)
 		var model := UnitModel3D.create(_spawn("swordsman"))
 		autofree(model)

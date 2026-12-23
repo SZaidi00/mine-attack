@@ -37,6 +37,15 @@ const _RESEARCH_PLANS: Dictionary = {
 		"weather_alert", "storm_scout", "pathfinder",
 		"total_war", "deep_fortress", "storm_dragon", "stormcaller", "artillery", "siege_master",
 	],
+	"wild": [
+		"surface_war", "arctic_training", "survival_instinct",
+		"longbow", "rapid_fire", "guerrilla",
+		"arctic_gear", "volcano_wards", "storm_refuge", "eruption_drills",
+		"fortification", "stone_masonry", "sentry_network", "artillery",
+		"dragon_mastery", "broodmother", "sky_raiders", "tempest_wings",
+		"weather_alert", "storm_scout", "pathfinder",
+		"total_war", "deep_fortress", "storm_dragon", "stormcaller", "citadel", "siege_master",
+	],
 }
 const _CROSS_PATH_CAPSTONES: Array[String] = ["deep_fortress", "total_war", "storm_dragon"]
 
@@ -163,7 +172,7 @@ func _current_save_goal(miners: int, level: int) -> int:
 	if miners <= 1 or ai._aggression_level == "defend":
 		return 0  # triage / fighting for its life: every coin is a body
 	if ai._lumber._wants_camp():
-		return _Constants.LUMBER_CAMP_COST
+		return ai._lumber.camp_cost()
 	if level == 1 and miners >= _Constants.ENEMY_MINER_UPGRADE_MIN_CREW:
 		return int(_Constants.MINER_UPGRADE_COSTS[2])
 	return 0
@@ -201,7 +210,7 @@ func _pick_fighter_to_train(budget: int) -> String:
 
 ## Faction-flavored target composition (Revamp Phase 8, revamp.md 9.2):
 ## Arcane rushes wizards, Brute masses swordsmen, Industrial floods cheap
-## bodies. Factionless AIs (tests, sandbox) keep the balanced default mix.
+## bodies, Wild leans on its poison archers. Factionless AIs (tests, sandbox) keep the balanced default mix.
 func _faction_army_mix() -> Dictionary:
 	var faction: FactionData = FactionManager.get_faction(ai.team)
 	if faction == null:
@@ -213,6 +222,8 @@ func _faction_army_mix() -> Dictionary:
 			return { "swordsman": 0.6, "archer": 0.2, "wizard": 0.1, "dragon": 0.1 }
 		"industrial":
 			return { "swordsman": 0.4, "archer": 0.35, "wizard": 0.15, "dragon": 0.1 }
+		"wild":
+			return { "swordsman": 0.35, "archer": 0.4, "wizard": 0.15, "dragon": 0.1 }
 	return ai._ARMY_MIX
 
 

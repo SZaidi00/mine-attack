@@ -3,6 +3,13 @@ extends RefCounted
 
 var unit: Unit
 
+# Ambush (Wild swordsman).
+var _still: float = 0.0
+var _still_at: Vector2 = Vector2.INF
+var _cover_check: float = 0.0
+## Seconds the ambush bonus still lasts after leaving cover.
+var _strike_left: float = 0.0
+
 func _init(u: Unit) -> void:
 	unit = u
 
@@ -110,6 +117,75 @@ func apply_rune_blade(hit_damage: int) -> int:
 			and not unit._has_hit_this_engagement:
 		return roundi(hit_damage * 1.5)
 	return hit_damage
+
+
+## Ambush (Wild): a swordsman that stands still among trees is hidden. Moving,
+## taking damage, a fire in its trees or a rival close by gives it away.
+func update_ambush(delta: float) -> void:
+	_strike_left = maxf(0.0, _strike_left - delta)
+	if unit._state != Unit.State.IDLE or unit.is_underground or unit.possessed \
+			or unit.global_position.distance_squared_to(_still_at) > 16.0:
+		_still_at = unit.global_position
+		break_cover()
+		return
+	_still += delta
+	if _still < Constants.AMBUSH_STILL_SEC:
+		return
+	_cover_check -= delta
+	if _cover_check > 0.0:
+		return
+	_cover_check = 0.25
+	var hidden: bool = unit._grid.forest.gives_cover(unit._grid.world_to_grid(unit.global_position)) and not _rival_close()
+	if hidden != unit.concealed:
+		unit.concealed = hidden
+		unit.queue_redraw()
+	if hidden:
+		_strike_left = Constants.AMBUSH_STRIKE_SEC
+
+
+func break_cover() -> void:
+	_still = 0.0
+	if unit.concealed:
+		unit.concealed = false
+		unit.queue_redraw()
+
+
+func _rival_close() -> bool:
+	var reach: float = Constants.AMBUSH_REVEAL_PX
+	for u: Unit in Unit.foes(unit.get_tree(), unit.team):
+		if absf(u.global_position.x - unit.global_position.x) <= reach and u._state != Unit.State.DEAD and not u.is_underground \
+				and u.global_position.distance_squared_to(unit.global_position) <= reach * reach:
+			return true
+	return false
+
+
+## The first strike after leaving cover.
+func apply_ambush(hit_damage: int) -> int:
+	if _strike_left <= 0.0:
+		return hit_damage
+	_strike_left = 0.0
+	return roundi(hit_damage * Constants.AMBUSH_DAMAGE_MULT)
+
+
+## Mend (Wild wizard): heal the worst wounded allies in reach. Poison blocks it.
+func mend() -> void:
+	unit._mend_timer = 0.5  # nobody hurt: look again soon
+	var hurt: Array[Unit] = []
+	var reach: float = Constants.MEND_RADIUS_PX
+	for u: Unit in Unit.allies(unit.get_tree(), unit.team):
+		if u.hp < u.data.max_hp and u._state != Unit.State.DEAD and u.is_underground == unit.is_underground \
+				and not u.data.is_undead and not u.is_poisoned() \
+				and u.global_position.distance_squared_to(unit.global_position) <= reach * reach:
+			hurt.append(u)
+	if hurt.is_empty():
+		return
+	unit._mend_timer = Constants.MEND_INTERVAL_SEC
+	hurt.sort_custom(func(a: Unit, b: Unit) -> bool: return a.hp * b.data.max_hp < b.hp * a.data.max_hp)
+	for u in hurt.slice(0, Constants.MEND_TARGETS):
+		var healed: int = mini(Constants.MEND_HP, u.data.max_hp - u.hp)
+		u.hp += healed
+		u._combat._spawn_heal_popup(healed)
+		u.queue_redraw()
 
 
 ## Mana Burn debuff (Arcane dragon) dampens this hit, then wears off.

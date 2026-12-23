@@ -77,6 +77,7 @@ const FACTION_ACCENTS := {
 	"arcane": Color("#8C5CF6"),
 	"brute": Color("#EE6B1C"),
 	"industrial": Color("#C9A227"),
+	"wild": Color("#97CC3A"),
 }
 
 const UNDEAD_TINT := Color("#9EDF9E")

@@ -126,7 +126,7 @@ func _find_auto_attack_target():
 				continue
 			# Fog of War: cannot auto-attack what the team cannot see
 			# (Longbow archers blind-fire past this, Revamp Phase 6).
-			if not blind_fire and not _team_can_see(u.global_position):
+			if u.concealed or not blind_fire and not _team_can_see(u.global_position):
 				continue
 			# Midfield rule: no auto-engaging surface targets on the
 			# enemy half (see _is_enemy_half). Longbow archers are
@@ -171,7 +171,7 @@ func _find_auto_attack_target():
 			if not unit._combat.can_damage_unit(u):
 				continue
 			# Fog of War: cannot auto-attack what the team cannot see.
-			if not _team_can_see(u.global_position):
+			if not u.is_seen_by(unit.team):
 				continue
 			if GridWorld.layout.mine_owner(unit._grid.world_to_grid(u.global_position)) != unit.team:
 				continue
@@ -205,7 +205,7 @@ func _find_crawler_target() -> Unit:
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot auto-attack what the team cannot see.
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		best_dist = d
 		best = u
@@ -232,7 +232,7 @@ func _find_rally_target() -> Unit:
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot hunt what the team cannot see.
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		best_dist = d
 		best = u
@@ -296,7 +296,7 @@ func _pick_splash_target(max_dist: float) -> Unit:
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot target what the team cannot see.
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		# Midfield rule: no auto-engaging surface targets on the enemy half.
 		if not u.is_underground and _is_enemy_half(u.global_position):
@@ -327,7 +327,7 @@ func _nearest_melee_threat(max_dist: float) -> Unit:
 		if d2 > best_d2:
 			continue
 		# Fog of War: unseen melee cannot be kited (it also cannot be fought).
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		best_d2 = d2
 		best = u

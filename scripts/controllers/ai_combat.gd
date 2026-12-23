@@ -109,7 +109,7 @@ func _wave_hunt_target(unit: Unit) -> Unit:
 			continue
 		if not unit.can_damage_unit(other):
 			continue
-		if not ai._grid.is_visible_to(ai.team, other.global_position):
+		if not other.is_seen_by(ai.team):
 			continue
 		var d2: float = unit.combat_distance_squared_to(other)
 		if d2 < best_d2:

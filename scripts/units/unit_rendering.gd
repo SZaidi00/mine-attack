@@ -151,6 +151,9 @@ func draw() -> void:
 			unit.draw_circle(Vector2(fx, body_top - 6.0 - lift), 2.5, Color(1.0, 0.5, 0.1, 0.6))
 			unit.draw_circle(Vector2(fx, body_top - 8.0 - lift * 1.6), 1.5, Color(1.0, 0.85, 0.4, 0.7))
 
+	if unit.is_poisoned():
+		unit.draw_circle(Vector2(0, -altitude), selection_radius - 2.0, Color(0.72, 0.3, 0.95, 0.3))
+
 	# HP bar when damaged, hovered, or selected.
 	if unit.selected or unit.hovered or unit.hp < unit.data.max_hp:
 		var hp_pct: float = float(unit.hp) / float(unit.data.max_hp)

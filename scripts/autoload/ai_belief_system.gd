@@ -74,7 +74,7 @@ func update_belief_from_vision(team: GameManager.Team) -> void:
 	for unit in get_tree().get_nodes_in_group("units"):
 		if unit.team == team or unit._state == Unit.State.DEAD:
 			continue
-		if not grid.is_visible_to(team, unit.global_position):
+		if not unit.is_seen_by(team):
 			continue
 		var belief: UnitBelief = units.get(unit.get_instance_id())
 		if belief == null:
@@ -127,7 +127,8 @@ func get_believed_faction(team: GameManager.Team) -> String:
 
 
 ## Infer the enemy faction from observed unit composition (revamp.md 9.1):
-## wizard-heavy → arcane, miner swarms → industrial, swordsman mass → brute.
+## wizard-heavy → arcane, miner swarms → industrial, swordsman mass → brute,
+## archer lines → wild.
 ## Hard intel beats inference: once a scout identifies the faction for real,
 ## the truth is returned. Needs 3+ fresh sightings for any guess.
 func infer_enemy_faction(team: GameManager.Team) -> String:
@@ -150,6 +151,8 @@ func infer_enemy_faction(team: GameManager.Team) -> String:
 		result = "industrial"
 	elif float(int(counts.get("swordsman", 0))) / total >= 0.5:
 		result = "brute"
+	elif float(int(counts.get("archer", 0))) / total >= 0.45:
+		result = "wild"
 	if result != "unknown":
 		_believed_faction[team] = result
 	return result
