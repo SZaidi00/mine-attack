@@ -31,6 +31,10 @@ func has_active_hint() -> bool:
 	return is_instance_valid(_current_card) and _current_id != ""
 
 
+func card_height() -> float:
+	return _current_card.size.y if is_instance_valid(_current_card) else 0.0
+
+
 ## Evaluates the hint table and shows the first unseen, satisfied hint when
 ## none is on screen. Called by the poll timer (and directly by tests).
 func poll_hints() -> void:
@@ -80,6 +84,7 @@ func _build_card(hint: Dictionary) -> PanelContainer:
 	var style := UIThemeTokens.make_panel_style()
 	style.border_color = UIThemeTokens.COLOR_TEXT_GOLD
 	style.border_width_left = 3
+	style.set_content_margin_all(10)
 	card.add_theme_stylebox_override("panel", style)
 
 	var row := HBoxContainer.new()

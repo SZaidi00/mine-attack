@@ -736,7 +736,9 @@ custom_minimum_size = Vector2(100, 70)
 layout_mode = 2
 toggle_mode = true
 text = "Build"
-tooltip_text = "Open the build menu: lanterns light up your half, mine lanterns reveal buried ore, sentry towers shoot enemies, walls block movement, traps (Guerrilla Tactics) ambush intruders, pigeons scout the enemy"
+tooltip_text = "Open the build menu:
+lumber camps to cut timber, lanterns to light
+the map, towers, walls, traps and scout pigeons"
 
 [node name="QueuePanel" type="PanelContainer" parent="."]
 anchors_preset = 11

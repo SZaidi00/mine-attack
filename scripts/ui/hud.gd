@@ -1336,6 +1336,10 @@ func show_toast(title: String, eyebrow: String = "") -> void:
 	var column: Control = _job_panel.get_parent() as Control if _job_panel != null else null
 	if column != null:
 		_toast_container.position.y = column.position.y + column.get_combined_minimum_size().y + 12.0
+		# Below the tutorial tip too while one is up.
+		var tips := get_node_or_null("TutorialHints") as Control
+		if tips != null and tips.call("has_active_hint"):
+			_toast_container.position.y = tips.position.y + float(tips.call("card_height")) + 12.0
 	_toast_container.add_child(toast)
 	toast.modulate.a = 0.0
 	var tween := create_tween()
