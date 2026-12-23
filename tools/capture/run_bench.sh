@@ -15,6 +15,8 @@
 #               backed by 2x pixels, which is the point of the Mac runs)
 #   GODOT_ARGS  extra engine flags, e.g. "--fullscreen" or
 #               "--rendering-driver vulkan" (word-split)
+#   BENCH_ARGS  extra capture-driver flags appended to every run, e.g.
+#               "--random-layout" (word-split)
 #
 # Each run prints its BENCH lines into OUT_DIR/<name>.log; the summary table
 # at the end lists avg / p95 / p99 / max frame ms, frames over 33 ms (visible
@@ -83,6 +85,8 @@ for row in "${MATRIX[@]}"; do
 	if [ -n "$quality" ]; then
 		args+=(--quality "$quality")
 	fi
+	# shellcheck disable=SC2206  # BENCH_ARGS is intentionally word-split.
+	args+=(${BENCH_ARGS:-})
 	# --fixed-fps keeps the sim deterministic (sim-seconds == frames/60);
 	# --disable-vsync lets frames run as fast as the machine can, so the
 	# wall-clock frame times measure real cost rather than the refresh cap.
@@ -93,7 +97,7 @@ for row in "${MATRIX[@]}"; do
 done
 
 echo
-printf "%-18s %-30s %8s %8s %8s %8s %6s %8s %7s\n" run preset avg_ms p95 p99 max ">33ms" gpu_ms draws
+printf "%-18s %-30s %8s %8s %8s %8s %6s %8s %7s %8s %8s\n" run preset avg_ms p95 p99 max ">33ms" gpu_ms draws tris_k load_ms
 for row in "${MATRIX[@]}"; do
 	IFS='|' read -r name _ <<< "$row"
 	log="$OUT_DIR/$name.log"
@@ -109,7 +113,9 @@ for row in "${MATRIX[@]}"; do
 	slow="$(sed -E 's/.*>33ms ([0-9]+).*/\1/' <<< "$line")"
 	gpu="$(sed -E 's/.* gpu ([0-9.]+) ms.*/\1/' <<< "$line")"
 	draws="$(sed -E 's/.*draw calls ([0-9]+).*/\1/' <<< "$line")"
-	printf "%-18s %-30s %8s %8s %8s %8s %6s %8s %7s\n" "$name" "$preset" "$avg" "$p95" "$p99" "$max" "$slow" "$gpu" "$draws"
+	tris="$(sed -E 's/.*tris ([0-9.]+)k.*/\1/' <<< "$line")"
+	load="$(grep -m1 "BENCH load:" "$log" | sed -E 's/.*BENCH load: ([0-9.]+) ms.*/\1/' || true)"
+	printf "%-18s %-30s %8s %8s %8s %8s %6s %8s %7s %8s %8s\n" "$name" "$preset" "$avg" "$p95" "$p99" "$max" "$slow" "$gpu" "$draws" "$tris" "${load:--}"
 done
 echo
 echo "Logs (with per-section script times and hitch lines): $OUT_DIR"

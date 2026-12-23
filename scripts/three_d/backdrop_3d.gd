@@ -121,18 +121,27 @@ func setup(grid: GridWorld) -> void:
 	var max_x := (GridWorld.X_MAX + 1) * CELL_WORLD
 	_min_x = min_x
 	_max_x = max_x
+	# Load-time laps (BENCH mode only; a flag check otherwise).
+	var t := Time.get_ticks_usec()
 	_build_valley_field(grid)
+	t = Probe3D.lap("load_backdrop_field", t)
 	_build_ground(min_x, max_x)
 	_place_peaks(min_x, max_x)
+	t = Probe3D.lap("load_backdrop_peaks", t)
 	_build_massif(min_x, max_x)
+	t = Probe3D.lap("load_backdrop_massif", t)
 	_build_distant_pines(min_x, max_x)
+	t = Probe3D.lap("load_backdrop_pines", t)
 	_build_foreground(min_x, max_x)
+	t = Probe3D.lap("load_backdrop_foreground", t)
 	_build_valley_mist(min_x, max_x)
 	_build_mist_streams(grid)
+	t = Probe3D.lap("load_backdrop_mist", t)
 	_volcano = Volcano3D.new()
 	_volcano.name = "Volcano3D"
 	add_child(_volcano)
 	_volcano.build(self)
+	t = Probe3D.lap("load_backdrop_volcano", t)
 	apply_quality()
 	set_underground_view(_underground)
 

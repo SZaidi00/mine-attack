@@ -45,6 +45,10 @@ var _primitives_total := 0.0
 var _frame_samples := 0
 var _bench_frames := 0
 const WARMUP_FRAMES := 300
+# BENCH load time: wall clock from the driver's scene change to the first
+# frame where the shell is set up and the terrain's first full build is done.
+var _load_start_usec := 0
+var _load_reported := false
 
 
 ## Surface-band camera focus, computed at runtime from the live GridWorld
@@ -57,6 +61,29 @@ func _surface_cam_pos() -> Vector2:
 
 func setup(config: Dictionary) -> void:
 	_config = config
+
+
+func mark_load_start() -> void:
+	_load_start_usec = Time.get_ticks_usec()
+
+
+func _check_load_done() -> void:
+	if _load_reported or _load_start_usec == 0 or _shell == null or _shell.get("_pc") == null:
+		return
+	var terrain: Node = _shell.get("_terrain")
+	if terrain != null and bool(terrain.get("_dirty_all")):
+		return
+	_load_reported = true
+	if not Probe3D.enabled:
+		return
+	var parts: Array[String] = []
+	var avgs := Probe3D.averages()
+	var labels: Array = avgs.keys()
+	labels.sort()
+	for label: String in labels:
+		if label.begins_with("load_") or label == "terrain_full_rebuild":
+			parts.append("%s %.1f" % [label.trim_prefix("load_"), avgs[label]])
+	print("BENCH load: %.0f ms | %s" % [(Time.get_ticks_usec() - _load_start_usec) / 1000.0, " | ".join(parts)])
 
 
 func _ready() -> void:
@@ -76,6 +103,7 @@ func _process(delta: float) -> void:
 		var forced := str(_config.get("quality", ""))
 		if _shell != null and forced in ["potato", "standard", "fancy"]:
 			_shell.call("_apply_quality_live", ArtStyle3D.quality_from_string(forced))
+	_check_load_done()
 	if not _ui_prepared:
 		var hints := get_node_or_null("/root/Main/UI/HUD/TutorialHints")
 		if hints != null:

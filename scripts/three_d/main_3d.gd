@@ -180,8 +180,11 @@ func _ready() -> void:
 
 	var grid: GridWorld = _sim.get_node("World/GridWorld") as GridWorld
 	_backdrop = $World3D/Backdrop3D
+	var load_t := Time.get_ticks_usec()
 	_backdrop.setup(grid)
+	load_t = Probe3D.lap("load_backdrop", load_t)
 	_terrain.setup(grid, _sim.get("map_definition") as MapDefinition)
+	load_t = Probe3D.lap("load_terrain_setup", load_t)
 	# Structure proxies arriving/leaving re-stamp the dune clearances.
 	_proxies.structure_set_changed.connect(_terrain.notify_structures_changed)
 	# §2.5: art-directed effects attach the stub script onto the existing
@@ -205,7 +208,9 @@ func _ready() -> void:
 	_event_proxies.setup(grid)
 	# Fog-of-war mist overlay (scene-stubbed like the other subsystems).
 	_fog = $World3D/Fog3D
+	load_t = Time.get_ticks_usec()
 	_fog.setup(grid)
+	Probe3D.lap("load_fog_setup", load_t)
 	# Ghost-surface x-ray: the frozen "world above" hologram for the
 	# underground view (snapshots on the Tab switch, hidden on the surface).
 	_ghost = $World3D/GhostLayer3D

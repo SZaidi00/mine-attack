@@ -18,6 +18,18 @@ static var _accum_ms: Dictionary = {}  # label -> total milliseconds
 static var _counts: Dictionary = {}  # label -> sample count
 
 
+## Load-time sections: record the ms since `since_usec` under `label` (when
+## enabled) and return the current tick, so a setup routine can chain laps:
+##     var t := Time.get_ticks_usec()
+##     build_a(); t = Probe3D.lap("load_a", t)
+##     build_b(); t = Probe3D.lap("load_b", t)
+static func lap(label: String, since_usec: int) -> int:
+	var now := Time.get_ticks_usec()
+	if enabled:
+		add(label, (now - since_usec) / 1000.0)
+	return now
+
+
 static func add(label: String, ms: float) -> void:
 	_accum_ms[label] = float(_accum_ms.get(label, 0.0)) + ms
 	_counts[label] = int(_counts.get(label, 0)) + 1

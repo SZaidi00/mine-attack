@@ -39,8 +39,13 @@ extends Node
 ##                      the streams otherwise stay calm)
 ##   --quality <name>   potato | standard | fancy: force a 3D preset for the
 ##                      run (not persisted; default = the saved setting)
+##   --random-layout    roll the HQ/mine placement from the seed (MapDefinition
+##                      .randomized) like a real match
 ##   --bench <seconds>  run the match for this long (sim-seconds), then print
-##                      the Probe3D script-time report and quit. Shots are
+##                      the Probe3D script-time report and quit. Also prints a
+##                      "BENCH load:" line (wall ms from the scene change to
+##                      the first frame the 3D shell and terrain are built,
+##                      plus the load_* Probe3D sections). Shots are
 ##                      optional in bench mode and still capture if given.
 ##                      GPU frame times under software GL are meaningless —
 ##                      script milliseconds are the comparable number.
@@ -87,7 +92,14 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(pilot)
 	# Also deferred: change_scene_to_file manipulates the root's children and
 	# errors with "busy" when invoked from inside _ready.
-	get_tree().change_scene_to_file.call_deferred("res://scenes/main_3d.tscn")
+	_change_scene.call_deferred(pilot)
+
+
+func _change_scene(pilot: Node) -> void:
+	# BENCH load time is measured from here to the first frame the 3D shell
+	# is fully built (see CapturePilot._check_load_done).
+	pilot.call("mark_load_start")
+	get_tree().change_scene_to_file("res://scenes/main_3d.tscn")
 
 
 func _apply_game_config(config: Dictionary) -> void:

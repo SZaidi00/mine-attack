@@ -410,6 +410,7 @@ func _process(delta: float) -> void:
 		_clearances_dirty = false
 		height_field.refresh_clearances()
 	var started := Time.get_ticks_usec()
+	var full := _dirty_all
 	if _dirty_all:
 		_dirty_all = false
 		_dirty.clear()
@@ -422,7 +423,12 @@ func _process(delta: float) -> void:
 			if Time.get_ticks_usec() - started >= REBUILD_BUDGET_USEC:
 				break
 	if Probe3D.enabled:
-		Probe3D.add("terrain_rebuild", (Time.get_ticks_usec() - started) / 1000.0)
+		var ms := (Time.get_ticks_usec() - started) / 1000.0
+		Probe3D.add("terrain_rebuild", ms)
+		if full:
+			# One-frame whole-board builds (match load, first underground
+			# visit, quality switch) — the load-time BENCH line reads this.
+			Probe3D.add("terrain_full_rebuild", ms)
 
 
 func _rebuild_chunk(key: Vector2i) -> void:
