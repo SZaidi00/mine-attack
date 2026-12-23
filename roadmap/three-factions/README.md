@@ -3,12 +3,10 @@
 A free-for-all where Arcane, Brute and Industrial each hold a keep, and the last
 one standing wins. It is a new mode. The 1v1 game stays as it is.
 
-Status: stages 1 and 2 are done. `RoundMap` rolls the map, three commanders fight
-on it to the end, and each miner reaches their own mine. The commanders do not
-choose whom to attack yet, and do not use the crater gold (stage 3). There is no
-menu entry yet (stage 4); watch a match with
-`tools/capture/run_capture.sh` (`--round`) or
-`tools/war_sim/war_sim.tscn -- --round`.
+Status: playable. Tick "Three factions" on the faction screen (3D and first person,
+not endless). Stages 1 and 2 are done, stage 4 is built, and stage 3 (whom the
+commanders attack) is built but its balance is still being measured. To watch
+three commanders without playing: `tools/war_sim/war_sim.tscn -- --round`.
 
 ![Map sketch](map.svg)
 
@@ -75,7 +73,8 @@ rivals and keeps its choice for at least 60 seconds:
 
 1. **Strength seen.** Prefer the stronger rival, so nobody runs away with it.
 2. **Revenge.** Prefer whoever damaged us in the last minute.
-3. **Distance and weakness.** Prefer a near keep, and one that is nearly down.
+3. **Weakness.** Prefer a keep that is nearly down. (Distance is left out: the
+   three keeps are equally far apart.)
 4. **Dogpile limit.** Score a rival lower while the other AI is attacking it,
    unless it is clearly in the lead.
 
@@ -151,7 +150,22 @@ map, old and new code run side by side on the same Linux machine:
 Graphics cost is not in these numbers. `stress_300` and `battle_300` in
 `tools/capture/run_bench.sh` measure it on a real graphics card.
 
-Repeat it at the end of stage 3, with the real AI playing.
+**On a MacBook Air (M4, 1920×1080), after stage 2.** Frame times stop at 16.7 ms
+because the display caps them, so "16.7" means "60 fps or better".
+
+| Run | Average | Slowest 5% | Longest |
+|---|---|---|---|
+| 200 units fighting | 16.7 ms | 20 ms | 30 ms |
+| 300 units standing, 1v1 map | 16.7 ms | 18 ms | 32 ms |
+| 300 units standing, round map | 17.4 ms | 30 ms | 46 ms |
+| 300 units fighting, 1v1 map | 24 ms | 29–32 ms | 45 ms |
+
+No frame took longer than 50 ms. The slow frames came from work bunched into
+single frames: the minimap repainted every cell four times a second, whole armies
+looked for targets in the same frame, and all sides' scouting was updated at once.
+All three are now spread out. Old and new code side by side on Linux, without
+drawing: slowest 5% on the round map 55 → 21 ms, in the battle 37 → 26 ms. The Mac
+run has to be repeated with that version.
 
 ### 3. The AI and balance
 
