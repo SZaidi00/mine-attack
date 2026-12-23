@@ -45,10 +45,13 @@ if [ -z "${GODOT:-}" ]; then
 	exit 2
 fi
 
-# name | stress units per team | speed | quality ("" = saved setting) | shots
+# name | stress units per team | speed | quality ("" = saved setting) | shots | extra flag
 MATRIX=(
 	"idle|0|1.0||"
 	"stress|100|1.0||"
+	"stress_300|150|1.0||"
+	"battle|100|1.0|||--battle"
+	"battle_300|150|1.0|||--battle"
 	"stress_potato|100|1.0|potato|"
 	"stress_standard|100|1.0|standard|"
 	"stress_fancy|100|1.0|fancy|"
@@ -64,7 +67,7 @@ MATRIX=(
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 
 for row in "${MATRIX[@]}"; do
-	IFS='|' read -r name stress speed quality shots <<< "$row"
+	IFS='|' read -r name stress speed quality shots extra <<< "$row"
 	if [ -n "${RUNS:-}" ] && [[ " $RUNS " != *" $name "* ]]; then
 		continue
 	fi
@@ -84,6 +87,9 @@ for row in "${MATRIX[@]}"; do
 		--seed 777 --speed "$speed" --stress-units "$stress" --bench "$bench")
 	if [ -n "$quality" ]; then
 		args+=(--quality "$quality")
+	fi
+	if [ -n "${extra:-}" ]; then
+		args+=("$extra")
 	fi
 	# shellcheck disable=SC2206  # BENCH_ARGS is intentionally word-split.
 	args+=(${BENCH_ARGS:-})

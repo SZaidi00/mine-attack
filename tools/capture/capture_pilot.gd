@@ -13,6 +13,8 @@ extends Node
 
 const WEATHER_LEAD_SEC := 3.0
 const ZOOMOUT_FACTOR := 0.5
+const BATTLE_HP: int = 1000000
+const BATTLE_DEPTH: int = 6  # cells past the middle each army marches to
 const UNIT_IDS: Array[String] = [
 	"miner", "pigeon", "archer", "wizard", "engineer", "dragon", "swordsman", "crawler",
 ]
@@ -33,6 +35,8 @@ var _lineup_units: Array[Node2D] = []
 var _lineup_revealed := false
 var _lineup_focus := Vector2.ZERO
 var _stress_spawned := false
+var _battle_units: Array[Unit] = []
+var _battle_orders_in: float = 0.0
 # BENCH whole-frame stats (wall clock between pilot frames + engine monitors).
 var _frame_last_usec := 0
 var _frame_ms: PackedFloat32Array = PackedFloat32Array()
@@ -125,6 +129,10 @@ func _process(delta: float) -> void:
 				unit.set("_mine_timer", period - fposmod(action_time, period))
 	if int(_config.get("stress_units", 0)) > 0 and not _stress_spawned:
 		_spawn_stress_units()
+	_battle_orders_in -= delta
+	if not _battle_units.is_empty() and _battle_orders_in <= 0.0:
+		_battle_orders_in = 0.5
+		_drive_battle()
 	_elapsed += delta
 	if Probe3D.enabled:
 		_sample_frame()
@@ -142,6 +150,9 @@ func _process(delta: float) -> void:
 				print("BENCH script-time report (avg ms per sample):")
 				print(Probe3D.report())
 				print(_frame_report())
+				if not _battle_units.is_empty():
+					print("BENCH battle: %d of %d fighters in combat at the end" % [_battle_units.filter(
+						func(u: Unit) -> bool: return is_instance_valid(u) and u._state == Unit.State.ATTACK).size(), _battle_units.size()])
 			print("Capture: done (%d shots in %s)" % [shots.size(), _config.out])
 			get_tree().quit()
 		return
@@ -375,7 +386,19 @@ func _spawn_stress_units() -> void:
 		container.add_child(unit)
 		if team == GameManager.Team.PLAYER and i % 2 == 0:
 			unit.selected = true
+		if _config.get("battle", false):
+			unit.hp = BATTLE_HP
+			if unit.data.is_fighter:
+				_battle_units.append(unit)
 		spawned += 1
+
+
+## Keeps the --battle armies fighting: whoever stands idle is sent back in.
+func _drive_battle() -> void:
+	for unit in _battle_units:
+		if is_instance_valid(unit) and unit._state == Unit.State.IDLE:
+			var across: float = -GameManager.map_side(unit.team) * BATTLE_DEPTH * GridWorld.CELL_SIZE
+			unit.attack_move_to(Vector2(across, unit.global_position.y))
 
 
 ## Spawn cells for one team's stress units: the 20 columns on its side of

@@ -34,6 +34,9 @@ extends Node
 ##                        survey:X:Y:Z - custom framing + reveal-all for the shot
 ##   --stress-units <n> spawn n extra units per team (surface) once the match
 ##                      is up — the 200-unit perf stress for BENCH runs
+##                      (up to 150: 300 on the map, as many as three full sides)
+##   --battle           the stress units march on each other and fight over the
+##                      middle for the whole run; nobody dies, so the load holds
 ##   --mist-surge <0-1> pin the mountain mist streams' storm surge (the 3D
 ##                      snowstorm warning; captures run with weather off, so
 ##                      the streams otherwise stay calm)
@@ -133,6 +136,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"speed": 1.0,
 		"shots": [],
 		"stress_units": 0,
+		"battle": false,
 		"bench": 0.0,
 		"quality": "",
 	}
@@ -175,6 +179,8 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				i += 1
 				if i < args.size():
 					config.quality = args[i].to_lower()
+			"--battle":
+				config.battle = true
 			"--random-layout":
 				config.random_layout = true
 			"--mist-surge":
@@ -190,7 +196,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		config.faction = "arcane"
 	if config.seed <= 0:
 		config.seed = DEFAULT_SEED
-	config.stress_units = clampi(config.stress_units, 0, 100)
+	config.stress_units = clampi(config.stress_units, 0, 150)
 	config.bench = maxf(config.bench, 0.0)
 	return config
 
