@@ -5,7 +5,8 @@ one standing wins. It is a new mode. The 1v1 game stays as it is.
 
 Status: playable. Tick "Three factions" on the faction screen (3D and first person,
 not endless). Stages 1 and 2 are done, stage 4 is built, and stage 3 (whom the
-commanders attack) is built but its balance is still being measured. To watch
+commanders attack) is built and just meets its balance goals, with Brute at the
+lower edge. To watch
 three commanders without playing: `tools/war_sim/war_sim.tscn -- --round`.
 
 ![Map sketch](map.svg)
@@ -176,6 +177,20 @@ run has to be repeated with that version.
 - no match hits the time limit;
 - the first side knocked out is not usually the one both others attacked from
   the start.
+
+**Measured over 60 matches** (map seeds 3001–3060): no time limit was hit, the
+longest took 16 minutes.
+
+| | Wins | | Wins | | Wins |
+|---|---|---|---|---|---|
+| Arcane | 33% | Left mine | 25% | Blue | 30% |
+| Brute | 25% | Middle mine | 37% | Red | 37% |
+| Industrial | 42% | Right mine | 38% | Purple | 33% |
+
+With 60 matches each figure can be off by about 12 points. Brute is the weak spot:
+it was the first side out in 29 of 60 and mines a third less gold than
+Industrial. The first side out was fought by both others for most of the opening
+four minutes in fewer than a third of the first 51 matches.
 
 ### 4. First person and the interface
 
