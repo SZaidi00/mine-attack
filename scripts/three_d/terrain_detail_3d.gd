@@ -223,6 +223,8 @@ func rebuild_chunk(key: Vector2i, x_start: int, y_start: int, underground_view: 
 							_add_crystals(pos, cx, cz, cell, crystals_xf, crystals_col)
 					GridWorld.CellType.LAVA:
 						_add_embers(pos, cx, cz, embers_xf, embers_col)
+			elif cell.type == GridWorld.CellType.ORE:
+				_add_gold_rock(pos, cx, cz, cell, ground, crystals_xf, crystals_col)
 			elif cell.type == GridWorld.CellType.SURFACE_GROUND:
 				_add_drift(pos, cx, cz, snow_level, drifts_xf, drifts_col, ground)
 				if scatter_enabled and not _grid.forest.trees.has(pos) and not _grid.forest.stumps.has(pos):
@@ -389,6 +391,22 @@ func _add_crystals(pos: Vector2i, cx: float, cz: float, cell: GridWorld.Cell, xf
 		var tint := ArtStyle3D.PALETTE.rust.lerp(ArtStyle3D.PALETTE.ore_bright, richness)
 		tint = tint.lerp(Color.WHITE, ArtStyle3D.cell_hash(pos, 70 + i) * 0.25)
 		colors.append(tint)
+
+
+## Gold lying in the crater: the mine's crystals, grown large and clustered on
+## open snow, shrinking as the rock is worked.
+func _add_gold_rock(pos: Vector2i, cx: float, cz: float, cell: GridWorld.Cell, ground: HeightField3D, xforms: Array[Transform3D], colors: Array[Color]) -> void:
+	var left: float = clampf(float(cell.coin_remaining) / float(cell.coin_value), 0.0, 1.0)
+	var base: float = ground.height_at(cx, cz) if ground != null else 0.0
+	for i in range(6):
+		var turn: float = i * TAU / 5.0 + ArtStyle3D.cell_hash(pos, 60 + i) * 0.8
+		var out: float = 0.0 if i == 5 else 0.09
+		var h: float = lerpf(0.17, 0.26, ArtStyle3D.cell_hash(pos, 20 + i)) * (1.35 if i == 5 else 1.0) * lerpf(0.45, 1.0, left)
+		var xf := Transform3D(Basis.from_euler(Vector3(sin(turn) * out * 6.0, turn, -cos(turn) * out * 6.0)),
+			Vector3(cx + cos(turn) * out, base + h * 0.3, cz + sin(turn) * out))
+		xf.basis = xf.basis * Basis.from_scale(Vector3(0.09, h, 0.09))
+		xforms.append(xf)
+		colors.append(ArtStyle3D.PALETTE.ore_bright.lerp(Color.WHITE, ArtStyle3D.cell_hash(pos, 70 + i) * 0.25))
 
 
 func _add_drift(pos: Vector2i, cx: float, cz: float, snow_level: float, xforms: Array[Transform3D], colors: Array[Color], ground: HeightField3D) -> void:

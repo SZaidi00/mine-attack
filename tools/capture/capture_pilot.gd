@@ -198,6 +198,7 @@ func _apply_pose(shot: Dictionary) -> void:
 			board.set_reveal_all(GameManager.Team.PLAYER, true)
 			_survey_revealed = true
 			if _shell != null:
+				_shell.get_node("World3D/Terrain3D").force_full_rebuild()
 				_shell.pose_camera(Presentation3D.to_3d(board.grid_to_world(
 					Vector2i(0, GridWorld.SURFACE_TOP / 2))), 16.0, 75.0)
 				_shell._dolly = maxf(16.0, -GridWorld.SURFACE_TOP * 0.36)
@@ -497,7 +498,7 @@ func _capture(shot: Dictionary) -> void:
 	var name: String = "%03d_%s.png" % [_shot_idx + 1, shot.pose]
 	if _shell != null and ["underground", "breach", "caves", "storm", "volcano", "units_underground", "unit_actions_underground"].has(shot.pose):
 		await get_tree().create_timer(_shell.VIEW_TWEEN_DURATION).timeout
-	if ["underground", "breach", "caves", "units_underground", "unit_actions_underground", "dunes", "fortress", "survey"].has(shot.pose):
+	if ["underground", "breach", "caves", "units_underground", "unit_actions_underground", "dunes", "fortress", "survey", "overview"].has(shot.pose):
 		# Real seconds: Fog3D refreshes on real time (any --speed).
 		await get_tree().create_timer(Fog3D.REFRESH_INTERVAL, true, false, true).timeout
 	if ["units", "unit_actions"].has(shot.pose):
@@ -516,7 +517,7 @@ func _capture(shot: Dictionary) -> void:
 		print("Capture: %s at t=%.2fs" % [name, _elapsed])
 	if shot.pose == "storm" or shot.pose == "volcano":
 		_end_forced_weather()
-	elif (shot.pose in ["breach", "caves"] and _breach_revealed) or (shot.pose == "dunes" and _dunes_revealed) or (shot.pose == "fortress" and _fortress_revealed) or (shot.pose == "survey" and _survey_revealed):
+	elif (shot.pose in ["breach", "caves"] and _breach_revealed) or (shot.pose == "dunes" and _dunes_revealed) or (shot.pose == "fortress" and _fortress_revealed) or (shot.pose in ["survey", "overview"] and _survey_revealed):
 		var grid := get_node_or_null("/root/Main/World/GridWorld") as GridWorld
 		if grid != null:
 			grid.set_reveal_all(GameManager.Team.PLAYER, false)

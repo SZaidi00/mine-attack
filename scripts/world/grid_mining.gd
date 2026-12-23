@@ -61,7 +61,10 @@ func damage_cell(grid_pos: Vector2i, damage: int, miner_level: int) -> int:
 	cell.hp -= damage
 	if cell.hp <= 0:
 		coin += cell.coin_remaining
-		grid._cells.erase(grid_pos)
+		if grid_pos.y < 1:
+			grid._cells[grid_pos] = GridWorld.Cell.new(GridWorld.CellType.SURFACE_GROUND, 0, 99, 9999, 0)
+		else:
+			grid._cells.erase(grid_pos)
 		grid._astar.set_point_solid(grid_pos, false)
 		# Dust burst marker: the cell is gone from _cells, so the underground
 		# draw pass renders this as a destroy puff at the old rect.

@@ -158,6 +158,11 @@ func planted_trees() -> Array[Vector2i]:
 	return []
 
 
+## Rocks of gold on the surface, there for anyone.
+func surface_gold() -> Array[Vector2i]:
+	return []
+
+
 ## Anywhere on the surface a meteor may fall.
 func random_surface_cell() -> Vector2i:
 	return Vector2i(randi_range(grid_x_min, grid_x_max), randi_range(surface_top(), 0))

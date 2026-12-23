@@ -130,6 +130,11 @@ func _ready() -> void:
 	# Match stats also start at match start: metadata (difficulty, factions,
 	# opener) is read here, after the main menu has made its picks.
 	MatchStats.reset()
+	# The round map's taller minimap pushes the training queue down.
+	var below_minimap: float = $Minimap.offset_bottom + 10.0 - $QueuePanel.offset_top
+	if below_minimap > 0.0:
+		$QueuePanel.offset_top += below_minimap
+		$QueuePanel.offset_bottom += below_minimap
 	_styling._ignore_mouse_recursive($TopBar)
 	_styling._ignore_mouse_recursive($BottomBar)
 	_styling._ignore_mouse_recursive(_game_over_panel)

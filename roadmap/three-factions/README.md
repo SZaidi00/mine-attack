@@ -3,13 +3,18 @@
 A free-for-all where Arcane, Brute and Industrial each hold a keep, and the last
 one standing wins. It is a new mode. The 1v1 game stays as it is.
 
-Status: stage 1 is done, and the map of stage 2 works: `RoundMap` rolls it, three
-commanders fight on it, and each miner reaches their own mine. Still missing in
-stage 2: the gold in the crater. There is no menu entry yet; watch a match with
+Status: stages 1 and 2 are done. `RoundMap` rolls the map, three commanders fight
+on it to the end, and each miner reaches their own mine. The commanders do not
+choose whom to attack yet, and do not use the crater gold (stage 3). There is no
+menu entry yet (stage 4); watch a match with
 `tools/capture/run_capture.sh` (`--round`) or
 `tools/war_sim/war_sim.tscn -- --round`.
 
 ![Map sketch](map.svg)
+
+A rolled map in the game, fog off:
+
+![The round map in the game](map-in-game.jpg)
 
 ## What the player gets
 
@@ -113,8 +118,13 @@ reach both others on all of them.
 
 **Measured** with `godot --headless --path . res://tools/round_map_check.tscn` on
 the paths the game finds, 200 maps: none breaks the rule. Largest gap between
-sides: keep to keep 3.9%, keep to mine 3.0%, keep to trees 0.9%. Keeps are 61 to
-64 cells apart.
+sides: keep to keep 3.9%, keep to mine 3.0%, keep to trees 0.9%, keep to the
+crater gold 4.2% (average over its rocks). Keeps are 61 to 64 cells apart.
+
+**Crater gold:** nine rocks of 180 gold, three turned towards each keep, in plain
+sight. A bag holds three times what it does in the mine, or the long walk would
+never pay. By the walking distances and digging speeds of a first-level miner that
+is about 1.4 gold a second against 1 in the mine; stage 3 measures it in play.
 
 ### Performance check, before stage 3 starts
 

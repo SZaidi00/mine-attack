@@ -282,13 +282,17 @@ func declare_winner(winner: Team) -> void:
 func reset_after_scene_switch() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	_reset_match_state()
+	roll_ai_opener()
+
+
+func _reset_match_state() -> void:
 	reset()
 	FactionManager.reset()
 	EconomyManager.reset()
 	ResearchManager.reset()
 	WeatherManager.reset()
 	AIBeliefSystem.reset()
-	roll_ai_opener()
 
 
 ## Rolls the AI's opener for a new match, weighted by the enemy faction's
@@ -430,10 +434,12 @@ func set_random_layout_request(on: bool) -> void:
 
 func set_world_profile_request(request: String) -> void:
 	world_profile_request = request if request in ["legacy", "round"] else "wide"
-	# Before the match state is reset: every manager keeps books per side.
+	var sides: int = teams.size()
 	teams = [Team.PLAYER, Team.ENEMY]
 	if world_profile_request == "round":
 		teams.append(Team.THIRD)
+	if teams.size() != sides:
+		_reset_match_state()  # every manager keeps books per side
 	DebugLog.log_command("GameManager", "set_world_profile_request", world_profile_request)
 
 

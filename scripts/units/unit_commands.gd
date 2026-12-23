@@ -143,7 +143,13 @@ func mine_cell(grid_pos: Vector2i) -> void:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "mine_cell", "not a miner")
 		return
 	unit.job = Unit.Job.MINE
-	if not unit.is_underground:
+	var on_surface: bool = grid_pos.y <= GridWorld.Y_MIN
+	unit.works_surface_gold = on_surface
+	if on_surface and unit.is_underground:
+		climb_up_ladder()
+		unit._pending_mine_cell = grid_pos
+		return
+	if not on_surface and not unit.is_underground:
 		# Digging is only allowed from inside the mine. Ride the ladder down
 		# first; _handle_idle_miner re-issues this cell once underground.
 		# (Set after climb_down_ladder because it clears targets.)
@@ -197,6 +203,7 @@ func deposit_coin() -> void:
 func enter_mine() -> void:
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "enter_mine")
 	unit.job = Unit.Job.MINE
+	unit.works_surface_gold = false
 	unit._clear_target()
 	unit._set_state(Unit.State.ENTER_MINE, "enter_mine command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()
@@ -249,6 +256,7 @@ func climb_up_ladder() -> void:
 func climb_down_ladder() -> void:
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "climb_down_ladder")
 	unit.job = Unit.Job.MINE
+	unit.works_surface_gold = false
 	unit._clear_target()
 	unit._set_state(Unit.State.CLIMB_DOWN, "climb_down_ladder command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()

@@ -171,7 +171,7 @@ func draw() -> void:
 	# Cargo readout above miners: carried / capacity, shown while hauling and
 	# whenever the miner is hovered or selected.
 	if unit.data.is_miner and (unit.carried_coin > 0 or unit.carried_timber > 0 or unit.selected or unit.hovered):
-		var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.data.carry_capacity]
+		var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.bag_size()]
 		if unit.job == Unit.Job.TIMBER:
 			cargo_text = "%d/%d" % [unit.carried_timber, unit._lumber.capacity()]
 		var font: Font = ThemeDB.fallback_font

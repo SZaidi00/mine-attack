@@ -430,6 +430,21 @@ func are_mines_joined(a: int, b: int) -> bool:
 	return b in reached or b == MapDefinition.NOBODY
 
 
+## The nearest gold rock on the surface this unit may start on, or the NO_CELL
+## of UnitMining. `unit_id` 0 also counts rocks others are working on.
+func nearest_surface_gold(from: Vector2i, unit_id: int = 0) -> Vector2i:
+	var best := UnitMining.NO_CELL
+	var best_d: float = INF
+	for pos in layout.surface_gold():
+		if _cells[pos].type != CellType.ORE or (unit_id != 0 and not is_cell_claimable(pos, unit_id)):
+			continue
+		var d: float = from.distance_squared_to(pos)
+		if d < best_d:
+			best_d = d
+			best = pos
+	return best
+
+
 ## True when a world position is on another side's ground.
 static func is_foreign_ground(team: int, world_pos: Vector2) -> bool:
 	return layout.ground_owner(Vector2i((world_pos / CELL_SIZE).floor())) != team

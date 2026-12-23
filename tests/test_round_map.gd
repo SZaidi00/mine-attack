@@ -81,6 +81,18 @@ func test_the_mines_hold_the_same_gold() -> void:
 		assert_gt(_grid._caves.cave_count(team), 0, "treasure caves")
 
 
+func test_the_crater_holds_gold_for_everyone() -> void:
+	var gold: Array[Vector2i] = _map.surface_gold()
+	assert_eq(gold.size(), 3 * Constants.ROUND_CRATER_GOLD)
+	for rock in gold:
+		assert_lt((rock - _map.crater).length(), Constants.ROUND_CRATER_RADIUS + 1.0)
+		assert_eq(_grid.get_cell(rock).coin_value, Constants.ROUND_CRATER_GOLD_COIN)
+		assert_true(_grid.is_solid(rock))
+		for team in _map.sides():
+			assert_true(_grid.is_ore_revealed(rock, team), "lies in the open")
+	assert_lt(Check.spread_of(Check.to_gold(_grid, _map)), FAIR, "on average equally far from every keep")
+
+
 func test_each_wall_joins_only_its_two_mines() -> void:
 	var grid: GridWorld = Check.build_grid(_map, 11)
 	assert_eq(grid.mine_walls.size(), 3)
@@ -135,7 +147,7 @@ func test_ground_belongs_to_the_nearest_keep() -> void:
 			if rival != team:
 				assert_false(_map.may_build_at(rival, _map.gate_cell(team)))
 				assert_gt(_map.march_direction(team, rival).dot(-_map.home_direction(team)), 0.5, "marches lead inward")
-	assert_false(_map.may_build_at(PLAYER, RoundMap.MIDDLE), "nobody builds in the crater")
+	assert_false(_map.may_build_at(PLAYER, _map.crater), "nobody builds in the crater")
 
 
 func test_front_lines_stand_on_open_ground() -> void:

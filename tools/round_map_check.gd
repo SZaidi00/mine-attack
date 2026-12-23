@@ -11,7 +11,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var first: int = args[0].to_int() if args.size() > 0 else 0
 	var count: int = args[1].to_int() if args.size() > 1 else 200
-	var worst: Dictionary = {"keeps": 0.0, "mines": 0.0, "trees": 0.0}
+	var worst: Dictionary = {"keeps": 0.0, "mines": 0.0, "trees": 0.0, "gold": 0.0}
 	var shortest: float = INF
 	var longest: float = 0.0
 	var broken: int = 0
@@ -29,7 +29,7 @@ func _ready() -> void:
 					marches.append(walk(grid, map.gate_cell(a), map._nearest_wall(b, map.gate_cell(a))))
 			to_mine.append(walk(grid, map.gate_cell(a), map.mine_cell(a)))
 		var spread: Dictionary = {
-			"keeps": spread_of(marches), "mines": spread_of(to_mine), "trees": map.spread.trees}
+			"keeps": spread_of(marches), "mines": spread_of(to_mine), "trees": map.spread.trees, "gold": spread_of(to_gold(grid, map))}
 		shortest = minf(shortest, marches.min())
 		longest = maxf(longest, marches.max())
 		for what: String in worst:
@@ -69,3 +69,19 @@ static func walk(grid: GridWorld, from: Vector2i, to: Vector2i) -> float:
 
 static func spread_of(walks: Array[float]) -> float:
 	return walks.max() / walks.min() - 1.0
+
+
+## Per side, the average walk to the rocks in the crater, whichever side of a
+## rock is nearest.
+static func to_gold(grid: GridWorld, map: RoundMap) -> Array[float]:
+	var out: Array[float] = []
+	for team in map.sides():
+		var sum: float = 0.0
+		for rock in map.surface_gold():
+			var nearest: float = INF
+			for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if grid.is_walkable(rock + side):
+					nearest = minf(nearest, walk(grid, map.gate_cell(team), rock + side))
+			sum += nearest
+		out.append(sum / map.surface_gold().size())
+	return out

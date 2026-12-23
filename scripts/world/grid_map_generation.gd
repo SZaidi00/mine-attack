@@ -34,6 +34,12 @@ func _generate_map() -> void:
 			_set_cell(Vector2i(x, y), GridWorld.Cell.new(GridWorld.CellType.SURFACE_GROUND, 0, 99, 9999, 0))
 
 	var layout := _layout()
+	for pos in layout.surface_gold():
+		var rock := GridWorld.Cell.new(GridWorld.CellType.ORE, 0, 1,
+			grid._Constants.ROUND_CRATER_GOLD_HP, grid._Constants.ROUND_CRATER_GOLD_COIN)
+		for team in layout.sides():
+			rock.sonar_revealed[team] = true
+		_set_cell(pos, rock)
 	_raise_walls(layout)
 	# Underground layers: 3 rows per layer => 7 layers total.
 	for y in range(1, grid.Y_MAX + 1):

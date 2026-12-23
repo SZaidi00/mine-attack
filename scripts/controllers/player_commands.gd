@@ -423,6 +423,8 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 			_reject_needs_camp(world_pos)
 			return
 		building.call("set_miner_rally_timber", tree)
+	elif cell != null and cell.type == GridWorld.CellType.ORE:
+		building.call("set_miner_rally_mine", grid_pos)
 	elif not pc._grid.is_walkable(grid_pos):
 		_reject_command("rally_point", "blocked ground", world_pos)
 		return

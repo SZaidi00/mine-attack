@@ -105,7 +105,7 @@ func _update_selection_label(pc: PlayerController) -> void:
 		if data != null:
 			hud._selection_label.text = "%s — HP %d/%d" % [data.unit_name, unit.get("hp"), data.max_hp]
 			if data.is_miner:
-				hud._selection_label.text += " — Gold %d/%d" % [unit.get("carried_coin"), data.carry_capacity]
+				hud._selection_label.text += " — Gold %d/%d" % [unit.get("carried_coin"), unit.call("bag_size")]
 				if unit.get("job") == Unit.Job.TIMBER or unit.get("carried_timber") > 0:
 					hud._selection_label.text += " — Timber %d/%d" % [unit.get("carried_timber"), unit._lumber.capacity()]
 			return

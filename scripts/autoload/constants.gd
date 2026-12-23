@@ -997,6 +997,13 @@ const ROUND_MAX_SPREAD: float = 0.04   # longest walk may exceed the shortest by
 const ROUND_HOME_TREES: int = 14
 const ROUND_BORDER_TREES: int = 40     # one forest between each pair of keeps
 const ROUND_CRATER_TREES: int = 3      # per side
+## Gold rocks in the crater, per side. They run out. The gold lies loose, so a
+## bag holds several times what it does in the mine: that is what makes the
+## long walk pay.
+const ROUND_CRATER_GOLD: int = 3
+const ROUND_CRATER_GOLD_COIN: int = 180
+const ROUND_CRATER_GOLD_HP: int = 240
+const ROUND_CRATER_GOLD_BAGS: int = 3
 const ROUND_CRATER_RADIUS: float = 7.0
 const ROUND_WALL_THICKNESS: int = 3
 const ROUND_TUNNEL_WIDTH: int = 2

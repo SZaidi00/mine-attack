@@ -90,6 +90,8 @@ var _exhausted_retry_timer: float = 0.0
 # is only allowed from inside the mine, so the miner rides the ladder down
 # first and _handle_idle_miner re-issues this cell once underground.
 var _pending_mine_cell: Vector2i = Vector2i(-9999, -9999)
+## Sent to the gold on the surface: stays with it until it runs out.
+var works_surface_gold: bool = false
 # Phase 3.4: small per-unit offset applied to deposit and mine-entry targets
 # so multiple miners do not stack into a single sprite on the surface parade.
 var _movement_offset: Vector2 = Vector2.ZERO
@@ -562,6 +564,11 @@ func attack_unit(target) -> void:
 
 func attack_building(target: Node2D) -> void:
 	_commands.attack_building(target)
+
+
+## How much gold a miner carries before it goes to bank it.
+func bag_size() -> int:
+	return data.carry_capacity * (Constants.ROUND_CRATER_GOLD_BAGS if works_surface_gold else 1)
 
 
 func mine_cell(grid_pos: Vector2i) -> void:

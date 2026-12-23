@@ -333,7 +333,10 @@ func get_spawn_point() -> Vector2:
 ## New miners climb down and dig, starting on `cell` when one is given.
 func set_miner_rally_mine(cell: Vector2i = NO_CELL) -> void:
 	# The flag stands in front of the entrance, not inside its model.
-	_set_miner_rally(MinerRally.MINE, _own_mine_position() + Vector2(0, GridWorld.CELL_SIZE * 1.5), cell)
+	var at: Vector2 = _own_mine_position()
+	if cell != NO_CELL and cell.y <= GridWorld.Y_MIN:
+		at = _grid.grid_to_world(cell)
+	_set_miner_rally(MinerRally.MINE, at + Vector2(0, GridWorld.CELL_SIZE * 1.5), cell)
 
 
 ## New miners walk to a surface spot and wait there.

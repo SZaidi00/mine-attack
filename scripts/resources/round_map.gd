@@ -27,6 +27,11 @@ var mountains: Dictionary = {}
 ## Every tree, grouped: "home" and "crater" by team, "border" by the team that
 ## the forest lies opposite of.
 var groves: Dictionary = {"home": [], "border": [], "crater": []}
+## The crater's centre: near the middle, where the walk from all three keeps is
+## equally long.
+var crater: Vector2i = MIDDLE
+## Gold rocks in the crater: the same few turned towards each keep.
+var gold: Array[Vector2i] = []
 ## Longest walk over shortest, minus one: keep to keep, to mine, to trees.
 var spread: Dictionary = {}
 
@@ -105,7 +110,7 @@ func mine_owner(cell: Vector2i) -> int:
 
 
 func may_build_at(team: GameManager.Team, cell: Vector2i) -> bool:
-	return ground_owner(cell) == team and (cell - MIDDLE).length() > _Constants.ROUND_CRATER_RADIUS
+	return ground_owner(cell) == team and (cell - crater).length() > _Constants.ROUND_CRATER_RADIUS
 
 
 func home_direction(team: GameManager.Team) -> Vector2:
@@ -119,7 +124,7 @@ func gate_direction(team: GameManager.Team) -> int:
 ## The line lies square across the way to the middle.
 func front_line(team: GameManager.Team, share: float, along: float) -> Vector2i:
 	var home := Vector2(_center(keeps[team]))
-	return _across(home.lerp(MIDDLE, share), home_direction(team), along)
+	return _across(home.lerp(crater, share), home_direction(team), along)
 
 
 ## ...or square across the way to the rival.
@@ -227,12 +232,16 @@ func planted_trees() -> Array[Vector2i]:
 	return out
 
 
+func surface_gold() -> Array[Vector2i]:
+	return gold
+
+
 func random_surface_cell() -> Vector2i:
 	for _attempt in range(50):
 		var cell: Vector2i = super()
 		if not mountains.has(cell):
 			return cell
-	return MIDDLE
+	return crater
 
 
 ## Open from the start, behind its plugs: down both ends of the board and
@@ -249,6 +258,7 @@ func _build() -> bool:
 	_raise_mountains()
 	if not _place_keeps() or not _place_mines():
 		return false
+	_place_crater()
 	_draw_roads()
 	if not _plant():
 		return false
@@ -388,7 +398,7 @@ func _draw_roads() -> void:
 		for b in TEAMS:
 			if a < b:
 				_lane(gate_cell(a), gate_cell(b), 2, false)
-		_lane(gate_cell(a), MIDDLE, 2, true)
+		_lane(gate_cell(a), crater, 2, true)
 		_lane(gate_cell(a), mines[a], 1, true)
 		for cell in _cells(footprint(keeps[a]).grow(3)):
 			_lanes[cell] = true
@@ -426,6 +436,7 @@ func _plant() -> bool:
 	for team in TEAMS:
 		if not _plant_crater(team):
 			return false
+	_scatter_gold()
 	return true
 
 
@@ -480,6 +491,28 @@ func _plant_border(team: GameManager.Team, bend_a: float, bend_b: float) -> bool
 	return true
 
 
+func _place_crater() -> void:
+	var best: float = INF
+	for dy in range(-10, 11):
+		for dx in range(-10, 11):
+			var cell: Vector2i = MIDDLE + Vector2i(dx, dy)
+			var uneven: float = _spread(_straight_walks([cell])) + Vector2(dx, dy).length() * 0.0005
+			if uneven < best:
+				best = uneven
+				crater = cell
+
+
+## Per side, the average walk over open ground to some cells.
+func _straight_walks(cells: Array[Vector2i]) -> Array[float]:
+	var out: Array[float] = []
+	for team in TEAMS:
+		var sum: float = 0.0
+		for cell in cells:
+			sum += _straight(gate_cell(team), cell)
+		out.append(sum / cells.size())
+	return out
+
+
 ## A few single trees on the crater's edge, either side of the road in.
 func _plant_crater(team: GameManager.Team) -> bool:
 	var cells: Array[Vector2i] = []
@@ -488,13 +521,25 @@ func _plant_crater(team: GameManager.Team) -> bool:
 			break
 		var side: float = 1.0 if cells.size() % 2 == 0 else -1.0
 		var angle: float = home_direction(team).angle() + side * deg_to_rad(_rng.randf_range(18.0, 56.0))
-		var cell := Vector2i((Vector2(MIDDLE) + Vector2.from_angle(angle) * _rng.randf_range(
+		var cell := Vector2i((Vector2(crater) + Vector2.from_angle(angle) * _rng.randf_range(
 			_Constants.ROUND_CRATER_RADIUS + 1.0, _Constants.ROUND_CRATER_RADIUS + 7.0)).round())
 		if not _lanes.has(cell) and not _walker.is_point_solid(cell):
 			cells.append(cell)
 			_take([cell])
 	groves.crater.append(cells)
 	return cells.size() == _Constants.ROUND_CRATER_TREES
+
+
+## The same rocks turned towards each keep.
+func _scatter_gold() -> void:
+	for i in range(_Constants.ROUND_CRATER_GOLD):
+		var reach: float = _rng.randf_range(2.0, _Constants.ROUND_CRATER_RADIUS - 1.0)
+		var turn: float = _rng.randf_range(-PI / 3.0, PI / 3.0)
+		for team in TEAMS:
+			var spot := Vector2i((Vector2(crater) + home_direction(team).rotated(turn) * reach).round())
+			while spot in gold:
+				spot += Vector2i(Vector2(spot - crater).normalized().round())
+			gold.append(spot)
 
 
 func _take(cells: Array[Vector2i]) -> void:
@@ -555,7 +600,8 @@ func _measure() -> bool:
 	for walks: Array[float] in [marches, to_mine, to_trees]:
 		if walks.max() == INF:
 			return false
-	spread = {"keeps": _spread(marches), "mines": _spread(to_mine), "trees": _spread(to_trees)}
+	spread = {"keeps": _spread(marches), "mines": _spread(to_mine), "trees": _spread(to_trees),
+		"gold": _spread(_straight_walks(gold))}
 	return true
 
 

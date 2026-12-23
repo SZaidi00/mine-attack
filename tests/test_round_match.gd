@@ -13,7 +13,6 @@ var _grid: GridWorld
 func before_all() -> void:
 	GameManager.set_world_profile_request("round")
 	GameManager.set_map_seed(11)
-	_reset()
 	_main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child(_main)
 	get_tree().current_scene = _main
@@ -27,16 +26,7 @@ func after_all() -> void:
 	WeatherManager.events_enabled = true
 	GameManager.set_world_profile_request("wide")
 	GameManager.clear_map_seed()
-	_reset()
 	GridWorld.apply_world_profile(null)
-
-
-func _reset() -> void:
-	GameManager.reset()
-	FactionManager.reset()
-	EconomyManager.reset()
-	ResearchManager.reset()
-	AIBeliefSystem.reset()
 
 
 func test_three_sides_take_the_field() -> void:
@@ -113,3 +103,29 @@ func test_scouts_and_pincers_come_from_their_own_side() -> void:
 func test_the_minimap_keeps_the_boards_shape() -> void:
 	var minimap: Control = _main.get_node("UI/HUD/Minimap")
 	assert_almost_eq(minimap.size.x / minimap.size.y, 133.0 / 128.0, 0.05)
+
+
+func test_a_miner_sent_to_the_crater_works_it_until_it_is_empty() -> void:
+	var gold: Array[Vector2i] = GridWorld.layout.surface_gold()
+	var miner: Unit = Unit.allies(get_tree(), GameManager.Team.PLAYER)[0]
+	miner.carried_coin = 0
+	miner.is_underground = false
+	miner.global_position = _grid.grid_to_world(GridWorld.layout.gate_cell(GameManager.Team.PLAYER))
+	miner.mine_cell(gold[0])
+	assert_eq(miner._state, Unit.State.MINE, "no detour through the mine")
+	miner.global_position = _grid.grid_to_world(_grid.nearest_walkable_cell(gold[0] + Vector2i(0, 1), 2))
+	await wait_until(func() -> bool: return miner.carried_coin > miner.data.carry_capacity, 12.0)
+	assert_gt(miner.carried_coin, miner.data.carry_capacity, "loose gold: a bigger load than in the mine")
+	for rock in gold:
+		_grid.damage_cell(rock, 100000, 1)
+		assert_eq(_grid.get_cell(rock).type, GridWorld.CellType.SURFACE_GROUND, "leaves open ground")
+		assert_true(_grid.is_walkable(rock))
+	miner.carried_coin = 0
+	miner._mining._handle_idle_miner()
+	assert_eq(miner._state, Unit.State.CLIMB_DOWN, "back to the mine")
+	assert_eq(miner.bag_size(), miner.data.carry_capacity)
+
+
+func test_the_training_queue_stays_clear_of_the_minimap() -> void:
+	var hud: Control = _main.get_node("UI/HUD")
+	assert_gte(hud.get_node("QueuePanel").offset_top, hud.get_node("Minimap").offset_bottom)
