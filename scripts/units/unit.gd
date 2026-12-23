@@ -75,7 +75,7 @@ var _flee_target: Vector2 = Vector2.ZERO
 # Set when the miner still has cargo but nothing left to dig; the next surface
 # idle tick sends it to the building deposit point instead of back down.
 var _deposit_requested: bool = false
-# Phase 3.3: cells this miner failed to path to (Vector2i -> Time.get_ticks_msec()
+# Phase 3.3: cells this miner failed to path to (Vector2i -> GameManager.game_msec()
 # when marked). Forgotten after a cooldown so newly connected pockets are retried.
 var _unreachable_cells: Dictionary = {}
 # Set when a seek scan found no diggable target; the miner waits near the

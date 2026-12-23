@@ -9,7 +9,6 @@ const NO_CELL := Vector2i(-9999, -9999)
 ## Seconds between looks for a new tree while none is free (all burning,
 ## claimed, or walled in).
 const _RETRY_SEC: float = 1.0
-const _UNREACHABLE_FORGET_MS: int = 10000
 
 var unit: Unit
 ## The tree this logger was sent to, then the last one it worked: it keeps to
@@ -71,7 +70,7 @@ func _start_chopping(cell: Vector2i) -> void:
 
 
 func _give_up(cell: Vector2i) -> void:
-	unit._unreachable_cells[cell] = Time.get_ticks_msec()
+	unit._unreachable_cells[cell] = GameManager.game_msec()
 	unit._release_claim()
 	unit._set_state(Unit.State.IDLE, "tree unreachable")
 
@@ -183,7 +182,6 @@ func find_tree() -> Vector2i:
 	var from: Vector2i = anchor if anchor != NO_CELL else unit._grid.world_to_grid(unit.global_position)
 	var here: Vector2i = unit._grid.world_to_grid(unit.global_position)
 	var forest: GridForest = unit._grid.forest
-	var now: int = Time.get_ticks_msec()
 	var best: Vector2i = NO_CELL
 	var best_d: float = INF
 	for camp in LumberCamp.of_team(unit.get_tree(), unit.team):
@@ -194,7 +192,7 @@ func find_tree() -> Vector2i:
 			if d >= best_d or not forest.can_chop(cell) or not forest.is_exposed(cell) \
 					or not unit._grid.is_cell_claimable(cell, unit.get_instance_id()):
 				continue
-			if now - int(unit._unreachable_cells.get(cell, -_UNREACHABLE_FORGET_MS)) < _UNREACHABLE_FORGET_MS:
+			if unit.is_cell_blacklisted(cell):
 				continue
 			best_d = d
 			best = cell

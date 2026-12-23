@@ -150,6 +150,12 @@ var _slowmo_end_msec: int = -1
 var _hitstop_end_msec: int = -1
 
 
+## Match time in milliseconds. Units time their retries with this, not with the
+## real clock, so they behave the same at every game speed and while paused.
+func game_msec() -> int:
+	return roundi(match_time * 1000.0)
+
+
 func _process(delta: float) -> void:
 	if game_active:
 		match_time += delta

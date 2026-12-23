@@ -40,14 +40,14 @@ func _handle_idle_engineer() -> void:
 	if unit.is_underground:
 		unit._commands.climb_up_ladder()
 		return
-	if Time.get_ticks_msec() - _seek_failed_ms < 2000:
+	if GameManager.game_msec() - _seek_failed_ms < 2000:
 		return
 	var target: Node2D = _find_repair_target()
 	if target == null:
 		return
 	unit._commands.repair_structure(target)
 	if unit._state != Unit.State.REPAIR:
-		_seek_failed_ms = Time.get_ticks_msec()
+		_seek_failed_ms = GameManager.game_msec()
 
 
 ## Nearest damaged friendly structure (placeables and the main building) on

@@ -195,7 +195,7 @@ func _seek_nearby_coin_pickup() -> bool:
 
 func _mark_cell_unreachable(grid_pos: Vector2i) -> void:
 	DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "mine_cell", "no path to " + str(grid_pos))
-	unit._unreachable_cells[grid_pos] = Time.get_ticks_msec()
+	unit._unreachable_cells[grid_pos] = GameManager.game_msec()
 	unit._release_claim()
 
 
@@ -204,7 +204,7 @@ func _mark_cell_unreachable(grid_pos: Vector2i) -> void:
 func is_cell_blacklisted(grid_pos: Vector2i) -> bool:
 	if not unit._unreachable_cells.has(grid_pos):
 		return false
-	if Time.get_ticks_msec() - unit._unreachable_cells[grid_pos] >= _UNREACHABLE_FORGET_MS:
+	if GameManager.game_msec() - unit._unreachable_cells[grid_pos] >= _UNREACHABLE_FORGET_MS:
 		unit._unreachable_cells.erase(grid_pos)
 		return false
 	return true
