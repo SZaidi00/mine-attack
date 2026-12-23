@@ -49,11 +49,12 @@ func _make_label(size: int) -> Label:
 
 
 ## Text for a weather state. Returns {"show": bool, "title": String, "sub": String, "warning": bool}.
-static func describe(warning_left: float, storm_left: float) -> Dictionary:
+## No countdown before a snowstorm: in 3D the mist streams rolling off the
+## ridges are the warning (Backdrop3D.storm_surge). The storm itself still
+## shows how long it lasts.
+static func describe(_warning_left: float, storm_left: float) -> Dictionary:
 	if storm_left > 0.0:
 		return {"show": true, "title": str(ceili(storm_left)), "sub": "SNOWSTORM", "warning": false}
-	if warning_left > 0.0:
-		return {"show": true, "title": str(ceili(warning_left)), "sub": "SNOWSTORM INCOMING", "warning": true}
 	return {"show": false, "title": "", "sub": "", "warning": false}
 
 

@@ -627,6 +627,8 @@ func _on_play() -> void:
 	# resolves the MapDefinition (wide authored board vs. the 81x1 legacy
 	# resource) and applies it before the grid initializes.
 	GameManager.set_world_profile_request(_play_world_profile())
+	# Each side's HQ and mine entrance land somewhere new every match.
+	GameManager.set_random_layout_request(true)
 	GameManager.set_map_theme_request(SettingsManager.get_map_theme())
 	get_tree().change_scene_to_file(_play_scene_path())
 

@@ -33,6 +33,22 @@ var _lineup_units: Array[Node2D] = []
 var _lineup_revealed := false
 var _lineup_focus := Vector2.ZERO
 var _stress_spawned := false
+# BENCH whole-frame stats (wall clock between pilot frames + engine monitors).
+var _frame_last_usec := 0
+var _frame_ms: PackedFloat32Array = PackedFloat32Array()
+var _process_ms_total := 0.0
+var _physics_ms_total := 0.0
+var _gpu_ms_total := 0.0
+var _cpu_render_ms_total := 0.0
+var _draw_calls_total := 0.0
+var _primitives_total := 0.0
+var _frame_samples := 0
+var _bench_frames := 0
+const WARMUP_FRAMES := 300
+# BENCH load time: wall clock from the driver's scene change to the first
+# frame where the shell is set up and the terrain's first full build is done.
+var _load_start_usec := 0
+var _load_reported := false
 
 
 ## Surface-band camera focus, computed at runtime from the live GridWorld
@@ -45,6 +61,29 @@ func _surface_cam_pos() -> Vector2:
 
 func setup(config: Dictionary) -> void:
 	_config = config
+
+
+func mark_load_start() -> void:
+	_load_start_usec = Time.get_ticks_usec()
+
+
+func _check_load_done() -> void:
+	if _load_reported or _load_start_usec == 0 or _shell == null or _shell.get("_pc") == null:
+		return
+	var terrain: Node = _shell.get("_terrain")
+	if terrain != null and bool(terrain.get("_dirty_all")):
+		return
+	_load_reported = true
+	if not Probe3D.enabled:
+		return
+	var parts: Array[String] = []
+	var avgs := Probe3D.averages()
+	var labels: Array = avgs.keys()
+	labels.sort()
+	for label: String in labels:
+		if label.begins_with("load_") or label == "terrain_full_rebuild":
+			parts.append("%s %.1f" % [label.trim_prefix("load_"), avgs[label]])
+	print("BENCH load: %.0f ms | %s" % [(Time.get_ticks_usec() - _load_start_usec) / 1000.0, " | ".join(parts)])
 
 
 func _ready() -> void:
@@ -60,6 +99,11 @@ func _process(delta: float) -> void:
 		# set_view() still drives it (view_mode_changed), but dolly/focus are
 		# rig state — reach the shell node once it exists.
 		_shell = get_node_or_null("/root/Main3D")
+		# --quality: force a preset for this run only (BENCH comparisons).
+		var forced := str(_config.get("quality", ""))
+		if _shell != null and forced in ["potato", "standard", "fancy"]:
+			_shell.call("_apply_quality_live", ArtStyle3D.quality_from_string(forced))
+	_check_load_done()
 	if not _ui_prepared:
 		var hints := get_node_or_null("/root/Main/UI/HUD/TutorialHints")
 		if hints != null:
@@ -82,6 +126,8 @@ func _process(delta: float) -> void:
 	if int(_config.get("stress_units", 0)) > 0 and not _stress_spawned:
 		_spawn_stress_units()
 	_elapsed += delta
+	if Probe3D.enabled:
+		_sample_frame()
 	var shots: Array = _config.shots
 	if _shot_idx >= shots.size():
 		# The last shot's capture coroutine may still be awaiting its frames —
@@ -95,6 +141,7 @@ func _process(delta: float) -> void:
 			if Probe3D.enabled:
 				print("BENCH script-time report (avg ms per sample):")
 				print(Probe3D.report())
+				print(_frame_report())
 			print("Capture: done (%d shots in %s)" % [shots.size(), _config.out])
 			get_tree().quit()
 		return
@@ -111,6 +158,11 @@ func _process(delta: float) -> void:
 
 
 func _apply_pose(shot: Dictionary) -> void:
+	if _config.has("mist_surge") and _shell != null:
+		var backdrop := _shell.find_child("Backdrop3D", true, false) as Backdrop3D
+		if backdrop != null:
+			backdrop.set_process(false)
+			backdrop.set_storm_surge(float(_config.mist_surge))
 	match shot.pose:
 		"start":
 			pass  # camera untouched since match start
@@ -299,26 +351,50 @@ func _spawn_stress_units() -> void:
 	grid.set_reveal_all(GameManager.Team.PLAYER, true)
 	var n: int = int(_config.get("stress_units", 0))
 	var scene: PackedScene = load("res://scenes/unit.tscn")
-	var per_row := 20
+	# Each team spawns on its own half so the bench load persists for the
+	# whole window instead of brawling to death at the midfield line.
+	var cells := {
+		GameManager.Team.PLAYER: stress_cells(grid, GameManager.Team.PLAYER, n),
+		GameManager.Team.ENEMY: stress_cells(grid, GameManager.Team.ENEMY, n),
+	}
 	var spawned := 0
 	var type_idx := 0
 	while spawned < n * 2:
 		var team: GameManager.Team = GameManager.Team.PLAYER if spawned < n else GameManager.Team.ENEMY
 		var i := spawned if team == GameManager.Team.PLAYER else spawned - n
-		var row := GridWorld.SURFACE_TOP + 1 + (i / per_row) % maxi(1, GridWorld.SURFACE_ROWS - 2)
-		# Each team spawns on its own half so the bench load persists for the
-		# whole window instead of brawling to death at the midfield line.
-		var col := (-19 + (i % per_row)) if team == GameManager.Team.PLAYER else (1 + (i % per_row))
+		var team_cells: Array[Vector2i] = cells[team]
+		if team_cells.is_empty():
+			break
+		var cell: Vector2i = team_cells[i % team_cells.size()]
 		var unit: Unit = scene.instantiate()
 		unit.data = load("res://scripts/resources/units/%s.tres" % UNIT_IDS[type_idx % UNIT_IDS.size()]).duplicate(true)
 		type_idx += 1
 		unit.team = team
 		unit.is_underground = false
-		unit.position = grid.grid_to_world(Vector2i(col, row))
+		unit.position = grid.grid_to_world(cell)
 		container.add_child(unit)
 		if team == GameManager.Team.PLAYER and i % 2 == 0:
 			unit.selected = true
 		spawned += 1
+
+
+## Spawn cells for one team's stress units: the 20 columns on its side of
+## midfield (player -19..0, enemy 1..20), surface rows from the back of the
+## band forward, skipping mountain and blocked cells. On the mountain valley
+## the back rows are mountains; spawning there buried units in rock and made
+## the stress rows incomparable with the open 101x20 board. Up to n cells.
+static func stress_cells(grid: GridWorld, team: int, n: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var first_col := -19 if team == GameManager.Team.PLAYER else 1
+	for row in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
+		for col in range(first_col, first_col + 20):
+			var cell := Vector2i(col, row)
+			if grid.is_mountain(cell) or not grid.is_walkable(cell):
+				continue
+			out.append(cell)
+			if out.size() >= n:
+				return out
+	return out
 
 
 func _clear_unit_lineup() -> void:
@@ -387,14 +463,18 @@ func _capture(shot: Dictionary) -> void:
 	if _shell != null and ["underground", "breach", "caves", "storm", "volcano", "units_underground", "unit_actions_underground"].has(shot.pose):
 		await get_tree().create_timer(_shell.VIEW_TWEEN_DURATION).timeout
 	if ["underground", "breach", "caves", "units_underground", "unit_actions_underground", "dunes", "fortress", "survey"].has(shot.pose):
-		await get_tree().create_timer(Fog3D.REFRESH_INTERVAL).timeout
+		# Real seconds: Fog3D refreshes on real time (any --speed).
+		await get_tree().create_timer(Fog3D.REFRESH_INTERVAL, true, false, true).timeout
 	if ["units", "unit_actions"].has(shot.pose):
 		await get_tree().create_timer(0.3).timeout
 	# Two frames: one for the pose/weather to take effect, one to draw.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var err := get_viewport().get_texture().get_image().save_png(
-		_config.out.path_join(name))
+	# BENCH mode: shots only pose the camera (Tab/view toggles under load);
+	# the GPU readback + PNG encode would otherwise show up as a ~0.4s hitch.
+	var err := OK
+	if float(_config.get("bench", 0.0)) <= 0.0:
+		err = get_viewport().get_texture().get_image().save_png(_config.out.path_join(name))
 	if err != OK:
 		push_error("Capture: save_png failed (%d) for %s" % [err, name])
 	else:
@@ -414,3 +494,53 @@ func _capture(shot: Dictionary) -> void:
 		if not next_same:
 			_clear_unit_lineup()
 	_pending_captures -= 1
+
+
+## BENCH: one whole-frame sample. Skips the first WARMUP_FRAMES (scene load,
+## shader compiles, stress spawn) so averages reflect steady-state play.
+func _sample_frame() -> void:
+	var now := Time.get_ticks_usec()
+	var vp_rid := get_viewport().get_viewport_rid()
+	if _frame_last_usec == 0:
+		RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	_bench_frames += 1
+	# Warm-up skip in FRAMES (--fixed-fps: 300 frames = 5 s at 1x): at high
+	# game speed 5 sim-seconds pass in a few frames and would still include
+	# the load/spawn burst; wall-clock time is no good either (fast idle runs
+	# finish in under 5 real seconds).
+	if _frame_last_usec != 0 and _bench_frames > WARMUP_FRAMES:
+		var frame_ms := (now - _frame_last_usec) / 1000.0
+		_frame_ms.append(frame_ms)
+		if frame_ms > 50.0:
+			print("BENCH hitch: %.1f ms at sim %.2fs" % [frame_ms, _elapsed])
+		_process_ms_total += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		_physics_ms_total += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		_gpu_ms_total += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
+		_cpu_render_ms_total += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
+		_draw_calls_total += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		_primitives_total += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		_frame_samples += 1
+	_frame_last_usec = now
+
+
+func _frame_report() -> String:
+	if _frame_samples == 0:
+		return "BENCH frames: no samples"
+	var sorted := _frame_ms.duplicate()
+	sorted.sort()
+	var n := sorted.size()
+	var total := 0.0
+	for v in sorted:
+		total += v
+	var over_33 := 0
+	for v in sorted:
+		if v > 33.3:
+			over_33 += 1
+	return ("BENCH frames [%s, %dx%d, 3D scale %.2f]: %d samples | wall avg %.2f ms p50 %.2f p95 %.2f p99 %.2f max %.2f | >33ms %d"
+		+ " | process %.2f ms physics %.2f ms | render cpu %.2f gpu %.2f ms | draw calls %.0f | tris %.0fk | nodes %d") % [
+		["potato", "standard", "fancy"][ArtStyle3D.quality], get_viewport().size.x, get_viewport().size.y,
+		get_viewport().scaling_3d_scale, n, total / n, sorted[n / 2], sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[n - 1], over_33,
+		_process_ms_total / _frame_samples, _physics_ms_total / _frame_samples,
+		_cpu_render_ms_total / _frame_samples, _gpu_ms_total / _frame_samples,
+		_draw_calls_total / _frame_samples, _primitives_total / _frame_samples / 1000.0, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+	]

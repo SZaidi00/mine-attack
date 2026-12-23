@@ -190,7 +190,7 @@ func test_queued_mine_cell_defers_until_underground() -> void:
 	var ug: Vector2 = entry.call("get_underground_position")
 	var cell: Vector2i = _grid.world_to_grid(ug + Vector2(64, 0))
 	# Force a surface state: the miner auto-climbs at spawn.
-	_miner.global_position = Vector2(-700, 16)
+	_miner.global_position = entry.global_position + Vector2(320, 0)
 	_miner.is_underground = false
 	_miner.stop()
 	_miner.queue_order({"type": "mine_cell", "cell": cell})

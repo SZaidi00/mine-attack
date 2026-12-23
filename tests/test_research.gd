@@ -321,7 +321,7 @@ func test_revealed_ore_marks_cells_for_the_team() -> void:
 	ResearchManager.scan(PLAYER)
 	var grid: GridWorld = _main.get_node("World/GridWorld")
 	var found: bool = false
-	for x in range(-25, -5):
+	for x in range(GridWorld.X_MIN, 0):
 		for y in range(1, 22):
 			if grid.is_ore_revealed(Vector2i(x, y), PLAYER):
 				found = true

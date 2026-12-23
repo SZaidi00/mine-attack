@@ -119,9 +119,12 @@ func test_camera_fov_is_narrowed_to_45_degrees() -> void:
 func test_default_surface_bookmark_frames_the_expanded_band() -> void:
 	await _frames(30)
 	_shell.set_process(false)
-	var center_z: float = (GridWorld.SURFACE_TOP + GridWorld.SURFACE_ROWS * 0.5) * GridWorld.CELL_SIZE * Presentation3D.WORLD_SCALE
+	# The 3D bookmark opens on the map's camera start (between the player's
+	# HQ and its mine, inside the valley).
+	var start: Vector2 = _main.get("map_definition").camera_start
+	var start_z: float = start.y * Presentation3D.WORLD_SCALE
 	var surface_focus: Vector3 = _shell.get("_surface_focus")
-	assert_almost_eq(surface_focus.z, center_z, 0.001, "the 3D bookmark tracks the surface band center")
+	assert_almost_eq(surface_focus.z, start_z, 0.001, "the 3D bookmark tracks the map's camera start")
 	_shell.pose_camera(surface_focus, _start_dolly, _shell.SURFACE_PITCH_DEGREES)
 	var cam: Camera3D = _shell.get_node("CameraRig/Camera3D")
 	var view_size: Vector2 = get_viewport().get_visible_rect().size
@@ -413,3 +416,63 @@ func test_pose_camera_is_immediate_and_cancels_view_tween() -> void:
 		"posed focus is not overwritten by the old tween")
 	assert_almost_eq(float(_shell.get("_dolly")), 6.0, 0.001, "posed dolly is exact")
 	assert_almost_eq(float(_shell.get("_pitch_degrees")), 70.0, 0.001, "posed pitch is exact")
+
+
+# ─── Minimap view box (the hidden Camera2D does not follow the 3D rig) ───
+
+
+func test_view_footprint_is_a_ground_trapezoid_around_the_focus() -> void:
+	_shell.set_process(false)
+	var focus := Vector3(4.0, 0.0, -3.0)
+	_shell.pose_camera(focus, 10.0)
+	var fp: PackedVector2Array = _shell.view_footprint()
+	assert_eq(fp.size(), 4, "one ground point per viewport corner")
+	var world_focus: Vector2 = Vector2(focus.x, focus.z) / float(_shell.WORLD_SCALE)
+	var centre: Vector2 = (fp[0] + fp[1] + fp[2] + fp[3]) * 0.25
+	assert_almost_eq(centre.x, world_focus.x, 1.0, "footprint is centred on the focus column")
+	assert_true(fp[0].y < world_focus.y and fp[3].y > world_focus.y,
+		"the focus lies between the far and near edges")
+	assert_almost_eq(fp[0].y, fp[1].y, 0.5, "far edge is horizontal")
+	assert_almost_eq(fp[2].y, fp[3].y, 0.5, "near edge is horizontal")
+	assert_gt(fp[1].x - fp[0].x, fp[2].x - fp[3].x, "perspective: the far edge is wider")
+
+
+func test_minimap_outline_follows_the_3d_rig_not_the_2d_camera() -> void:
+	_shell.set_process(false)
+	var minimap: Control = _main.get_node("UI/HUD/Minimap")
+	# In a real match the shell is current_scene (Presentation3D.shell()).
+	get_tree().current_scene = _shell
+	_shell.pose_camera(Vector3(-15.0, 0.0, -4.0), 8.0)
+	var left: PackedVector2Array = minimap.view_outline()
+	_shell.pose_camera(Vector3(15.0, 0.0, -4.0), 8.0)
+	var right: PackedVector2Array = minimap.view_outline()
+	assert_eq(left.size(), 4)
+	assert_eq(right.size(), 4)
+	assert_almost_eq(right[0].x - left[0].x, 3000.0, 2.0, "outline moves with the rig")
+	# Surface view: trimmed to the surface band, never down into the mine.
+	for p in right:
+		assert_true(p.y <= GridWorld.CELL_SIZE + 0.01, "surface outline stays above the mine")
+	# Clicking the minimap moves the 3D focus there.
+	minimap.call("_gui_input", _minimap_click(minimap, Vector2i(30, -10)))
+	await wait_seconds(float(_shell.GLIDE_DURATION) + 0.2)
+	var f: Vector3 = _shell.get("_focus")
+	var expect: Vector2 = minimap.map_to_world(minimap.grid_to_map(Vector2i(30, -10)))
+	assert_almost_eq(f.x / float(_shell.WORLD_SCALE), expect.x, 1.0, "minimap click glides the rig (x)")
+	assert_almost_eq(f.z / float(_shell.WORLD_SCALE), expect.y, 1.0, "minimap click glides the rig (z)")
+	# Dragging across the minimap follows the pointer with no glide.
+	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	drag.position = minimap.grid_to_map(Vector2i(-40, -20))
+	minimap.call("_gui_input", drag)
+	f = _shell.get("_focus")
+	expect = minimap.map_to_world(drag.position)
+	assert_almost_eq(f.x / float(_shell.WORLD_SCALE), expect.x, 1.0, "minimap drag moves the rig at once")
+	get_tree().current_scene = _main
+
+
+func _minimap_click(minimap: Control, cell: Vector2i) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = minimap.grid_to_map(cell)
+	return ev

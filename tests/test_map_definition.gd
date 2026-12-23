@@ -10,21 +10,21 @@ func before_each() -> void:
 
 
 func test_default_layout_uses_wider_markers() -> void:
-	# Bases sit deep in their halves (5 columns of backyard), mines 8 columns
-	# ahead of the base front, so the midfield between the players is wide.
-	assert_eq(_map.player_building_cell, Vector2i(-42, -7))
-	assert_eq(_map.enemy_building_cell, Vector2i(42, -7))
-	assert_eq(_map.player_mine_cell, Vector2i(-32, -10))
-	assert_eq(_map.enemy_mine_cell, Vector2i(32, -10))
+	# The authored (non-random) valley layout: bases ten columns in from the
+	# edge, mines ten columns ahead of them. Real matches roll their own.
+	assert_eq(_map.player_building_cell, Vector2i(-60, -13))
+	assert_eq(_map.enemy_building_cell, Vector2i(60, -13))
+	assert_eq(_map.player_mine_cell, Vector2i(-50, -16))
+	assert_eq(_map.enemy_mine_cell, Vector2i(50, -16))
 
 
 func test_default_resource_carries_wide_world_profile() -> void:
-	assert_eq(_map.grid_x_min, -50)
-	assert_eq(_map.grid_x_max, 50)
-	assert_eq(_map.grid_x_max - _map.grid_x_min + 1, 101)
-	assert_eq(_map.surface_rows, 20)
+	assert_eq(_map.grid_x_min, -70)
+	assert_eq(_map.grid_x_max, 70)
+	assert_eq(_map.grid_x_max - _map.grid_x_min + 1, 141)
+	assert_eq(_map.surface_rows, 32)
 	assert_true(_map.mine_entries_centered, "wide mines are cell-centered on the surface band")
-	assert_eq(_map.camera_start, Vector2(-1104, -288), "opens over the player base + mine")
+	assert_eq(_map.camera_start, Vector2(-1744, -496), "opens over the player base + mine")
 
 
 func test_legacy_resource_matches_main_branch_layout() -> void:
@@ -47,18 +47,18 @@ func test_front_road_and_mine_spurs_cover_their_cells() -> void:
 	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
 		assert_true(_map.is_road(Vector2i(x, 0)), "front road covers x=%d" % x)
 	for x in [_map.player_mine_cell.x, _map.enemy_mine_cell.x]:
-		for y in range(-10, 1):
+		for y in range(-16, 1):
 			assert_true(_map.is_road(Vector2i(x, y)), "mine spur covers %s" % Vector2i(x, y))
-		assert_false(_map.is_road(Vector2i(x, -11)), "spur does not continue above the mine")
+		assert_false(_map.is_road(Vector2i(x, -17)), "spur does not continue above the mine")
 	assert_false(_map.is_road(Vector2i(0, -5)), "open midfield is not a road")
 
 
 func test_authored_regions_use_distinct_recipes() -> void:
-	assert_eq(_map.region_at(Vector2i(-48, -5)).get("recipe"), "trees")
-	assert_eq(_map.region_at(Vector2i(48, -5)).get("recipe"), "rocks")
+	assert_eq(_map.region_at(Vector2i(-67, -5)).get("recipe"), "trees")
+	assert_eq(_map.region_at(Vector2i(67, -5)).get("recipe"), "rocks")
 	assert_eq(_map.region_at(Vector2i(0, -5)), {})
-	assert_gt(_map.region_at(Vector2i(-48, -5)).get("density"), 1.0)
-	assert_gt(_map.region_at(Vector2i(48, -5)).get("density"), 1.0)
+	assert_gt(_map.region_at(Vector2i(-67, -5)).get("density"), 1.0)
+	assert_gt(_map.region_at(Vector2i(67, -5)).get("density"), 1.0)
 
 
 func test_authored_rectangles_stay_inside_the_surface() -> void:

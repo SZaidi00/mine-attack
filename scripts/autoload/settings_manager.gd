@@ -24,9 +24,22 @@ const RESOLUTIONS: Array[Vector2i] = [
 ]
 
 
+## Frame cap on phones/tablets: 120 Hz panels would otherwise render twice
+## as many frames as the game needs, running the GPU hot and throttling.
+const MOBILE_MAX_FPS := 60
+## Frame cap while the window is in the background on desktop (another app
+## focused): the match keeps simulating, but a laptop (a fanless MacBook Air
+## especially) stops spending full GPU power on frames nobody watches.
+const BACKGROUND_MAX_FPS := 30
+## Off for capture/bench runs, which pin frame timing themselves.
+var background_frame_cap := true
+
+
 func _ready() -> void:
 	# Saved hotkey bindings apply before anything else reads the InputMap.
 	apply_saved_bindings()
+	if PlatformInfo.is_mobile():
+		Engine.max_fps = MOBILE_MAX_FPS
 	# Audio applies everywhere (web included); AudioManager loads first, so the
 	# SFX bus already exists by the time we run.
 	_apply_sfx_volume(_load_sfx_volume())
@@ -40,6 +53,22 @@ func _ready() -> void:
 		# First boot (or a smaller screen than last time): shrink the project
 		# default to the biggest resolution the current screen can hold.
 		_apply(available[-1])
+
+
+## The frame cap while the game has focus: 0 (uncapped, vsync paces it)
+## on desktop, MOBILE_MAX_FPS on phones/tablets.
+static func foreground_max_fps() -> int:
+	return MOBILE_MAX_FPS if PlatformInfo.is_mobile() else 0
+
+
+func _notification(what: int) -> void:
+	if OS.has_feature("web") or PlatformInfo.is_mobile() or not background_frame_cap:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Engine.max_fps = BACKGROUND_MAX_FPS
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Engine.max_fps = foreground_max_fps()
+
 
 
 ## Window resolution switching only works on desktop; the web canvas is
@@ -82,17 +111,17 @@ func _apply(size: Vector2i) -> void:
 
 
 func _load_saved() -> Vector2i:
-	var cfg := ConfigFile.new()
-	if cfg.load(CONFIG_PATH) != OK:
+	var cfg := _config()
+	if not _config_loaded:
 		return Vector2i.ZERO
 	return cfg.get_value("display", "resolution", Vector2i.ZERO)
 
 
 func _save(size: Vector2i) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(CONFIG_PATH)  # Preserve any other stored settings.
+	var cfg := _config()  # Cached: preserves every other stored setting.
 	cfg.set_value("display", "resolution", size)
 	cfg.save(CONFIG_PATH)
+	_config_loaded = true
 
 
 # ---------- Audio ----------
@@ -105,10 +134,10 @@ func get_sfx_volume() -> float:
 func set_sfx_volume(volume: float) -> void:
 	volume = clampf(volume, 0.0, 1.0)
 	_apply_sfx_volume(volume)
-	var cfg := ConfigFile.new()
-	cfg.load(CONFIG_PATH)  # Preserve any other stored settings.
+	var cfg := _config()  # Cached: preserves every other stored setting.
 	cfg.set_value("audio", "sfx_volume", volume)
 	cfg.save(CONFIG_PATH)
+	_config_loaded = true
 
 
 func _apply_sfx_volume(volume: float) -> void:
@@ -120,8 +149,8 @@ func _apply_sfx_volume(volume: float) -> void:
 
 
 func _load_sfx_volume() -> float:
-	var cfg := ConfigFile.new()
-	if cfg.load(CONFIG_PATH) != OK:
+	var cfg := _config()
+	if not _config_loaded:
 		return 1.0
 	return clampf(cfg.get_value("audio", "sfx_volume", 1.0), 0.0, 1.0)
 
@@ -310,8 +339,8 @@ func set_key_binding(action: String, keycode: int, ctrl: bool, alt: bool, shift:
 ## Re-apply every stored binding (called in _ready, before gameplay systems
 ## read the InputMap; InputMap edits also work on the web export).
 func apply_saved_bindings() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(CONFIG_PATH) != OK:
+	var cfg := _config()
+	if not _config_loaded:
 		return
 	if not cfg.has_section("input"):
 		return
@@ -354,15 +383,37 @@ func set_endless_best(difficulty_key: String, seconds: float, wave: int) -> void
 	_save_value("endless", "wave_" + difficulty_key, wave)
 
 
+## Perf pass: settings used to be re-read from disk on every getter call —
+## and some getters run per frame / per input event (touch-mode checks in
+## edge pan, the touch bar, PlayerController input). The file is parsed once
+## and kept in memory; every setter writes through to disk. Anything that
+## edits CONFIG_PATH behind SettingsManager's back must call reload_from_disk().
+var _cfg: ConfigFile = null
+var _config_loaded := false
+
+
+func _config() -> ConfigFile:
+	if _cfg == null:
+		_cfg = ConfigFile.new()
+		_config_loaded = _cfg.load(CONFIG_PATH) == OK
+	return _cfg
+
+
+## Drop the in-memory copy so the next read re-parses CONFIG_PATH.
+func reload_from_disk() -> void:
+	_cfg = null
+	_config_loaded = false
+
+
 func _load_value(section: String, key: String, default: Variant) -> Variant:
-	var cfg := ConfigFile.new()
-	if cfg.load(CONFIG_PATH) != OK:
+	var cfg := _config()
+	if not _config_loaded:
 		return default
 	return cfg.get_value(section, key, default)
 
 
 func _save_value(section: String, key: String, value: Variant) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(CONFIG_PATH)  # Preserve any other stored settings.
+	var cfg := _config()  # Cached: preserves every other stored setting.
 	cfg.set_value(section, key, value)
 	cfg.save(CONFIG_PATH)
+	_config_loaded = true

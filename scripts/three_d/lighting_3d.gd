@@ -179,8 +179,26 @@ func apply_quality_settings() -> void:
 			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		else:
 			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-		viewport.scaling_3d_scale = ArtStyle3D.render_scale()
+		viewport.scaling_3d_scale = ArtStyle3D.render_scale_for(_window_pixels(viewport))
+		# Window moves between displays / resizes change the pixel count.
+		if not viewport.size_changed.is_connected(_on_viewport_size_changed):
+			viewport.size_changed.connect(_on_viewport_size_changed)
 		viewport.msaa_3d = Viewport.MSAA_2X if ArtStyle3D.msaa_enabled() else Viewport.MSAA_DISABLED
+
+
+func _on_viewport_size_changed() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.scaling_3d_scale = ArtStyle3D.render_scale_for(_window_pixels(viewport))
+
+
+## Physical pixel size the 3D scene renders at (the root window's size; on a
+## Retina Mac this is the 2x backing size).
+static func _window_pixels(viewport: Viewport) -> Vector2i:
+	var window := viewport as Window
+	if window != null:
+		return window.size
+	return Vector2i(viewport.get_visible_rect().size)
 
 
 ## Underground-view mood hook. The shell's view switch and (lazily connected)

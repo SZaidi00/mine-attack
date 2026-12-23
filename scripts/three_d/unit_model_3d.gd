@@ -617,13 +617,13 @@ func _repair_active(unit: Node2D) -> bool:
 
 func _attack_aim(unit: Node2D, pos: Vector2) -> Vector2:
 	var t: Variant = unit.get("_target_unit")
-	if t is Node2D and is_instance_valid(t) and t.global_position.distance_squared_to(pos) > 0.01:
+	if is_instance_valid(t) and t is Node2D and t.global_position.distance_squared_to(pos) > 0.01:
 		return t.global_position - pos
 	var b: Variant = unit.get("_target_building")
-	if b is Node2D and is_instance_valid(b) and b.global_position.distance_squared_to(pos) > 0.01:
+	if is_instance_valid(b) and b is Node2D and b.global_position.distance_squared_to(pos) > 0.01:
 		return b.global_position - pos
 	var repair: Variant = unit.get("_repair_target")
-	if repair is Node2D and is_instance_valid(repair) and repair.global_position.distance_squared_to(pos) > 0.01:
+	if is_instance_valid(repair) and repair is Node2D and repair.global_position.distance_squared_to(pos) > 0.01:
 		return repair.global_position - pos
 	var tp: Variant = unit.get("_target_position")
 	if tp is Vector2 and tp.length_squared() > 0.01:

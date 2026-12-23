@@ -35,16 +35,27 @@ func _update_vision(team: GameManager.Team) -> void:
 
 	for ix in range(vision.size()):
 		var seen: Array = vision[ix]
-		if not seen.has(true):
+		# Perf (mountain valley): native find/rfind bound the rows to walk
+		# instead of the whole 54-row column; same cells demoted.
+		var first: int = seen.find(true)
+		if first < 0:
 			continue
 		var remembered: Array = memory[ix]
-		for iy in range(seen.size()):
+		for iy in range(first, seen.rfind(true) + 1):
 			if seen[iy]:
 				remembered[iy] = now
 				seen[iy] = false
 
+	# Perf pass: crowded armies put many sources on the same cell with the
+	# same radius and layer; each distinct circle only needs stamping once.
+	var stamped: Dictionary = {}
 	for source in _get_vision_sources(team):
-		_reveal_circle(team, source[0], source[1], source[2])
+		var cell: Vector2i = source[0]
+		var key: int = (((cell.x + 2048) * 8192 + (cell.y + 2048)) * 256 + int(source[1])) * 4 + int(source[2])
+		if stamped.has(key):
+			continue
+		stamped[key] = true
+		_reveal_circle(team, cell, source[1], source[2])
 
 	if team == GameManager.Team.PLAYER:
 		# Ghost tracking: an enemy that was visible last frame but is not now
@@ -82,6 +93,16 @@ func _update_vision(team: GameManager.Team) -> void:
 ## (not Packed) so aliased element writes land in the stored columns.
 var _prev_player_states: Array = []  # per-column Array[int], -1 = first-pass baseline
 var _prev_reveal_all: bool = false
+## Perf (mountain valley): per column, the first/last row whose recorded state
+## is not 0 (hidden); lo > hi when the whole column is hidden. A hidden cell
+## only changes state by becoming visible (memory is written solely by the
+## demotion pass, for cells that were visible — state 2 — the frame before),
+## so each column's diff walks just its visible rows plus these bounds.
+var _state_lo := PackedInt32Array()
+var _state_hi := PackedInt32Array()
+## Set once a diff pass ran under reveal_all: every state is 2 and stays 2
+## while reveal_all holds, so the next passes have nothing to compare.
+var _reveal_all_settled: bool = false
 
 
 func _detect_player_fog_changes() -> void:
@@ -95,20 +116,44 @@ func _detect_player_fog_changes() -> void:
 	var width: int = vision.size()
 	if _prev_player_states.size() != width:
 		_prev_player_states.clear()
+		_state_lo.resize(width)
+		_state_hi.resize(width)
+		_reveal_all_settled = false
 		for ix in range(width):
 			var states: Array = []
 			states.resize(vision[ix].size())
 			states.fill(-1)
 			_prev_player_states.append(states)
+			# The -1 sentinel counts as non-hidden: the first pass walks all.
+			_state_lo[ix] = 0
+			_state_hi[ix] = states.size() - 1
+	if reveal_all and not changed and _reveal_all_settled:
+		return
 	var dropped: int = 0
+	# reveal_all, or its toggle this frame, can change any cell.
+	var full := reveal_all or changed
 	for ix in range(width):
 		var states: Array = _prev_player_states[ix]
 		var vcol: Array = vision[ix]
 		var mcol: Array = memory[ix]
-		# A column that is dark, was dark, and holds no memory cannot change.
-		if not reveal_all and not vcol.has(true) and states.count(0) == states.size() and mcol.max() < 0.0:
+		var lo: int = _state_lo[ix]
+		var hi: int = _state_hi[ix]
+		if full:
+			lo = 0
+			hi = states.size() - 1
+		else:
+			var vlo: int = vcol.find(true)
+			if vlo >= 0:
+				lo = mini(lo, vlo)
+				hi = maxi(hi, vcol.rfind(true))
+		# A column that is dark and was dark cannot change.
+		if lo > hi:
 			continue
-		for iy in range(states.size()):
+		# Rows outside [lo, hi] were hidden and are not visible now: they
+		# stay hidden, so only the bounded rows are compared.
+		var new_lo: int = states.size()
+		var new_hi: int = -1
+		for iy in range(lo, hi + 1):
 			var state := 2
 			if not reveal_all and not vcol[iy]:
 				state = 0
@@ -133,6 +178,13 @@ func _detect_player_fog_changes() -> void:
 				else:
 					dropped += 1
 				states[iy] = state
+			if state != 0:
+				if new_lo > iy:
+					new_lo = iy
+				new_hi = iy
+		_state_lo[ix] = new_lo
+		_state_hi[ix] = new_hi
+	_reveal_all_settled = reveal_all
 	if dropped > 0:
 		grid.player_fog_overflow = true
 		var detail: String = "%d cells dropped past the %d-cell cap in one diff pass" % [dropped, grid.PLAYER_FOG_CHANGE_CAP]
@@ -201,12 +253,15 @@ func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer
 	# their own layer: the surface band, or everything below it.
 	var top: int = grid.Y_MIN + 1 if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND else grid.SURFACE_TOP
 	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX
-	for x in range(maxi(center.x - radius, grid.X_MIN), mini(center.x + radius, grid.X_MAX) + 1):
+	var x_min: int = grid.X_MIN
+	var surface_top: int = grid.SURFACE_TOP
+	var r2: int = radius * radius
+	for x in range(maxi(center.x - radius, x_min), mini(center.x + radius, grid.X_MAX) + 1):
 		var dx := x - center.x
-		var reach := int(sqrt(float(radius * radius - dx * dx)))
-		var column: Array = vision[x - grid.X_MIN]
-		for y in range(maxi(center.y - reach, top), mini(center.y + reach, bottom) + 1):
-			column[y - grid.SURFACE_TOP] = true
+		var reach := int(sqrt(float(r2 - dx * dx)))
+		var column: Array = vision[x - x_min]
+		for y in range(maxi(center.y - reach, top) - surface_top, mini(center.y + reach, bottom) - surface_top + 1):
+			column[y] = true
 
 
 func _prune_unit_ghosts() -> void:

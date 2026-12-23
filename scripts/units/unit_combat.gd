@@ -219,7 +219,7 @@ func _maybe_retaliate(attacker: Node2D) -> void:
 ## fighter nearby, otherwise the closest enemy fighter in sight on the same
 ## level (A* can't cross the surface/underground boundary).
 func _pick_retaliation_target(attacker: Node2D) -> Unit:
-	if attacker is Unit and is_instance_valid(attacker) and attacker._state != Unit.State.DEAD \
+	if is_instance_valid(attacker) and attacker is Unit and attacker._state != Unit.State.DEAD \
 			and attacker.data.is_fighter and attacker.is_underground == unit.is_underground \
 			and unit._vision._team_can_see(attacker.global_position) \
 			and unit.combat_distance_squared_to(attacker) <= (unit.data.sight_range * 1.5) * (unit.data.sight_range * 1.5):

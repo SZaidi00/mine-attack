@@ -228,6 +228,8 @@ func is_build_mode_active() -> bool:
 ## Validates a placement cell for any build kind. Returns "" when valid,
 ## otherwise a human-readable reason (also used to tint the placement ghost).
 func _placement_error(kind: String, cell: Vector2i) -> String:
+	if pc._grid.is_mountain(cell):
+		return "blocked by the mountains"
 	match kind:
 		"tower":
 			return _tower_placement_error(cell)
@@ -419,6 +421,8 @@ func _lantern_placement_error(kind: String, cell: Vector2i) -> String:
 	else:
 		if not pc._grid.is_surface_row(cell.y):
 			return "must be placed on the surface"
+		if pc._grid.is_mountain(cell):
+			return "blocked by the mountains"
 		if cell.x > -2:
 			return "own half of the map only"
 		var reserved: String = _reserved_cell_error(cell)

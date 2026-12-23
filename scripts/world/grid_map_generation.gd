@@ -66,7 +66,13 @@ func _generate_map() -> void:
 	carve_shaft(layout.player_mine_cell.x)
 	carve_shaft(layout.enemy_mine_cell.x)
 	# Treasure caves (sealed until breached), mirrored per side.
-	grid._caves.generate(layout.player_mine_cell.x)
+	grid._caves.generate(layout.player_mine_cell.x, layout.enemy_mine_cell.x)
+
+	# Mountain valley: the irregular outline along the back and sides of the
+	# band is mountain (own RNG stream, so the ore layout is untouched).
+	grid.mountain_cells = ValleyMask.build(grid.map_seed * 104729 + 7, grid.X_MIN, grid.X_MAX, grid.SURFACE_TOP)
+	for pos: Vector2i in grid.mountain_cells:
+		_set_cell(pos, GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 
 	# Border walls.
 	for y in range(grid.SURFACE_TOP, grid.Y_MAX + 1):

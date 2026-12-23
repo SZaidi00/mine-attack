@@ -81,7 +81,7 @@ const _PAGES: Array = [
 		"title": "WEATHER & THE MOUNTAIN",
 		"intro": "The mine is alive. Random events shake up both teams — watch the warning banners and react.",
 		"entries": [
-			{"icon": _ICON_SNOWSTORM, "heading": "Snowstorms", "text": "Cut vision and movement, and slowly damage surface units. Shelter your army underground or finish the fight fast. Survival Instinct research blunts the damage."},
+			{"icon": _ICON_SNOWSTORM, "heading": "Snowstorms", "text": "Cut vision and movement, and slowly damage surface units. Watch the mountains: mist pouring down into the valley means one is coming. Shelter your army underground or finish the fight fast. Survival Instinct research blunts the damage."},
 			{"icon": _ICON_WEATHER, "heading": "Volcano eruptions", "text": "Meteors rain on the surface and leave burning ground. A snowstorm that overlaps the burns extinguishes them."},
 			{"icon": _ICON_LAVA, "heading": "Lava rises", "text": "Lava climbs the mine from the bottom up. Deeper layers become deadly, and flooded cells eventually resurface as fresh rock and ore."},
 			{"icon": _ICON_LAVA, "heading": "Cave-ins", "text": "3×3 rock blocks can drop without warning, damaging and shoving anything beneath. Keep the crew spread out."},

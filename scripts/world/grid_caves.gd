@@ -29,7 +29,11 @@ func _init(g: GridWorld) -> void:
 
 ## Carves the (still sealed) caves into the freshly generated map. Uses its
 ## own RNG seeded from the map seed so the ore layout stream is untouched.
-func generate(player_mine_x: int) -> void:
+func generate(player_mine_x: int, enemy_mine_x: int = 0x7fffffff) -> void:
+	# Caves are mirrored, so the enemy shaft's clearance is checked on the
+	# player side at its mirrored column (random layouts put the two shafts at
+	# different distances from midfield).
+	var mirrored_enemy_x: int = -enemy_mine_x if enemy_mine_x != 0x7fffffff else player_mine_x
 	caves.clear()
 	_cave_of.clear()
 	_opened_cells.clear()
@@ -38,9 +42,12 @@ func generate(player_mine_x: int) -> void:
 	var bands: Array = [Constants.CAVE_BAND_SHALLOW, Constants.CAVE_BAND_DEEP]
 	if count >= 3:
 		bands.insert(1, Constants.CAVE_BAND_MID)
+	# The wide valley has room for a second deep cave per side.
+	if count >= 4:
+		bands.append(Constants.CAVE_BAND_DEEP)
 	var placed: Array[Vector2i] = []
 	for band: Vector2i in bands:
-		var shape := _pick_cave(band, player_mine_x, placed)
+		var shape := _pick_cave(band, player_mine_x, mirrored_enemy_x, placed)
 		if shape.is_empty():
 			continue
 		placed.append(shape.center)
@@ -49,7 +56,7 @@ func generate(player_mine_x: int) -> void:
 
 
 ## Picks one cave shape on the player side (x < 0) inside the depth band.
-func _pick_cave(band: Vector2i, mine_x: int, placed: Array[Vector2i]) -> Dictionary:
+func _pick_cave(band: Vector2i, mine_x: int, mirrored_enemy_x: int, placed: Array[Vector2i]) -> Dictionary:
 	var y_lo: int = maxi(band.x, 2)
 	var y_hi: int = mini(band.y, grid.Y_MAX - 2)
 	if y_hi < y_lo:
@@ -63,7 +70,8 @@ func _pick_cave(band: Vector2i, mine_x: int, placed: Array[Vector2i]) -> Diction
 			return {}
 		var cx: int = _rng.randi_range(x_lo, x_hi)
 		# Keep the crew's starting patch under the shaft plain rock.
-		if absi(cx - mine_x) <= Constants.CAVE_SHAFT_CLEARANCE + rx and cy <= Constants.CAVE_SHAFT_CLEAR_DEPTH:
+		if cy <= Constants.CAVE_SHAFT_CLEAR_DEPTH and (absi(cx - mine_x) <= Constants.CAVE_SHAFT_CLEARANCE + rx
+				or absi(cx - mirrored_enemy_x) <= Constants.CAVE_SHAFT_CLEARANCE + rx):
 			continue
 		var clash := false
 		for other in placed:

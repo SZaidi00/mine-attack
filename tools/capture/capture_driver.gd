@@ -34,8 +34,18 @@ extends Node
 ##                        survey:X:Y:Z - custom framing + reveal-all for the shot
 ##   --stress-units <n> spawn n extra units per team (surface) once the match
 ##                      is up — the 200-unit perf stress for BENCH runs
+##   --mist-surge <0-1> pin the mountain mist streams' storm surge (the 3D
+##                      snowstorm warning; captures run with weather off, so
+##                      the streams otherwise stay calm)
+##   --quality <name>   potato | standard | fancy: force a 3D preset for the
+##                      run (not persisted; default = the saved setting)
+##   --random-layout    roll the HQ/mine placement from the seed (MapDefinition
+##                      .randomized) like a real match
 ##   --bench <seconds>  run the match for this long (sim-seconds), then print
-##                      the Probe3D script-time report and quit. Shots are
+##                      the Probe3D script-time report and quit. Also prints a
+##                      "BENCH load:" line (wall ms from the scene change to
+##                      the first frame the 3D shell and terrain are built,
+##                      plus the load_* Probe3D sections). Shots are
 ##                      optional in bench mode and still capture if given.
 ##                      GPU frame times under software GL are meaningless —
 ##                      script milliseconds are the comparable number.
@@ -71,6 +81,8 @@ func _ready() -> void:
 		# without touching anything.
 		return
 	_apply_game_config(config)
+	# A bench window that loses focus must keep rendering at full rate.
+	SettingsManager.background_frame_cap = false
 
 	# The pilot must survive the scene swap, so parent it to the root window
 	# (change_scene_to_file only frees the current scene). Deferred: the root
@@ -80,13 +92,23 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(pilot)
 	# Also deferred: change_scene_to_file manipulates the root's children and
 	# errors with "busy" when invoked from inside _ready.
-	get_tree().change_scene_to_file.call_deferred("res://scenes/main_3d.tscn")
+	_change_scene.call_deferred(pilot)
+
+
+func _change_scene(pilot: Node) -> void:
+	# BENCH load time is measured from here to the first frame the 3D shell
+	# is fully built (see CapturePilot._check_load_done).
+	pilot.call("mark_load_start")
+	get_tree().change_scene_to_file("res://scenes/main_3d.tscn")
 
 
 func _apply_game_config(config: Dictionary) -> void:
 	# Capture (and BENCH) are wide-only: pin the world profile before the shell
-	# loads so the sim's _enter_tree applies the authored 101x10 board.
+	# loads so the sim's _enter_tree applies the authored valley board.
 	GameManager.set_world_profile_request("wide")
+	# --random-layout: roll the HQ/mine placement from the seed like a real
+	# match; captures and benches keep the fixed authored layout otherwise.
+	GameManager.set_random_layout_request(bool(config.get("random_layout", false)))
 	GameManager.set_difficulty(config.difficulty as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(false)
 	GameManager.set_map_seed(config.seed)
@@ -112,6 +134,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"shots": [],
 		"stress_units": 0,
 		"bench": 0.0,
+		"quality": "",
 	}
 	var i := 0
 	while i < args.size():
@@ -148,6 +171,16 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				i += 1
 				if i < args.size():
 					config.bench = args[i].to_float()
+			"--quality":
+				i += 1
+				if i < args.size():
+					config.quality = args[i].to_lower()
+			"--random-layout":
+				config.random_layout = true
+			"--mist-surge":
+				i += 1
+				if i < args.size():
+					config.mist_surge = clampf(args[i].to_float(), 0.0, 1.0)
 		i += 1
 	# Capture mode needs an output dir + shots; bench mode only needs a window.
 	if config.bench <= 0.0 and (config.out.is_empty() or (config.shots as Array).is_empty()):

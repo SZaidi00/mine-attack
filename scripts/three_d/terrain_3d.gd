@@ -20,7 +20,8 @@ const REBUILD_INTERVAL: float = 0.15
 ## diff actually bumped player_fog_revision (was: unconditional full rebuild).
 const FOG_REFRESH_INTERVAL: float = 0.5
 ## Slow full-sweep backstop for the signal-less cell mutations (cave-in
-## restore, ore respawn, depletion tint) the fog diff can't see.
+## restore, ore respawn, depletion tint) the fog diff can't see. Underground
+## view only: every such mutation is below the surface band.
 const BACKSTOP_INTERVAL: float = 5.0
 const CHUNK_COLS: int = 26
 const CHUNK_ROWS: int = 8
@@ -61,6 +62,13 @@ var _chunk_x_starts: Array[int] = []
 var _chunk_y_starts: Array[int] = []
 var _dirty: Dictionary = {}  # Vector2i chunk coord -> true
 var _dirty_all := false
+## Chunks whose mesh was rebuilt but whose decorations (TerrainDetail3D) are
+## still to do: incremental batches split the two halves of a chunk rebuild
+## across frames so neither lands as one long frame (see _process).
+var _detail_pending: Dictionary = {}  # Vector2i chunk coord -> true
+## Per view (false = surface, true = underground): chunk key -> [mesh, glow
+## mesh] as last built in that view; see set_underground_view().
+var _view_meshes: Dictionary = {false: {}, true: {}}
 var _underground_view := false
 var _accum := 0.0
 var _fog_accum := 0.0
@@ -268,13 +276,13 @@ func _chunk_key_for(pos: Vector2i) -> Vector2i:
 ## EntityProxies3D emits structure_set_changed when a reconcile spawns or
 ## culls a structure proxy; the height field's clearance stamps only need a
 ## re-run at those moments (plus the first rebuild batch after setup).
-## The re-stamp runs inside a rebuild batch, so a structure change must also
-## dirty the chunks — otherwise the dune re-flattening and the plan-07 prop
-## scatter re-filter would wait for the 5s backstop instead of landing with
-## the next batch.
+## The next _process re-stamps and dirties only the chunks around cells
+## whose clearance changed (dune re-flattening and the plan-07 prop scatter
+## re-filter). Perf (mountain valley): this used to re-queue every chunk, and
+## on the valley board one structure change cost ~30 frames of 5-6 ms chunk
+## rebuilds — the 2x/3x stress stutter.
 func notify_structures_changed() -> void:
 	_clearances_dirty = true
-	_queue_all()
 
 
 ## Public alias for the full-dirty mark (live quality switches, external
@@ -288,7 +296,22 @@ func set_underground_view(underground: bool) -> void:
 	if _underground_view == underground:
 		return
 	_underground_view = underground
-	_mark_all_dirty()
+	# Perf pass: each view keeps its last built chunk meshes, so a Tab swap
+	# shows the new layer at once instead of rebuilding every chunk in one
+	# frame (a visible stall, worst on slower Macs). Everything is then
+	# re-queued so cells/fog that changed meanwhile and the decorations catch
+	# up over the next frames under REBUILD_BUDGET_USEC.
+	var cache: Dictionary = _view_meshes[underground]
+	if not _chunks.is_empty() and cache.size() == _chunks.size():
+		for key in _chunks:
+			var meshes: Array = cache[key]
+			(_chunks[key] as MeshInstance3D).mesh = meshes[0]
+			(_glow_chunks[key] as MeshInstance3D).mesh = meshes[1]
+		_queue_all()
+		return
+	# First visit to this view: build it in one frame (the other view's cache
+	# stays valid, so this happens once per layer per match).
+	_dirty_all = true
 	_accum = REBUILD_INTERVAL  # The new layer shows on the next frame.
 
 
@@ -324,9 +347,12 @@ func _on_wall_hp_changed(_current: int, _maximum: int) -> void:
 		_dirty[_chunk_key_for(pos)] = true
 
 
-## Rebuild everything in one frame: layer switches and quality changes only.
+## Rebuild everything in one frame: first layer switches and quality changes
+## only. Drops the per-view mesh caches (their look may no longer apply).
 func _mark_all_dirty() -> void:
 	_dirty_all = true
+	_view_meshes[false].clear()
+	_view_meshes[true].clear()
 
 
 ## Rebuild everything, spread over the next frames.
@@ -357,7 +383,10 @@ func _process(delta: float) -> void:
 	# tick only dirties the chunks those changed cells fall in (the old
 	# unconditional full sweep rebuilt all 16 chunks every 0.5s for the whole
 	# match). A slow full backstop covers the signal-less mutations.
-	_fog_accum += delta
+	# Refresh cadences run on real time (see Presentation3D.real_delta) so
+	# high game speeds don't multiply the re-mesh rate.
+	var real := Presentation3D.real_delta(delta)
+	_fog_accum += real
 	if _fog_accum >= FOG_REFRESH_INTERVAL:
 		_fog_accum = 0.0
 		if _grid != null and _grid.player_fog_revision != _seen_fog_revision:
@@ -368,47 +397,89 @@ func _process(delta: float) -> void:
 			else:
 				for cell in changed:
 					_mark_cell_dirty(cell)
-	_backstop_accum += delta
+	_backstop_accum += real
 	if _backstop_accum >= BACKSTOP_INTERVAL:
 		_backstop_accum = 0.0
-		_queue_all()
+		# Perf (mountain valley): the signal-less mutations this sweep exists
+		# for (cave-in restore, ore respawn, depletion tint, cave carving)
+		# are all underground, and the surface view draws surface rows only.
+		# The valley board doubled the surface chunks, so sweeping them every
+		# 5 s became the largest idle cost; switching to the underground view
+		# re-queues every chunk anyway (set_underground_view).
+		if _underground_view:
+			_queue_all()
+	# Structure placements mid-match re-stamp their clearances before the
+	# batch samples heights — gated on the entity proxies actually
+	# spawning/culling a structure proxy (main_3d wires the signal). Only the
+	# chunks around cells whose clearance changed are rebuilt.
+	if _clearances_dirty and height_field != null:
+		_clearances_dirty = false
+		var cleared := height_field.refresh_clearances()
+		if not _dirty_all:
+			for cell in cleared:
+				_mark_cell_dirty(cell)
 	if _dirty_all:
-		_accum += delta
+		_accum += real
 		if _accum < REBUILD_INTERVAL:
 			return
 		_accum = 0.0
-	elif _dirty.is_empty():
+	elif _dirty.is_empty() and _detail_pending.is_empty():
 		return
-	# Structure placements mid-match re-stamp their clearances before the
-	# batch samples heights — gated on the entity proxies actually
-	# spawning/culling a structure proxy (main_3d wires the signal).
-	if _clearances_dirty and height_field != null:
-		_clearances_dirty = false
-		height_field.refresh_clearances()
 	var started := Time.get_ticks_usec()
+	var full := _dirty_all
 	if _dirty_all:
 		_dirty_all = false
 		_dirty.clear()
+		_detail_pending.clear()
 		for key in _chunks:
 			_rebuild_chunk(key)
 	else:
-		for key in _dirty.keys():
-			_dirty.erase(key)
-			_rebuild_chunk(key)
+		# Perf (mountain valley): a surface chunk is ~3 ms of mesh plus ~2.6 ms
+		# of decorations, and the budget is only checked between steps, so a
+		# whole chunk always landed as one 5-6 ms frame. Incremental batches
+		# now do the mesh in one step and the decorations in a later one,
+		# finishing pending decorations first so props trail their ground by
+		# at most a frame or two.
+		for key in _detail_pending.keys():
+			_detail_pending.erase(key)
+			_rebuild_detail(key)
 			if Time.get_ticks_usec() - started >= REBUILD_BUDGET_USEC:
 				break
+		if Time.get_ticks_usec() - started < REBUILD_BUDGET_USEC:
+			for key in _dirty.keys():
+				_dirty.erase(key)
+				_rebuild_mesh(key)
+				_detail_pending[key] = true
+				if Time.get_ticks_usec() - started >= REBUILD_BUDGET_USEC:
+					break
 	if Probe3D.enabled:
-		Probe3D.add("terrain_rebuild", (Time.get_ticks_usec() - started) / 1000.0)
+		var ms := (Time.get_ticks_usec() - started) / 1000.0
+		Probe3D.add("terrain_rebuild", ms)
+		if full:
+			# One-frame whole-board builds (match load, first underground
+			# visit, quality switch) — the load-time BENCH line reads this.
+			Probe3D.add("terrain_full_rebuild", ms)
 
 
 func _rebuild_chunk(key: Vector2i) -> void:
+	_rebuild_mesh(key)
+	_rebuild_detail(key)
+
+
+func _rebuild_mesh(key: Vector2i) -> void:
 	var x_start: int = _chunk_x_starts[key.x]
 	var y_start: int = _chunk_y_starts[key.y]
 	if _underground_view:
 		_rebuild_rock_chunk(key, x_start, y_start)
 	else:
 		_rebuild_surface_chunk(key, x_start, y_start)
-	detail.rebuild_chunk(key, x_start, y_start, _underground_view, _snow_level, height_field)
+	_view_meshes[_underground_view][key] = [
+		(_chunks[key] as MeshInstance3D).mesh, (_glow_chunks[key] as MeshInstance3D).mesh]
+
+
+func _rebuild_detail(key: Vector2i) -> void:
+	detail.rebuild_chunk(key, _chunk_x_starts[key.x], _chunk_y_starts[key.y],
+		_underground_view, _snow_level, height_field)
 
 
 func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
@@ -423,6 +494,10 @@ func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y_start + dy)
 			if not _grid.is_surface_row(pos.y):
+				continue
+			# Mountain-valley outline and the border columns: the backdrop's
+			# mountains rise there, so the board ends at the valley edge.
+			if pos.x < GridWorld.X_MIN or pos.x > GridWorld.X_MAX or _grid.is_mountain(pos):
 				continue
 			var cell: GridWorld.Cell = _grid.get_cell(pos)
 			if cell == null or cell.type == GridWorld.CellType.EMPTY:

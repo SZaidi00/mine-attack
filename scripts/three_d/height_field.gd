@@ -37,6 +37,8 @@ var revision: int = 0
 ## Surface cells within a structure clearance, strength 0..1 (bilinear-
 ## sampled between cells so the feather stays continuous at corners).
 var _clear: Dictionary = {}  # Vector2i -> float
+## Lattice-corner height memo: Vector2i -> Vector3(height, revision, cell type).
+var _corner_memo: Dictionary = {}
 
 
 func setup(grid: GridWorld) -> void:
@@ -44,6 +46,7 @@ func setup(grid: GridWorld) -> void:
 	# GridWorld resolves the effective seed in _ready (user-pinned, debug, or
 	# rolled once per match), so the dunes are identical for the same map.
 	_seed = maxi(grid.map_seed, 0)
+	_corner_memo.clear()
 
 
 func set_storm_level(level: float) -> void:
@@ -73,6 +76,26 @@ func height_at_cell(cx: float, cy: float) -> float:
 		return 0.0
 	if not _grid.is_surface_row(cell_pos.y):
 		return 0.0
+	# Perf pass: terrain chunks sample every quad corner on each rebuild, and
+	# fog edges re-mesh chunks many times a second while the field itself
+	# only changes on a revision bump. Integer corners are memoized per
+	# (revision, cell type) — the noise below dominated chunk rebuild time.
+	var lattice := cx == float(cell_pos.x) and cy == float(cell_pos.y)
+	if lattice:
+		var memo: Variant = _corner_memo.get(cell_pos)
+		if memo != null:
+			var m: Vector3 = memo
+			if int(m.y) == revision and int(m.z) == cell.type:
+				return m.x
+		# Return the stored (float32) value even on the first call, so every
+		# chunk sharing this corner reads bit-identical heights.
+		var stored := Vector3(_height_uncached(cx, cy, cell_pos, cell), revision, cell.type)
+		_corner_memo[cell_pos] = stored
+		return stored.x
+	return _height_uncached(cx, cy, cell_pos, cell)
+
+
+func _height_uncached(cx: float, cy: float, cell_pos: Vector2i, cell: GridWorld.Cell) -> float:
 	if cell.type == GridWorld.CellType.WALL:
 		# Wall cells keep their packed-snow ridge (the clearance only flattens
 		# the approach); a fine jitter keeps the ridge from reading machined.
@@ -91,11 +114,26 @@ func height_at_cell(cx: float, cy: float) -> float:
 ## Rebuild the structure-clearance stamp set. Called by the terrain at each
 ## rebuild batch (throttled); structure placement mid-match re-flattens its
 ## neighbourhood on the next pass.
-func refresh_clearances() -> void:
-	_clear.clear()
+##
+## Returns the cells whose clearance strength changed, so the terrain can
+## rebuild just the chunks around a placed or removed structure.
+func refresh_clearances() -> Array[Vector2i]:
+	var before := _clear
+	_clear = {}
 	revision += 1
-	if _grid == null or not _grid.is_inside_tree():
-		return
+	if _grid != null and _grid.is_inside_tree():
+		_stamp_all_clearances()
+	var changed: Array[Vector2i] = []
+	for pos: Vector2i in _clear:
+		if not is_equal_approx(float(before.get(pos, 0.0)), float(_clear[pos])):
+			changed.append(pos)
+	for pos: Vector2i in before:
+		if not _clear.has(pos):
+			changed.append(pos)
+	return changed
+
+
+func _stamp_all_clearances() -> void:
 	# WALL-type surface cells: central wall, map border, and building
 	# footprints (building.gd seals its band cells as WALL).
 	for x in range(GridWorld.X_MIN - 1, GridWorld.X_MAX + 2):

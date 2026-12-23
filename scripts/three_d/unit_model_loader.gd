@@ -12,6 +12,10 @@ const PIVOT_NAMES: Array[StringName] = [
 const CELL: float = 0.32
 
 
+## Model path -> _MeshScan of a fresh instance (see instantiate()).
+static var _scan_cache: Dictionary = {}
+
+
 static func instantiate(key: String, team: int = GameManager.Team.PLAYER, allow_skeletal := true) -> Dictionary:
 	var entry := ModelManifest.entry_for(key)
 	if entry.is_empty():
@@ -30,8 +34,14 @@ static func instantiate(key: String, team: int = GameManager.Team.PLAYER, allow_
 		push_warning("UnitModelLoader: %s instantiated to null" % key)
 		return {}
 
-	var acc := _MeshScan.new()
-	_scan(instance, Transform3D.IDENTITY, acc)
+	# Perf pass: bounds and triangle counts are fixed per model file, and the
+	# triangle count reads every surface's arrays back from the renderer —
+	# ~10 ms per proxy, paid on every unit spawn. Scan once per path.
+	var acc: _MeshScan = _scan_cache.get(path)
+	if acc == null:
+		acc = _MeshScan.new()
+		_scan(instance, Transform3D.IDENTITY, acc)
+		_scan_cache[path] = acc
 	if not acc.has_bounds or acc.bounds.size.y <= 0.0:
 		push_warning("UnitModelLoader: %s has no usable meshes" % key)
 		instance.free()

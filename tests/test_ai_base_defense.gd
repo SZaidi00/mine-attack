@@ -48,12 +48,12 @@ func _spawn(tres: String, team: int, pos: Vector2) -> Unit:
 
 ## Backyard posts behind the HQ: out of sight of an intruder at _front().
 func _post(i: int) -> Vector2:
-	return Vector2(_bx + 150, (-18 + i * 2) * 32 + 16)
+	return Vector2(_bx + 100, (-18 + i * 2) * 32 + 16)
 
 
 ## An intruder inside the defense radius but beyond the posts' sight range.
 func _front(i: int = 0) -> Vector2:
-	return Vector2(_bx - 450 - i * 30, 16)
+	return Vector2(_bx - 450 - i * 30, _home.y)
 
 
 func _nearest_to_home(units: Array, n: int) -> Array:

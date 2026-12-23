@@ -126,7 +126,7 @@ func _acquire(kind: int) -> MeshInstance3D:
 
 func _release(tracer: MeshInstance3D) -> void:
 	tracer.visible = false
-	var trail: GPUParticles3D = tracer.get_meta("trail", null)
+	var trail: GPUParticles3D = tracer.get_meta("trail") if tracer.has_meta("trail") else null
 	if trail != null:
 		trail.emitting = false
 	_pools[int(tracer.get_meta("kind"))].append(tracer)
@@ -163,7 +163,7 @@ func _sync_tracer(tracer: MeshInstance3D, proj: Node2D) -> void:
 		if dir2.length() > 0.5 else Presentation3D.to_3d(target, height)
 	if not here.is_equal_approx(ahead) and absf((ahead - here).normalized().dot(Vector3.UP)) < 0.999:
 		tracer.look_at(ahead, Vector3.UP)
-	var trail: GPUParticles3D = tracer.get_meta("trail", null)
+	var trail: GPUParticles3D = tracer.get_meta("trail") if tracer.has_meta("trail") else null
 	if trail != null and not trail.emitting:
 		trail.restart()
 		trail.emitting = true

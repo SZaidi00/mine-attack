@@ -190,6 +190,10 @@ const VISION_LAYER_UNDERGROUND: int = 2
 var _wall_hp: int = int(WALL_HP_BASE)
 var _wall_max_hp: int = int(WALL_HP_BASE)
 var _central_wall_cells: Array[Vector2i] = []
+## Mountain-valley outline (ValleyMask): surface cells along the back and
+## sides of the band that are mountain — WALL cells nobody can walk, build on
+## or mine, drawn by Backdrop3D as the foot of the surrounding range.
+var mountain_cells: Dictionary = {}
 
 # Per-match map identity, resolved in _ready: map_seed is the effective seed
 # (user-pinned or rolled) and map_profile the per-seed knobs (wall HP
@@ -339,6 +343,11 @@ func has_cell(grid_pos: Vector2i) -> bool:
 
 ## True for grid rows in the walkable surface battlefield band
 ## ([SURFACE_TOP, Y_MIN]). Underground is y >= 1.
+## True for a surface cell inside the mountain range around the valley.
+func is_mountain(grid_pos: Vector2i) -> bool:
+	return mountain_cells.has(grid_pos)
+
+
 func is_surface_row(y: int) -> bool:
 	return y >= SURFACE_TOP and y <= Y_MIN
 

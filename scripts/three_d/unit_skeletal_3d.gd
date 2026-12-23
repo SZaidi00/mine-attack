@@ -12,15 +12,14 @@ static func prepare(instance: Node3D, entry: Dictionary) -> Dictionary:
 	for bone in ["root", "hips", "handslot.r", "handslot.l"]:
 		if skeleton.find_bone(bone) < 0:
 			return {}
-	for clip in entry.get("skeletal_clips", []):
-		if not player.has_animation(StringName(str(clip))):
-			return {}
-		var animation := player.get_animation(StringName(str(clip)))
-		for track in range(animation.get_track_count()):
-			var path := str(animation.track_get_path(track))
-			if animation.track_get_type(track) == Animation.TYPE_POSITION_3D \
-					and (path.ends_with(":root") or path.ends_with(":Rig_Medium")):
-				return {}
+	# Perf pass: the clips (and their tracks) are resources shared by every
+	# instance of the model file, so the root-motion scan below — the bulk
+	# of a proxy spawn — runs once per path.
+	var clip_key := str(entry.get("path", ""))
+	if not _clips_ok.has(clip_key):
+		_clips_ok[clip_key] = _clips_valid(player, entry)
+	if not bool(_clips_ok[clip_key]):
+		return {}
 	for clip in entry.get("skeletal_loops", []):
 		var name := StringName(str(clip))
 		if player.has_animation(name):
@@ -50,6 +49,26 @@ static func prepare(instance: Node3D, entry: Dictionary) -> Dictionary:
 		_add_wizard_glow(skeleton)
 	_add_faction_badges(skeleton, role)
 	return {"skeleton": skeleton, "animation_player": player}
+
+
+## Model path -> whether its required clips exist without root motion.
+static var _clips_ok: Dictionary = {}
+## Generated primitive -> ArrayMesh cache (immutable geometry shared by all
+## instances; materials stay per instance).
+static var _mesh_cache: Dictionary = {}
+
+
+static func _clips_valid(player: AnimationPlayer, entry: Dictionary) -> bool:
+	for clip in entry.get("skeletal_clips", []):
+		if not player.has_animation(StringName(str(clip))):
+			return false
+		var animation := player.get_animation(StringName(str(clip)))
+		for track in range(animation.get_track_count()):
+			var path := str(animation.track_get_path(track))
+			if animation.track_get_type(track) == Animation.TYPE_POSITION_3D \
+					and (path.ends_with(":root") or path.ends_with(":Rig_Medium")):
+				return false
+	return true
 
 
 static func _rest_global(skeleton: Skeleton3D, bone: int) -> Transform3D:
@@ -83,10 +102,13 @@ static func _array_mesh(primitive: PrimitiveMesh) -> ArrayMesh:
 
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, slot: String) -> MeshInstance3D:
-	var primitive := BoxMesh.new()
-	primitive.size = size
+	var key := "box:%s" % size
+	if not _mesh_cache.has(key):
+		var primitive := BoxMesh.new()
+		primitive.size = size
+		_mesh_cache[key] = _array_mesh(primitive)
 	var instance := MeshInstance3D.new()
-	instance.mesh = _array_mesh(primitive)
+	instance.mesh = _mesh_cache[key]
 	instance.position = pos
 	instance.set_surface_override_material(0, _material(slot))
 	parent.add_child(instance)
@@ -110,12 +132,14 @@ static func _add_engineer_pack(skeleton: Skeleton3D) -> void:
 	_box(holder, Vector3(0.54, 0.54, 0.26), Vector3.ZERO, "wood")
 	_box(holder, Vector3(0.58, 0.09, 0.28), Vector3(0.0, -0.12, 0.0), "accent")
 	var roll := MeshInstance3D.new()
-	var primitive := CylinderMesh.new()
-	primitive.top_radius = 0.12
-	primitive.bottom_radius = 0.12
-	primitive.height = 0.62
-	primitive.radial_segments = 8
-	roll.mesh = _array_mesh(primitive)
+	if not _mesh_cache.has("engineer_roll"):
+		var primitive := CylinderMesh.new()
+		primitive.top_radius = 0.12
+		primitive.bottom_radius = 0.12
+		primitive.height = 0.62
+		primitive.radial_segments = 8
+		_mesh_cache["engineer_roll"] = _array_mesh(primitive)
+	roll.mesh = _mesh_cache["engineer_roll"]
 	roll.rotation.z = PI * 0.5
 	roll.position.y = 0.33
 	roll.set_surface_override_material(0, _material("wood"))
