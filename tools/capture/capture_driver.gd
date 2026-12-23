@@ -112,6 +112,7 @@ func _apply_game_config(config: Dictionary) -> void:
 	GameManager.set_world_profile_request("round" if config.get("round", false) else "wide")
 	# --random-layout: roll the HQ/mine placement from the seed like a real
 	# match; captures and benches keep the fixed authored layout otherwise.
+	GameManager.set_first_person_mode(config.has("first_person"))
 	GameManager.set_random_layout_request(bool(config.get("random_layout", false)))
 	GameManager.set_difficulty(config.difficulty as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(false)
@@ -186,6 +187,10 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				config.random_layout = true
 			"--round":
 				config.round = true
+			"--walk":
+				config.first_person = "walk"
+			"--play":
+				config.first_person = "play"
 			"--mist-surge":
 				i += 1
 				if i < args.size():

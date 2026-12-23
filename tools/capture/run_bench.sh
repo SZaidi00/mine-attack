@@ -6,6 +6,10 @@
 #
 #   tools/capture/run_bench.sh [OUT_DIR]
 #
+# round_walk is the full load test: three armies of 100 (the unit limit) fight
+# around the crater while a first-person player circles through them. round_play
+# is the same with you at the controls; it runs only when named in RUNS.
+#
 # Environment:
 #   GODOT       Godot 4.7+ binary (default: godot on PATH, then the macOS
 #               app bundle locations tools/export_all.sh uses)
@@ -19,8 +23,9 @@
 #               "--random-layout" (word-split)
 #
 # Each run prints its BENCH lines into OUT_DIR/<name>.log; the summary table
-# at the end lists avg / p95 / p99 / max frame ms, frames over 33 ms (visible
-# stutter), GPU ms and draw calls. Compare two machines or two commits by
+# at the end lists script time per frame (logic: not hidden by a display that
+# caps the frame rate), then avg / p95 / p99 / max frame ms, frames over 33 ms
+# (visible stutter), GPU ms and draw calls. Compare two machines or two commits by
 # running the same matrix on both.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -52,6 +57,11 @@ MATRIX=(
 	"stress_300|150|1.0||"
 	"battle|100|1.0|||--battle"
 	"battle_300|150|1.0|||--battle"
+	"round_idle|0|1.0|||--round"
+	"round_300|150|1.0|||--round"
+	"round_battle|100|1.0|||--round --battle"
+	"round_walk|100|1.0|||--round --battle --walk"
+	"round_play|100|1.0|||--round --battle --play"
 	"stress_potato|100|1.0|potato|"
 	"stress_standard|100|1.0|standard|"
 	"stress_fancy|100|1.0|fancy|"
@@ -69,6 +79,10 @@ MATRIX=(
 for row in "${MATRIX[@]}"; do
 	IFS='|' read -r name stress speed quality shots extra <<< "$row"
 	if [ -n "${RUNS:-}" ] && [[ " $RUNS " != *" $name "* ]]; then
+		continue
+	fi
+	# Needs someone at the keyboard: only when asked for by name.
+	if [ -z "${RUNS:-}" ] && [ "$name" = round_play ]; then
 		continue
 	fi
 	# --bench counts sim-seconds; scale it (and the shot times) by the game
@@ -89,21 +103,26 @@ for row in "${MATRIX[@]}"; do
 		args+=(--quality "$quality")
 	fi
 	if [ -n "${extra:-}" ]; then
-		args+=("$extra")
+		# shellcheck disable=SC2206  # may hold several flags
+		args+=($extra)
 	fi
 	# shellcheck disable=SC2206  # BENCH_ARGS is intentionally word-split.
 	args+=(${BENCH_ARGS:-})
+	pace=(--audio-driver Dummy --fixed-fps 60 --disable-vsync)
+	if [ "$name" = round_play ]; then
+		pace=()  # real time, display settings as in the game
+	fi
 	# --fixed-fps keeps the sim deterministic (sim-seconds == frames/60);
 	# --disable-vsync lets frames run as fast as the machine can, so the
 	# wall-clock frame times measure real cost rather than the refresh cap.
 	# shellcheck disable=SC2086  # GODOT_ARGS is intentionally word-split.
-	"$GODOT" --path . --audio-driver Dummy --fixed-fps 60 --disable-vsync \
+	"$GODOT" --path . ${pace[@]+"${pace[@]}"} \
 		--resolution "$RESOLUTION" ${GODOT_ARGS:-} --log-file "$OUT_DIR/$name.log" \
 		res://tools/capture/capture_driver.tscn -- "${args[@]}" >/dev/null 2>&1 || true
 done
 
 echo
-printf "%-18s %-30s %8s %8s %8s %8s %6s %8s %7s %8s %8s\n" run preset avg_ms p95 p99 max ">33ms" gpu_ms draws tris_k load_ms
+printf "%-18s %-30s %8s %8s %8s %8s %8s %8s %6s %8s %7s %8s %8s\n" run preset logic logic_p95 avg_ms p95 p99 max ">33ms" gpu_ms draws tris_k load_ms
 for row in "${MATRIX[@]}"; do
 	IFS='|' read -r name _ <<< "$row"
 	log="$OUT_DIR/$name.log"
@@ -116,12 +135,14 @@ for row in "${MATRIX[@]}"; do
 	p95="$(sed -E 's/.* p95 ([0-9.]+).*/\1/' <<< "$line")"
 	p99="$(sed -E 's/.* p99 ([0-9.]+).*/\1/' <<< "$line")"
 	max="$(sed -E 's/.* max ([0-9.]+).*/\1/' <<< "$line")"
+	logic="$(sed -E 's/.*logic avg ([0-9.-]+).*/\1/' <<< "$line")"
+	logic95="$(sed -E 's/.*slow5 ([0-9.-]+).*/\1/' <<< "$line")"
 	slow="$(sed -E 's/.*>33ms ([0-9]+).*/\1/' <<< "$line")"
 	gpu="$(sed -E 's/.* gpu ([0-9.]+) ms.*/\1/' <<< "$line")"
 	draws="$(sed -E 's/.*draw calls ([0-9]+).*/\1/' <<< "$line")"
 	tris="$(sed -E 's/.*tris ([0-9.]+)k.*/\1/' <<< "$line")"
 	load="$(grep -m1 "BENCH load:" "$log" | sed -E 's/.*BENCH load: ([0-9.]+) ms.*/\1/' || true)"
-	printf "%-18s %-30s %8s %8s %8s %8s %6s %8s %7s %8s %8s\n" "$name" "$preset" "$avg" "$p95" "$p99" "$max" "$slow" "$gpu" "$draws" "$tris" "${load:--}"
+	printf "%-18s %-30s %8s %8s %8s %8s %8s %8s %6s %8s %7s %8s %8s\n" "$name" "$preset" "$logic" "$logic95" "$avg" "$p95" "$p99" "$max" "$slow" "$gpu" "$draws" "$tris" "${load:--}"
 done
 echo
 echo "Logs (with per-section script times and hitch lines): $OUT_DIR"

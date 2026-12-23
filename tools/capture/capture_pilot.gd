@@ -14,6 +14,7 @@ extends Node
 const WEATHER_LEAD_SEC := 3.0
 const ZOOMOUT_FACTOR := 0.5
 const BATTLE_HP: int = 1000000
+const WALK_RADIUS: float = 7.0 * GridWorld.CELL_SIZE  # --walk: around the crater
 const BATTLE_DEPTH: int = 6  # cells past the middle each army marches to
 const UNIT_IDS: Array[String] = [
 	"miner", "pigeon", "archer", "wizard", "engineer", "dragon", "swordsman", "crawler",
@@ -37,6 +38,7 @@ var _lineup_focus := Vector2.ZERO
 var _stress_spawned := false
 var _battle_units: Array[Unit] = []
 var _battle_orders_in: float = 0.0
+var _player_placed: bool = false
 # BENCH whole-frame stats (wall clock between pilot frames + engine monitors).
 var _frame_last_usec := 0
 var _frame_ms: PackedFloat32Array = PackedFloat32Array()
@@ -47,6 +49,10 @@ var _cpu_render_ms_total := 0.0
 var _draw_calls_total := 0.0
 var _primitives_total := 0.0
 var _frame_samples := 0
+## Script time per frame: from the first _process to the start of drawing. A
+## display that caps the frame rate hides what is left to spare; this does not.
+var _logic_ms: PackedFloat32Array = PackedFloat32Array()
+var _logic_started: int = 0
 var _bench_frames := 0
 const WARMUP_FRAMES := 300
 # BENCH load time: wall clock from the driver's scene change to the first
@@ -129,6 +135,8 @@ func _process(delta: float) -> void:
 				unit.set("_mine_timer", period - fposmod(action_time, period))
 	if int(_config.get("stress_units", 0)) > 0 and not _stress_spawned:
 		_spawn_stress_units()
+	if _config.has("first_person"):
+		_drive_player(delta)
 	_battle_orders_in -= delta
 	if not _battle_units.is_empty() and _battle_orders_in <= 0.0:
 		_battle_orders_in = 0.5
@@ -377,15 +385,21 @@ func _spawn_stress_units() -> void:
 	var scene: PackedScene = load("res://scenes/unit.tscn")
 	# Each team spawns on its own half so the bench load persists for the
 	# whole window instead of brawling to death at the midfield line.
-	var cells := {
-		GameManager.Team.PLAYER: stress_cells(grid, GameManager.Team.PLAYER, n),
-		GameManager.Team.ENEMY: stress_cells(grid, GameManager.Team.ENEMY, n),
-	}
+	# --round --battle: all three armies, around the crater.
+	var three_way: bool = GameManager.teams.size() > 2 and _config.get("battle", false)
+	var sides: Array[GameManager.Team] = [GameManager.Team.PLAYER, GameManager.Team.ENEMY]
+	if three_way:
+		sides = GameManager.teams
+	var cells := {}
+	for side in sides:
+		cells[side] = crater_cells(grid, side, n) if three_way else stress_cells(grid, side, n)
+	# Fill every side up to n, its starting miners included.
+	n -= Unit.allies(get_tree(), GameManager.Team.PLAYER).size() if three_way else 0
 	var spawned := 0
 	var type_idx := 0
-	while spawned < n * 2:
-		var team: GameManager.Team = GameManager.Team.PLAYER if spawned < n else GameManager.Team.ENEMY
-		var i := spawned if team == GameManager.Team.PLAYER else spawned - n
+	while spawned < n * sides.size():
+		var team: GameManager.Team = sides[spawned / n]
+		var i := spawned % n
 		var team_cells: Array[Vector2i] = cells[team]
 		if team_cells.is_empty():
 			break
@@ -397,7 +411,7 @@ func _spawn_stress_units() -> void:
 		unit.is_underground = false
 		unit.position = grid.grid_to_world(cell)
 		container.add_child(unit)
-		if team == GameManager.Team.PLAYER and i % 2 == 0:
+		if team == GameManager.Team.PLAYER and i % 2 == 0 and not _config.has("first_person"):
 			unit.selected = true
 		if _config.get("battle", false):
 			unit.hp = BATTLE_HP
@@ -406,10 +420,44 @@ func _spawn_stress_units() -> void:
 		spawned += 1
 
 
+## First-person load test: one player on foot in the middle of the battle.
+## --walk circles through it and strikes on its own; --play leaves the controls
+## to whoever sits at the keyboard. Nobody dies, so the load stays the same.
+func _drive_player(delta: float) -> void:
+	var director := get_node_or_null("/root/Main/FirstPersonDirector") as FirstPersonDirector
+	if director == null or director.avatar == null or not _stress_spawned:
+		return
+	var view := director.get_node_or_null("FirstPersonView") as FirstPersonView
+	if view == null:
+		return
+	var middle: Vector2 = Vector2.ZERO
+	if GridWorld.layout is RoundMap:
+		middle = (GridWorld.layout as RoundMap).crater * GridWorld.CELL_SIZE
+	if not _player_placed:
+		_player_placed = true
+		view.autopilot = _config.first_person == "walk"
+		director._retire(director.avatar.unit)
+		director.owned["swordsman"] = true
+		var grid: GridWorld = get_node("/root/Main/World/GridWorld")
+		director.spawn_avatar("swordsman", grid.grid_to_world(grid.nearest_walkable_cell(
+			grid.world_to_grid(middle + Vector2(WALK_RADIUS, 0.0)), 6)))
+		director.avatar.unit.hp = BATTLE_HP
+	if not view.autopilot or not director.avatar.is_alive():
+		return
+	var me: Vector2 = director.avatar.unit.global_position
+	var ahead: Vector2 = middle + Vector2.from_angle((me - middle).angle() + 0.5) * WALK_RADIUS - me
+	view._yaw = atan2(-ahead.x, -ahead.y)
+	director.avatar.move(ahead.normalized(), true, delta)
+	director.avatar.primary()
+
+
 ## Keeps the --battle armies fighting: whoever stands idle is sent back in.
 func _drive_battle() -> void:
 	for unit in _battle_units:
 		if is_instance_valid(unit) and unit._state == Unit.State.IDLE:
+			if GameManager.teams.size() > 2:
+				unit.attack_move_to((GridWorld.layout as RoundMap).crater * GridWorld.CELL_SIZE)
+				continue
 			var across: float = GridWorld.layout.gate_direction(unit.team) * BATTLE_DEPTH * GridWorld.CELL_SIZE
 			unit.attack_move_to(Vector2(across, unit.global_position.y))
 
@@ -431,6 +479,20 @@ static func stress_cells(grid: GridWorld, team: int, n: int) -> Array[Vector2i]:
 			if out.size() >= n:
 				return out
 	return out
+
+
+## Spawn cells for the three-way battle: this side's ground nearest to the
+## crater, with a gap in the middle.
+static func crater_cells(grid: GridWorld, team: GameManager.Team, n: int) -> Array[Vector2i]:
+	var middle: Vector2 = (GridWorld.layout as RoundMap).crater
+	var out: Array[Vector2i] = []
+	for row in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
+		for col in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
+			var cell := Vector2i(col, row)
+			if GridWorld.layout.ground_owner(cell) == team and middle.distance_to(cell) > 5.0 and grid.is_walkable(cell):
+				out.append(cell)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return middle.distance_squared_to(a) < middle.distance_squared_to(b))
+	return out.slice(0, n)
 
 
 func _clear_unit_lineup() -> void:
@@ -539,6 +601,8 @@ func _sample_frame() -> void:
 	var vp_rid := get_viewport().get_viewport_rid()
 	if _frame_last_usec == 0:
 		RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+		get_tree().process_frame.connect(func() -> void: _logic_started = Time.get_ticks_usec())
+		RenderingServer.frame_pre_draw.connect(_sample_logic)
 	_bench_frames += 1
 	# Warm-up skip in FRAMES (--fixed-fps: 300 frames = 5 s at 1x): at high
 	# game speed 5 sim-seconds pass in a few frames and would still include
@@ -559,6 +623,11 @@ func _sample_frame() -> void:
 	_frame_last_usec = now
 
 
+func _sample_logic() -> void:
+	if _logic_started > 0 and _frame_samples > 0:
+		_logic_ms.append((Time.get_ticks_usec() - _logic_started) / 1000.0)
+
+
 func _frame_report() -> String:
 	if _frame_samples == 0:
 		return "BENCH frames: no samples"
@@ -568,12 +637,19 @@ func _frame_report() -> String:
 	var total := 0.0
 	for v in sorted:
 		total += v
+	var logic := _logic_ms.duplicate()
+	logic.sort()
+	var logic_total := 0.0
+	for v in logic:
+		logic_total += v
+	var logic_text := "logic avg %.2f slow5 %.2f ms" % [logic_total / logic.size(), logic[int(logic.size() * 0.95)]] \
+		if not logic.is_empty() else "logic avg - slow5 - ms"
 	var over_33 := 0
 	for v in sorted:
 		if v > 33.3:
 			over_33 += 1
 	return ("BENCH frames [%s, %dx%d, 3D scale %.2f]: %d samples | wall avg %.2f ms p50 %.2f p95 %.2f p99 %.2f max %.2f | >33ms %d"
-		+ " | process %.2f ms physics %.2f ms | render cpu %.2f gpu %.2f ms | draw calls %.0f | tris %.0fk | nodes %d") % [
+		+ " | " + logic_text + " | process %.2f ms physics %.2f ms | render cpu %.2f gpu %.2f ms | draw calls %.0f | tris %.0fk | nodes %d") % [
 		["potato", "standard", "fancy"][ArtStyle3D.quality], get_viewport().size.x, get_viewport().size.y,
 		get_viewport().scaling_3d_scale, n, total / n, sorted[n / 2], sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[n - 1], over_33,
 		_process_ms_total / _frame_samples, _physics_ms_total / _frame_samples,
