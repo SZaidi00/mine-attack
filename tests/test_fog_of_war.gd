@@ -223,11 +223,10 @@ func test_lantern_min_distance_and_max_count() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))))
 	assert_false(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-21, 0))), "too close to another lantern")
-	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-25, 0))))
-	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-30, 0))))
-	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-35, 0))))
-	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-38, 0))), "5th lantern is allowed")
-	assert_false(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-15, 0))), "6th lantern exceeds the max of %d" % Constants.LANTERN_MAX_COUNT)
+	for i in range(1, Constants.LANTERN_MAX_COUNT):
+		var x: int = -20 - i * 4
+		assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(x, 0))), "lantern %d is allowed" % (i + 1))
+	assert_false(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-15, 0))), "one more lantern exceeds the max of %d" % Constants.LANTERN_MAX_COUNT)
 
 
 func test_built_lantern_is_a_vision_source() -> void:
@@ -289,9 +288,13 @@ func test_underground_lantern_max_count() -> void:
 	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(Vector2i(mine_x, 1))))
 	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(Vector2i(mine_x, 3))))
 	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(Vector2i(mine_x, 5))))
-	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(Vector2i(other_x, 1))))
-	assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(Vector2i(other_x, 3))))
-	assert_false(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(Vector2i(other_x, 5))), "6th mine lantern exceeds the max of 5")
+	var third_x: int = mine_x + 10
+	_grid.carve_shaft(third_x)
+	var spots: Array[Vector2i] = [Vector2i(other_x, 1), Vector2i(other_x, 3), Vector2i(other_x, 5), Vector2i(third_x, 1), Vector2i(third_x, 3), Vector2i(third_x, 5)]
+	for i in range(Constants.UNDERGROUND_LANTERN_MAX_COUNT - 3):
+		assert_true(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(spots[i])), "mine lantern %d is allowed" % (i + 4))
+	var extra: Vector2i = spots[Constants.UNDERGROUND_LANTERN_MAX_COUNT - 3]
+	assert_false(_pc.try_place_lantern("underground_lantern", _grid.grid_to_world(extra)), "one more mine lantern exceeds the max of %d" % Constants.UNDERGROUND_LANTERN_MAX_COUNT)
 
 
 func test_underground_lantern_reveals_exposed_ore_only() -> void:

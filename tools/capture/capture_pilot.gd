@@ -130,6 +130,11 @@ func _process(delta: float) -> void:
 
 
 func _apply_pose(shot: Dictionary) -> void:
+	if _config.has("mist_surge") and _shell != null:
+		var backdrop := _shell.find_child("Backdrop3D", true, false) as Backdrop3D
+		if backdrop != null:
+			backdrop.set_process(false)
+			backdrop.set_storm_surge(float(_config.mist_surge))
 	match shot.pose:
 		"start":
 			pass  # camera untouched since match start

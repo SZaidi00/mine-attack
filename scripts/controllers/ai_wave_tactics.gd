@@ -65,7 +65,7 @@ func lane_point(i: int, n: int) -> Vector2:
 	var bottom: int = GridWorld.Y_MIN - 2
 	var t: float = 0.5 if n <= 1 else float(i) / float(n - 1)
 	var cell := Vector2i(own_dir * _Constants.ENEMY_WAVE_STAGING_COLS, roundi(lerpf(top, bottom, t)))
-	cell = ai._grid.nearest_walkable_cell(cell, 3)
+	cell = ai._grid.nearest_walkable_cell(cell, 6)
 	if not ai._grid.is_walkable(cell):
 		return Vector2.INF
 	return ai._grid.grid_to_world(cell)

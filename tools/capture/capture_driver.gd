@@ -34,6 +34,9 @@ extends Node
 ##                        survey:X:Y:Z - custom framing + reveal-all for the shot
 ##   --stress-units <n> spawn n extra units per team (surface) once the match
 ##                      is up — the 200-unit perf stress for BENCH runs
+##   --mist-surge <0-1> pin the mountain mist streams' storm surge (the 3D
+##                      snowstorm warning; captures run with weather off, so
+##                      the streams otherwise stay calm)
 ##   --quality <name>   potato | standard | fancy: force a 3D preset for the
 ##                      run (not persisted; default = the saved setting)
 ##   --bench <seconds>  run the match for this long (sim-seconds), then print
@@ -89,8 +92,11 @@ func _ready() -> void:
 
 func _apply_game_config(config: Dictionary) -> void:
 	# Capture (and BENCH) are wide-only: pin the world profile before the shell
-	# loads so the sim's _enter_tree applies the authored 101x10 board.
+	# loads so the sim's _enter_tree applies the authored valley board.
 	GameManager.set_world_profile_request("wide")
+	# --random-layout: roll the HQ/mine placement from the seed like a real
+	# match; captures and benches keep the fixed authored layout otherwise.
+	GameManager.set_random_layout_request(bool(config.get("random_layout", false)))
 	GameManager.set_difficulty(config.difficulty as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(false)
 	GameManager.set_map_seed(config.seed)
@@ -157,6 +163,12 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				i += 1
 				if i < args.size():
 					config.quality = args[i].to_lower()
+			"--random-layout":
+				config.random_layout = true
+			"--mist-surge":
+				i += 1
+				if i < args.size():
+					config.mist_surge = clampf(args[i].to_float(), 0.0, 1.0)
 		i += 1
 	# Capture mode needs an output dir + shots; bench mode only needs a window.
 	if config.bench <= 0.0 and (config.out.is_empty() or (config.shots as Array).is_empty()):

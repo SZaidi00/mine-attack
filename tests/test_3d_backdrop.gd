@@ -56,13 +56,16 @@ func test_seeded_layout_replays_and_stays_outside_playable_cells() -> void:
 	assert_gt(backdrop.layout_log.size(), 20, "three populated ridge layers exist")
 	assert_gt(backdrop.detail_log.size(), 20, "distant silhouette dressing exists")
 	var first := backdrop.layout_signature()
-	var rear_z := (GridWorld.SURFACE_TOP - 1) * Backdrop3D.CELL_WORLD - 0.6
-	for mountain in backdrop.layout_log:
-		assert_lte(float(mountain["front_z"]), rear_z, "mountain geometry stays behind the surface border")
-	for pine in backdrop.detail_log:
-		assert_lt(float(pine["z"]), rear_z, "distant pines stay behind the surface border")
-	assert_gt(backdrop.foreground_log.size(), 100, "the snowfield in front of the board is dressed")
+	# The range rings the valley: every peak and pine stands outside the
+	# playable cells (positive valley distance), none in front of row 0.
 	var front_z := (GridWorld.Y_MIN + 1) * Backdrop3D.CELL_WORLD
+	for mountain in backdrop.layout_log:
+		assert_gt(backdrop.valley_distance(float(mountain["x"]), float(mountain["z"])), 0.0, "peaks stand outside the valley")
+		assert_lt(float(mountain["z"]), front_z, "no peaks in front of the board")
+	for pine in backdrop.detail_log:
+		assert_gt(backdrop.valley_distance(float(pine["x"]), float(pine["z"])), 0.0, "distant pines stay off the playable cells")
+	assert_between(backdrop.stream_log.size(), 1, Backdrop3D.STREAM_COUNT, "a few mist streams roll off the ridges")
+	assert_gt(backdrop.foreground_log.size(), 100, "the snowfield in front of the board is dressed")
 	for prop in backdrop.foreground_log:
 		assert_gt(float(prop["z"]), front_z, "foreground scenery stays off the playable rows")
 		if str(prop["key"]).begins_with("foliage_pine"):

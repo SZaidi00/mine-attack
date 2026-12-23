@@ -107,11 +107,15 @@ var ai_opener: String = "balanced"
 var map_seed: int = -1
 var map_seed_locked: bool = false
 # Launch intent for the next scene load, not per-match state: which world
-# profile the sim applies in main.gd's _enter_tree — "wide" (the 101x10
-# authored 3D board) or "legacy" (the 81x1 main-style 2D board). The main
+# profile the sim applies in main.gd's _enter_tree — "wide" (the 141x32
+# authored 3D mountain valley) or "legacy" (the 81x1 main-style 2D board). The main
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
 var world_profile_request: String = "wide"
+# Launch intent: when true, main.gd rolls each side's HQ and mine entrance
+# position from the map seed (MapDefinition.randomized). The main menu's Play
+# flow turns it on; the default keeps tests and captures on the fixed layout.
+var random_layout_request: bool = false
 # Cosmetic 3D map theme for the next 3D shell launch ("random" or a
 # MapTheme3D id), same launch-intent rules as world_profile_request. The
 # default keeps tests and captures on the stock Frostpine look.
@@ -304,6 +308,11 @@ func set_endless_mode(on: bool) -> void:
 func set_map_theme_request(request: String) -> void:
 	map_theme_request = request
 	DebugLog.log_command("GameManager", "set_map_theme_request", request)
+
+
+func set_random_layout_request(on: bool) -> void:
+	random_layout_request = on
+	DebugLog.log_command("GameManager", "set_random_layout_request", str(on))
 
 
 func set_world_profile_request(request: String) -> void:

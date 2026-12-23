@@ -146,6 +146,20 @@ func get_snowstorm_warning_remaining() -> float:
 	return _warning_left
 
 
+## Seconds until the next snowstorm starts: the warning's remainder during a
+## warning, 0 while a storm rages, the scheduled lead otherwise, and -1 when
+## no storm is scheduled (random weather off). Presentation reads it — the 3D
+## mist streams swell over the last stretch before a storm.
+func get_snowstorm_eta() -> float:
+	if _storm_left > 0.0:
+		return 0.0
+	if _warning_left > 0.0:
+		return _warning_left
+	if not events_enabled:
+		return -1.0
+	return maxf(_snow_next_at - _clock, 0.0) + _Constants.SNOWSTORM_WARNING_TIME
+
+
 func get_snowstorm_remaining() -> float:
 	return _storm_left
 

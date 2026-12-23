@@ -114,9 +114,10 @@ func test_tower_placement_rejects_occupied_and_caps_at_max() -> void:
 	# Cells -12/-10/-8: clear of the mine entry (x=-15 ± 2) and the building.
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0))))
 	assert_false(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0))), "cell is occupied")
-	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-10, 0))))
-	assert_false(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-8, 0))), "max 2 towers")
-	assert_eq(get_tree().get_nodes_in_group("towers").size(), 2)
+	for i in range(1, Constants.TOWER_MAX_COUNT):
+		assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12 + i * 2, 0))), "tower %d places" % (i + 1))
+	assert_false(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-20, 0))), "max %d towers" % Constants.TOWER_MAX_COUNT)
+	assert_eq(get_tree().get_nodes_in_group("towers").size(), Constants.TOWER_MAX_COUNT)
 
 
 func test_tower_invulnerable_while_building_then_fires() -> void:

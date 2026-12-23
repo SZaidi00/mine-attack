@@ -46,10 +46,8 @@ func test_storm_is_full_then_fades_over_its_last_seconds() -> void:
 
 
 func test_readout_text_for_warning_storm_and_clear() -> void:
-	var warn: Dictionary = StormReadout.describe(3.2, 0.0)
-	assert_true(warn.show)
-	assert_true(warn.warning)
-	assert_eq(warn.title, "4")
+	# No snowstorm countdown: the mist streams carry the warning.
+	assert_false(StormReadout.describe(3.2, 0.0).show, "the warning shows no countdown")
 	var storm: Dictionary = StormReadout.describe(0.0, 12.0)
 	assert_true(storm.show)
 	assert_false(storm.warning)

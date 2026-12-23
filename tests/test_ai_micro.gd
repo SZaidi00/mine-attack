@@ -151,6 +151,10 @@ func test_wizard_prefers_splash_cluster_over_lone_target() -> void:
 func test_bait_sends_miner_and_springs_trap() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.HARD)
 	_ai._aggression_level = "balanced"  # threshold 6 on Hard; bait needs 8 fighters
+	# Only the miner below may be picked as bait: the starting crew stands at
+	# the enemy mine, far across the valley from this fixture.
+	for u in _units.get_children():
+		u.free()
 	var fighters: Array = []
 	for i in range(8):
 		fighters.append(_spawn_fighter(ENEMY, Vector2(700 + i * 8, 16)))

@@ -62,23 +62,35 @@ func _finish_construction(structure: Node2D) -> void:
 # ─── Map generation ───
 
 func test_surface_band_is_generated_and_walkable() -> void:
-	assert_eq(GridWorld.SURFACE_ROWS, 20, "the battlefield keeps twenty rows")
-	assert_eq(GridWorld.SURFACE_TOP, -19, "twenty rows end at y=-19 above row 0")
-	assert_eq(GridWorld.X_MIN, -50, "the battlefield widens to fifty columns left")
-	assert_eq(GridWorld.X_MAX, 50, "the battlefield widens to fifty columns right")
+	assert_eq(GridWorld.SURFACE_ROWS, 32, "the valley band is thirty-two rows")
+	assert_eq(GridWorld.SURFACE_TOP, -31, "thirty-two rows end at y=-31 above row 0")
+	assert_eq(GridWorld.X_MIN, -70, "the valley spans seventy columns left")
+	assert_eq(GridWorld.X_MAX, 70, "the valley spans seventy columns right")
 	var surface_cells := 0
 	for pos: Vector2i in _grid._cells:
 		if _grid.is_surface_row(pos.y) and pos.x >= GridWorld.X_MIN and pos.x <= GridWorld.X_MAX:
 			surface_cells += 1
-	assert_eq(surface_cells, 101 * GridWorld.SURFACE_ROWS, "the full grid width exists on every surface row")
-	for x in [GridWorld.X_MIN, GridWorld.X_MAX]:
-		for y in range(GridWorld.SURFACE_TOP, 1):
-			assert_true(_grid.is_walkable(Vector2i(x, y)), "new edge column x=%d is walkable at y=%d" % [x, y])
+	assert_eq(surface_cells, 141 * GridWorld.SURFACE_ROWS, "the full grid width exists on every surface row")
+	# The mountain outline eats into the edges; inside it everything walks.
+	for pos: Vector2i in _grid._cells:
+		if _grid.is_surface_row(pos.y) and pos.x >= GridWorld.X_MIN and pos.x <= GridWorld.X_MAX:
+			if _grid.is_mountain(pos):
+				assert_false(_grid.is_walkable(pos), "mountain %s blocks" % pos)
+	for x in [-40, 0, 40]:
+		assert_true(_grid.is_walkable(Vector2i(x, _top_lane(x))), "the valley's top lane is open at x=%d" % x)
 	for x in [GridWorld.X_MIN - 1, GridWorld.X_MAX + 1]:
 		assert_true(_grid.is_wall(Vector2i(x, 0)), "border wall sits outside playable column x=%d" % x)
 	assert_false(_grid.has_cell(Vector2i(-20, GridWorld.SURFACE_TOP - 1)), "no cells generate above the band")
 	assert_false(_grid.is_surface_row(1), "y=1 is the mine, not the surface")
 	assert_true(_grid.is_surface_row(GridWorld.SURFACE_TOP), "band top row counts as surface")
+
+
+## The highest open (non-mountain) row of a column — the valley's top lane.
+func _top_lane(x: int) -> int:
+	var y := GridWorld.SURFACE_TOP
+	while _grid.is_mountain(Vector2i(x, y)):
+		y += 1
+	return y
 
 
 func test_building_footprint_seals_band_rows() -> void:
@@ -98,11 +110,12 @@ func test_building_footprint_seals_band_rows() -> void:
 
 
 func test_surface_camera_bookmark_is_band_centered() -> void:
-	var center_y: float = (GridWorld.SURFACE_TOP + GridWorld.SURFACE_ROWS * 0.5) * GridWorld.CELL_SIZE
-	assert_almost_eq(_pc._last_surface_cam_pos.y, center_y, 0.001, "surface bookmark tracks the expanded band")
-	var fresh_main: Node = load("res://scenes/main.tscn").instantiate()
-	assert_almost_eq(fresh_main.get_node("Camera2D").position.y, center_y, 0.001, "the authored camera starts at the band center")
-	fresh_main.free()
+	# The bookmark opens on the map's camera start, between the player's HQ
+	# and its mine, inside the valley.
+	var layout: MapDefinition = _main.get("map_definition")
+	assert_almost_eq(_pc._last_surface_cam_pos.y, layout.camera_start.y, 0.001, "surface bookmark starts at the map's camera start")
+	var top := GridWorld.SURFACE_TOP * GridWorld.CELL_SIZE
+	assert_between(layout.camera_start.y, float(top), 0.0, "the camera start sits inside the surface band")
 
 
 func test_mine_entries_use_centered_surface_cells() -> void:
@@ -139,7 +152,7 @@ func test_miner_climbs_down_and_up_from_centered_entry() -> void:
 	var entry: Node2D = _main.get_node("World/PlayerMineEntry")
 	miner.climb_down_ladder()
 	var reached_mine := false
-	for i in range(160):
+	for i in range(400):
 		await wait_seconds(0.05)
 		if miner.is_underground:
 			reached_mine = true
@@ -149,7 +162,7 @@ func test_miner_climbs_down_and_up_from_centered_entry() -> void:
 		return
 	miner.climb_up_ladder()
 	var reached_surface := false
-	for i in range(320):
+	for i in range(500):
 		await wait_seconds(0.05)
 		if not miner.is_underground:
 			reached_surface = true
@@ -187,12 +200,14 @@ func test_find_path_uses_the_band() -> void:
 
 
 func test_find_path_above_the_base() -> void:
-	var top := GridWorld.SURFACE_TOP
-	var base_x: int = _main.get("map_definition").player_building_cell.x
-	var path: PackedVector2Array = _grid.find_path(_grid.grid_to_world(Vector2i(base_x - 8, top)), _grid.grid_to_world(Vector2i(base_x + 8, top)), PLAYER)
-	assert_gt(path.size(), 0, "the new top lane connects across the base")
+	var layout: MapDefinition = _main.get("map_definition")
+	var base_x: int = layout.player_building_cell.x
+	# A lane two rows above the keep's roof.
+	var lane: int = layout.player_building_cell.y - 7
+	var path: PackedVector2Array = _grid.find_path(_grid.grid_to_world(Vector2i(base_x - 5, lane)), _grid.grid_to_world(Vector2i(base_x + 8, lane)), PLAYER)
+	assert_gt(path.size(), 0, "the lane above the base connects across it")
 	for p in path:
-		assert_eq(_grid.world_to_grid(p).y, top, "above-base route stays in the top lane")
+		assert_lt(_grid.world_to_grid(p).y, layout.player_building_cell.y - 5, "above-base route stays above the keep")
 
 
 func test_find_path_off_row_destination() -> void:
@@ -226,9 +241,12 @@ func test_unit_moves_off_row_zero() -> void:
 func test_unit_moves_to_the_top_row() -> void:
 	var unit: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-20, 0)))
 	await wait_seconds(0.1)
-	var destination: Vector2 = _grid.grid_to_world(Vector2i(-14, GridWorld.SURFACE_TOP))
+	var destination: Vector2 = _grid.grid_to_world(Vector2i(-14, _top_lane(-14)))
 	unit.move_to(destination)
-	await wait_seconds(9.0)
+	for i in range(80):
+		await wait_seconds(0.25)
+		if unit.global_position.distance_to(destination) < GridWorld.CELL_SIZE:
+			break
 	assert_lt(unit.global_position.distance_to(destination), GridWorld.CELL_SIZE, "the unit reaches the new top lane")
 
 
@@ -237,7 +255,7 @@ func test_units_fight_on_the_top_row() -> void:
 		unit.free()
 	_grid.set_reveal_all(PLAYER, true)
 	_grid.set_reveal_all(ENEMY, true)
-	var attacker: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-19, GridWorld.SURFACE_TOP)))
+	var attacker: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-19, _top_lane(-19))))
 	var target: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, attacker.position + Vector2(16.0, 0.0))
 	target.stop()
 	target.set_process(false)
@@ -251,7 +269,7 @@ func test_units_fight_on_the_top_row() -> void:
 
 func test_walkable_point_covers_the_band() -> void:
 	var unit: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, _grid.grid_to_world(Vector2i(-20, 0)))
-	assert_true(unit._is_walkable_point(_grid.grid_to_world(Vector2i(-18, GridWorld.SURFACE_TOP))), "band top row is walkable for steering")
+	assert_true(unit._is_walkable_point(_grid.grid_to_world(Vector2i(-18, _top_lane(-18)))), "band top row is walkable for steering")
 	assert_false(unit._is_walkable_point(_grid.grid_to_world(Vector2i(-18, GridWorld.SURFACE_TOP - 1))), "above the band is not walkable")
 	assert_false(unit._is_walkable_point(_grid.grid_to_world(Vector2i(-18, 3))), "undug dirt is not walkable")
 
@@ -259,30 +277,38 @@ func test_walkable_point_covers_the_band() -> void:
 # ─── Placement ───
 
 func test_tower_places_on_band_rows() -> void:
-	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, GridWorld.SURFACE_TOP))), "tower on the top row")
+	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, _top_lane(-12)))), "tower on the top row")
 	assert_false(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 1))), "not underground")
 	assert_false(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, GridWorld.SURFACE_TOP - 1))), "not above the band")
 
 
 func test_wall_places_on_band_rows() -> void:
-	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-20, GridWorld.SURFACE_TOP))), "wall on the top row")
+	assert_true(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-20, _top_lane(-20)))), "wall on the top row")
 	assert_false(_pc.try_place_structure("wall", _grid.grid_to_world(Vector2i(-20, 2))), "not underground")
 
 
 func test_lantern_places_on_band_rows() -> void:
-	assert_true(_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-25, GridWorld.SURFACE_TOP))), "lantern on the top row")
+	assert_true(_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-25, _top_lane(-25)))), "lantern on the top row")
 	var lantern: Node2D = get_tree().get_nodes_in_group("lanterns")[0]
 	assert_false(lantern.is_underground_lantern)
 
 
+func test_nothing_builds_on_the_mountains() -> void:
+	var peak := Vector2i(-12, GridWorld.SURFACE_TOP)
+	assert_true(_grid.is_mountain(peak))
+	assert_false(_pc.try_place_structure("tower", _grid.grid_to_world(peak)), "no tower on a mountain")
+	assert_false(_pc.try_place_structure("wall", _grid.grid_to_world(peak)), "no wall on a mountain")
+	assert_false(_pc.try_place_structure("lantern", _grid.grid_to_world(peak)), "no lantern on a mountain")
+
+
 func test_trap_places_on_the_top_row() -> void:
 	ResearchManager._levels[PLAYER]["guerrilla"] = 1
-	assert_true(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, GridWorld.SURFACE_TOP))), "trap on the top row")
+	assert_true(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, _top_lane(-20)))), "trap on the top row")
 	assert_false(_pc.try_place_structure("trap", _grid.grid_to_world(Vector2i(-20, GridWorld.SURFACE_TOP - 1))), "not above the band")
 
 
 func test_surface_lanterns_light_the_band_edges() -> void:
-	_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-25, GridWorld.SURFACE_TOP)))
+	_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-25, _top_lane(-25))))
 	var top_lantern: Node2D = get_tree().get_nodes_in_group("lanterns")[0]
 	await _finish_construction(top_lantern)
 	_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-25, 0)))

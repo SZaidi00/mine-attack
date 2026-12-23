@@ -777,6 +777,10 @@ func _build_weather_banner() -> void:
 
 
 func _on_weather_warning_started(_seconds: float) -> void:
+	# In 3D the mist streams rolling off the ridges are the warning; the
+	# countdown banner stays for the 2D legacy board, which has no streams.
+	if Presentation3D.shell(get_tree()) != null:
+		return
 	_weather_banner.visible = true
 
 

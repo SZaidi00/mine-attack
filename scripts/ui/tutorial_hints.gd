@@ -157,7 +157,7 @@ func _build_hints() -> void:
 		{
 			"id": "weather_warning",
 			"title": "Bad weather incoming",
-			"body": "A weather event is starting! Surface units take frost damage in snowstorms and meteors hammer the ground during eruptions — send miners underground and pull fighters under cover until it passes.",
+			"body": "A weather event is starting! (Mist pouring down from the mountains is the sign a snowstorm is coming.) Surface units take frost damage in snowstorms and meteors hammer the ground during eruptions — send miners underground and pull fighters under cover until it passes.",
 			"condition": _cond_weather_warning,
 		},
 		{

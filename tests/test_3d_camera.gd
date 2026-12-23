@@ -119,9 +119,12 @@ func test_camera_fov_is_narrowed_to_45_degrees() -> void:
 func test_default_surface_bookmark_frames_the_expanded_band() -> void:
 	await _frames(30)
 	_shell.set_process(false)
-	var center_z: float = (GridWorld.SURFACE_TOP + GridWorld.SURFACE_ROWS * 0.5) * GridWorld.CELL_SIZE * Presentation3D.WORLD_SCALE
+	# The 3D bookmark opens on the map's camera start (between the player's
+	# HQ and its mine, inside the valley).
+	var start: Vector2 = _main.get("map_definition").camera_start
+	var start_z: float = start.y * Presentation3D.WORLD_SCALE
 	var surface_focus: Vector3 = _shell.get("_surface_focus")
-	assert_almost_eq(surface_focus.z, center_z, 0.001, "the 3D bookmark tracks the surface band center")
+	assert_almost_eq(surface_focus.z, start_z, 0.001, "the 3D bookmark tracks the map's camera start")
 	_shell.pose_camera(surface_focus, _start_dolly, _shell.SURFACE_PITCH_DEGREES)
 	var cam: Camera3D = _shell.get_node("CameraRig/Camera3D")
 	var view_size: Vector2 = get_viewport().get_visible_rect().size

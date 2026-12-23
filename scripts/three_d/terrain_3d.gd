@@ -450,6 +450,10 @@ func _rebuild_surface_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 			var pos := Vector2i(x_start + dx, y_start + dy)
 			if not _grid.is_surface_row(pos.y):
 				continue
+			# Mountain-valley outline and the border columns: the backdrop's
+			# mountains rise there, so the board ends at the valley edge.
+			if pos.x < GridWorld.X_MIN or pos.x > GridWorld.X_MAX or _grid.is_mountain(pos):
+				continue
 			var cell: GridWorld.Cell = _grid.get_cell(pos)
 			if cell == null or cell.type == GridWorld.CellType.EMPTY:
 				continue
