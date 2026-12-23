@@ -1,0 +1,134 @@
+# Three factions on one map
+
+A free-for-all where Arcane, Brute and Industrial each hold a keep, and the last
+one standing wins. It is a new mode. The 1v1 game stays as it is.
+
+Status: design only. Nothing here is built.
+
+![Map sketch](map.svg)
+
+## What the player gets
+
+- **Standard:** pick a faction; two AI commanders play the other two.
+- **First person:** three AI commanders fight, and you are one miner in one of
+  the three armies.
+- Attacking one rival leaves you open to the other, and a losing side can
+  recover while the other two fight.
+
+## Map
+
+- **Shape:** a round valley about 100 cells across, ringed by mountains. Today's
+  valley is 141 × 32.
+- **Keeps:** three, in a triangle, about 65 cells apart. In 1v1 they are about
+  105 apart, so armies meet sooner.
+- **Fairness:** the walk between each pair of keeps, and from each keep to its
+  mine and nearest forest, must match within 5%. This is measured on the real
+  path: walking diagonally over square cells is not equally long in every
+  direction, so a triangle that looks even may not be.
+- **Middle:** a crater with gold lying on the surface. It runs out, and it is
+  the reason to leave home early. All other gold is underground.
+- **Forests:** one small home grove per side, and one larger forest between
+  each pair of keeps.
+
+### Underground
+
+The underground is a flat side view, so the three mines sit next to each other.
+That alone would be unfair: the middle mine would have two neighbours to defend
+against and the outer ones only one.
+
+The fix is a **ring tunnel** joining the two outer ends. Every mine then has a
+wall to break through on both sides and can be raided from both.
+
+A mine's place underground no longer has to match its place on the surface. Each
+mine entrance stores which shaft it leads to.
+
+## Rules
+
+| Question | Proposal | Why |
+| --- | --- | --- |
+| Who can you attack? | Both rivals, always. No alliances | Simple to read, and nothing to negotiate with an AI |
+| What happens when a keep falls? | That side is out. Its units and buildings go; its mine stays open to anyone | The winner gets access, not a pile of gold that decides the match |
+| You are knocked out in standard mode | Keep watching or leave | You can see who wins without being forced to |
+| You are knocked out in first person | The match ends for you with your career summary | Your army is gone, so there is nobody left to play for |
+| How does it end? | Last keep standing | The first-person war clock still forces an ending. Standard mode has no clock, so stage 3 checks it for stalemates |
+
+The third side needs a colour that is not blue, red or the gold used by the
+interface. The sketch uses purple; it has to be checked for colour-blind players.
+
+## AI: who to attack
+
+The 1v1 AI has one enemy and never chooses. Here each commander scores both
+rivals and keeps its choice for at least 60 seconds:
+
+1. **Strength seen.** Prefer the stronger rival, so nobody runs away with it.
+2. **Revenge.** Prefer whoever damaged us in the last minute.
+3. **Distance and weakness.** Prefer a near keep, and one that is nearly down.
+4. **Dogpile limit.** Score a rival lower while the other AI is attacking it,
+   unless it is clearly in the lead.
+
+It only uses what its own scouts have seen, as in 1v1. It also keeps some
+defenders home, because the third side can arrive while its army is away.
+
+## Work, in order
+
+### 1. Any number of sides, with no change to 1v1
+
+The game assumes two sides nearly everywhere:
+
+| Where | Uses of "player side" or "enemy side" |
+| --- | --- |
+| Shared state (economy, research, factions, stats) | 105 |
+| Interface | 80 |
+| AI and player controllers | 65 |
+| World and buildings | 47 |
+| 3D view | 34 |
+| First person | 19 |
+| Units | 18 |
+
+- One list of the sides in the match, and one place that answers "who are my
+  enemies?". About a dozen places now work it out as "the other one".
+- Two different ideas share the name "player": *the side you are on* and *the
+  first side*. They have to be separated before a third side can exist.
+- The match ends when one side is left, not when any keep falls.
+
+**Done when:** the whole test suite passes, tests only change where they set up
+sides, and 36 AI matches give the same win rates and lengths as before, within
+normal spread.
+
+### 2. The map
+
+Round valley, crater, three mines, ring tunnel, minimap and camera limits.
+
+**Done when:** the 5% fairness rule holds on 200 random maps, and every keep can
+reach both others on all of them.
+
+### 3. The AI and balance
+
+**Done when**, over at least 60 AI matches:
+
+- each faction wins 25–42% (an even share is 33%);
+- each position on the map wins 25–42%;
+- no match hits the time limit;
+- the first side knocked out is not usually the one both others attacked from
+  the start.
+
+### 4. First person and the interface
+
+Third side on the scoreboard, minimap, end screen and faction picker.
+
+## Risks
+
+- **Speed.** Up to 50% more units, a third fog map, and a larger grid for finding
+  paths. Measure at the end of stage 2, before building on it.
+- **Stage 1 touches 84 of the 173 script files.** It should be merged before other
+  large changes start, or both sides will conflict constantly.
+- **Balance has to be measured twice.** A faction that is fair in 1v1 may not be
+  in a three-way war: Industrial gains most from being left alone.
+
+## To decide
+
+1. **What happens to a fallen side's mine?** Proposed: open to both survivors.
+   The alternative is that it collapses, which keeps the map simpler but shrinks
+   it as the match goes on.
+2. **Is the ring tunnel open from the start?** Proposed: walled like the others,
+   so all three mines start equally safe.

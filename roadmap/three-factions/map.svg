@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 900" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Map sketch: three keeps in a triangle on a round valley, and three mine sections joined in a ring below">
+<rect width="960" height="900" fill="#0f1826"/>
+<text x="32" y="44" fill="#e9eef6" font-size="24" font-weight="700">Surface</text>
+<polygon points="789,385 808,414 786,439 799,470 768,490 782,526 755,544 757,579 721,588 714,619 681,624 670,656 634,652 619,683 586,675 568,713 535,696 509,721 480,701 451,714 426,690 393,709 372,681 337,692 322,659 291,655 279,625 242,623 241,586 210,574 210,541 182,524 182,493 153,473 172,439 150,414 163,385 146,356 168,330 153,297 187,278 178,244 209,228 207,194 244,187 245,150 277,143 292,116 327,120 338,81 374,94 393,62 426,78 451,54 480,67 509,56 534,79 566,66 587,90 620,85 635,116 673,109 679,148 717,148 723,181 750,196 746,232 780,245 776,277 804,298 784,331 811,356" fill="#3b4a62"/>
+<circle cx="480" cy="385" r="300" fill="#dfe8f3"/>
+<line x1="293" y1="493" x2="480" y2="169" stroke="#9fb0c6" stroke-width="10" stroke-linecap="round"/>
+<line x1="293" y1="493" x2="480" y2="385" stroke="#9fb0c6" stroke-width="10" stroke-linecap="round"/>
+<line x1="480" y1="169" x2="667" y2="493" stroke="#9fb0c6" stroke-width="10" stroke-linecap="round"/>
+<line x1="480" y1="169" x2="480" y2="385" stroke="#9fb0c6" stroke-width="10" stroke-linecap="round"/>
+<line x1="667" y1="493" x2="293" y2="493" stroke="#9fb0c6" stroke-width="10" stroke-linecap="round"/>
+<line x1="667" y1="493" x2="480" y2="385" stroke="#9fb0c6" stroke-width="10" stroke-linecap="round"/>
+<path d="M249 404 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M263 393 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M262 370 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M238 359 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M255 388 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M264 381 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M217 401 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M222 369 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M237 398 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M231 390 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M220 405 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M296 272 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M312 273 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M303 248 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M295 280 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M321 266 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M300 277 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M312 274 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M292 257 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M323 275 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M298 305 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M317 287 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M302 246 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M323 267 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M299 292 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M321 274 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M298 303 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M311 247 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M316 273 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M590 173 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M592 186 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M593 165 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M608 151 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M607 159 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M607 147 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M595 137 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M580 160 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M595 186 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M611 144 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M577 180 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M671 242 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M672 245 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M645 244 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M658 303 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M671 266 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M697 263 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M658 262 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M672 261 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M691 263 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M676 274 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M644 249 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M661 234 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M662 271 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M666 267 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M671 260 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M674 239 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M681 250 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M674 258 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M603 561 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M630 560 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M591 579 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M616 576 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M594 564 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M625 559 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M622 588 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M613 555 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M636 577 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M615 568 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M594 571 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M485 564 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M483 609 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M491 582 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M501 603 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M499 567 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M449 597 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M482 575 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M492 573 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M469 615 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M452 599 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M497 613 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M486 596 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M459 585 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M447 575 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M479 581 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M470 609 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M450 587 l7 16 h-14 z" fill="#2f6b4f"/>
+<path d="M470 585 l7 16 h-14 z" fill="#2f6b4f"/>
+<circle cx="480" cy="385" r="52" fill="#6d5a4e"/><circle cx="480" cy="385" r="34" fill="#4a3b33"/>
+<rect x="497" y="380" width="10" height="10" fill="#f0b429" transform="rotate(45 502 385)"/>
+<rect x="489" y="397" width="10" height="10" fill="#f0b429" transform="rotate(45 494 402)"/>
+<rect x="470" y="401" width="10" height="10" fill="#f0b429" transform="rotate(45 475 406)"/>
+<rect x="455" y="389" width="10" height="10" fill="#f0b429" transform="rotate(45 460 394)"/>
+<rect x="455" y="370" width="10" height="10" fill="#f0b429" transform="rotate(45 460 375)"/>
+<rect x="470" y="358" width="10" height="10" fill="#f0b429" transform="rotate(45 475 363)"/>
+<rect x="489" y="363" width="10" height="10" fill="#f0b429" transform="rotate(45 494 368)"/>
+<text x="480" y="459" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">Crater: surface gold</text>
+<rect x="271" y="471" width="44" height="44" rx="5" fill="#2f6fd6"/>
+<text x="293" y="533" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">West keep</text>
+<path d="M328 572 v-13 a15 15 0 0 1 30 0 v13 z" fill="#14202f" stroke="#2f6fd6" stroke-width="4"/>
+<text x="343" y="591" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">Mine</text>
+<rect x="458" y="147" width="44" height="44" rx="5" fill="#7b3fc4"/>
+<text x="480" y="138" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">North keep</text>
+<path d="M382 191 v-13 a15 15 0 0 1 30 0 v13 z" fill="#14202f" stroke="#7b3fc4" stroke-width="4"/>
+<text x="397" y="210" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">Mine</text>
+<rect x="645" y="471" width="44" height="44" rx="5" fill="#c9372c"/>
+<text x="667" y="533" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">East keep</text>
+<path d="M685 428 v-13 a15 15 0 0 1 30 0 v13 z" fill="#14202f" stroke="#c9372c" stroke-width="4"/>
+<text x="700" y="447" fill="#14202f" font-size="16" font-weight="600" text-anchor="middle">Mine</text>
+<text x="480" y="658" fill="#1f4d38" font-size="16" font-weight="600" text-anchor="middle">Forest</text>
+<text x="662" y="336" fill="#1f4d38" font-size="16" font-weight="600" text-anchor="middle">Forest</text>
+<text x="298" y="336" fill="#1f4d38" font-size="16" font-weight="600" text-anchor="middle">Forest</text>
+<text x="32" y="736" fill="#e9eef6" font-size="24" font-weight="700">Underground</text>
+<rect x="60" y="752" width="280" height="92" fill="#5b4a3f"/><rect x="60" y="752" width="280" height="7" fill="#2f6fd6"/>
+<rect x="195" y="759" width="10" height="85" fill="#2a211c"/>
+<circle cx="139" cy="822" r="5" fill="#f0b429"/>
+<circle cx="166" cy="818" r="5" fill="#f0b429"/>
+<circle cx="317" cy="811" r="5" fill="#f0b429"/>
+<circle cx="242" cy="810" r="5" fill="#f0b429"/>
+<circle cx="155" cy="825" r="5" fill="#f0b429"/>
+<circle cx="153" cy="823" r="5" fill="#f0b429"/>
+<circle cx="269" cy="810" r="5" fill="#f0b429"/>
+<text x="214" y="784" fill="#ffffff" font-size="15" font-weight="600" text-anchor="start">West mine</text>
+<rect x="340" y="752" width="280" height="92" fill="#5b4a3f"/><rect x="340" y="752" width="280" height="7" fill="#7b3fc4"/>
+<rect x="475" y="759" width="10" height="85" fill="#2a211c"/>
+<circle cx="380" cy="785" r="5" fill="#f0b429"/>
+<circle cx="576" cy="797" r="5" fill="#f0b429"/>
+<circle cx="457" cy="827" r="5" fill="#f0b429"/>
+<circle cx="403" cy="812" r="5" fill="#f0b429"/>
+<text x="494" y="784" fill="#ffffff" font-size="15" font-weight="600" text-anchor="start">North mine</text>
+<rect x="620" y="752" width="280" height="92" fill="#5b4a3f"/><rect x="620" y="752" width="280" height="7" fill="#c9372c"/>
+<rect x="755" y="759" width="10" height="85" fill="#2a211c"/>
+<circle cx="646" cy="779" r="5" fill="#f0b429"/>
+<circle cx="868" cy="821" r="5" fill="#f0b429"/>
+<circle cx="832" cy="820" r="5" fill="#f0b429"/>
+<circle cx="869" cy="786" r="5" fill="#f0b429"/>
+<circle cx="780" cy="804" r="5" fill="#f0b429"/>
+<circle cx="778" cy="827" r="5" fill="#f0b429"/>
+<circle cx="822" cy="828" r="5" fill="#f0b429"/>
+<circle cx="668" cy="812" r="5" fill="#f0b429"/>
+<text x="774" y="784" fill="#ffffff" font-size="15" font-weight="600" text-anchor="start">East mine</text>
+<rect x="54" y="752" width="12" height="92" fill="#b8c4d6"/>
+<rect x="334" y="752" width="12" height="92" fill="#b8c4d6"/>
+<rect x="614" y="752" width="12" height="92" fill="#b8c4d6"/>
+<rect x="894" y="752" width="12" height="92" fill="#b8c4d6"/>
+<path d="M60 848 v18 h840 v-18" fill="none" stroke="#b8c4d6" stroke-width="3" stroke-dasharray="8 6"/>
+<text x="480" y="884" fill="#e9eef6" font-size="15" font-weight="600" text-anchor="middle">Ring tunnel joins the two outer mines, so every mine has two neighbours</text>
+</svg>
