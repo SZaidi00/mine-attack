@@ -267,8 +267,9 @@ mine-attack/
 │   │                  # longer used) and ladders are underground-only; climbers change
 │   │                  # layer at the crust,
 │   │                  # plus fog_3d.gd (R6 opaque #10141C unexplored void,
-│   │                  # eerie surface pass: a dark drifting fog bank with noise-only
-│   │                  # "lurking" shadows (never sim-driven), a blurred-opacity gloom
+│   │                  # surface pass: big, soft, low-contrast billows of drifting low
+│   │                  # cloud (broad domain-warped fbm, gently sun-lit; sin-free hash —
+│   │                  # the old sin hash drew blocks on the GPU), a blurred-opacity gloom
 │   │                  # that creeps a cell or two into vision (max() — never thins
 │   │                  # hidden cells), dimmer overcast mood + gloom grade;
 │   │                  # lantern_flicker_3d.gd wobbles lamp energy (off under reduced

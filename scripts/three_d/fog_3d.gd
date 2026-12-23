@@ -56,7 +56,13 @@ uniform vec3 storm_tint = vec3(0.97, 0.98, 1.0);
 
 varying vec3 local_pos;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Sin-free hash (Hoskins): the old fract(sin(dot)) hash lost precision on
+// the GPU and drew axis-aligned blocks into the cloud.
+float hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
@@ -107,29 +113,20 @@ void fragment() {
 	base_alpha = max(base_alpha, gloom);
 	float edge_weight = sin(PI * base_alpha);
 	float drift = n * 0.09 * edge_weight * drift_enabled;
-	// Unexplored surface = a rolling bank of storm cloud: domain-warped fbm,
-	// lit tops and darker troughs, a pale rim where it thins toward vision.
-	vec2 q = local_pos.xz * 0.9;
-	vec2 warp = vec2(fbm(q + vec2(t * 0.02, 0.0)), fbm(q + vec2(5.2, 1.3) - t * 0.015));
-	vec2 cq = q * 1.4 + warp * 1.6 + vec2(t * 0.035, t * 0.01);
+	// Unexplored surface = big, soft billows of low cloud: a domain-warped
+	// fbm at a broad scale, gently lit from the upper left (density sampled a
+	// step toward the sun), with slow large-scale banks on top. Kept low in
+	// contrast so the bank reads as weather, not as a texture.
+	vec2 q = local_pos.xz * 0.36;
+	vec2 warp = vec2(fbm(q + vec2(t * 0.012, 0.0)), fbm(q + vec2(5.2, 1.3) - t * 0.01));
+	vec2 cq = q * 1.2 + warp * 1.1 + vec2(t * 0.02, t * 0.006);
 	float c = fbm(cq);
-	// Fake volumetric light: sample the density a step toward the sun
-	// (upper-left of the board) — denser there means this point sits in the
-	// billow's shadow, thinner means a sunlit top.
-	float c_sun = fbm(cq + vec2(-0.22, -0.16));
-	float lit = clamp(0.55 + (c - c_sun) * 3.2, 0.0, 1.0);
-	float billow = smoothstep(0.24, 0.80, c);
-	vec3 cloud = mix(cloud_dark, cloud_light, billow);
-	cloud = mix(cloud * 0.78, cloud * 1.12 + vec3(0.02, 0.025, 0.035), lit);
-	// Large-scale banks: slow broad modulation so the cover reads as weather
-	// systems, not a uniform texture.
+	float c_sun = fbm(cq + vec2(-0.12, -0.09));
+	float lit = clamp(0.5 + (c - c_sun) * 1.3, 0.0, 1.0);
+	vec3 cloud = mix(cloud_dark, cloud_light * 0.9, smoothstep(0.25, 0.85, c));
+	cloud = mix(cloud * 0.9, cloud * 1.08, lit);
 	float bank = fbm(local_pos.xz * 0.18 + vec2(t * 0.008, 0.0));
-	cloud *= 0.86 + 0.28 * bank;
-	// Eerie drifting shadows: slow dark shapes wander through the bank on
-	// their own noise field. Pure shader noise — never tied to sim state, so
-	// they suggest movement without revealing any.
-	float lurk = fbm(local_pos.xz * 0.55 + vec2(t * 0.06, -t * 0.025) + warp * 0.8);
-	cloud *= 1.0 - 0.3 * smoothstep(0.58, 0.74, lurk);
+	cloud *= 0.9 + 0.2 * bank;
 	// Snowstorm: the dark bank becomes a wind-driven whiteout — grey-white
 	// snow sheets streaming sideways, matching the bleached world around it.
 	float sheet = fbm(vec2(local_pos.x * 0.45 - t * 0.85, local_pos.z * 2.6 + t * 0.05) + warp * 0.5);
@@ -145,7 +142,7 @@ void fragment() {
 	vec3 hidden_col = mix(cloud, rock, underground);
 	// Remembered surface ground: a cool, thin low mist with wisps, so known
 	// terrain shows through dimmed (never darker than the unexplored bank).
-	float wisp = fbm(local_pos.xz * 1.3 + vec2(t * 0.05, -t * 0.02));
+	float wisp = fbm(local_pos.xz * 0.45 + vec2(t * 0.05, -t * 0.02));
 	vec3 mist = mix(cloud_dark * 0.82, cloud_light * 0.9, wisp * 0.7);
 	mist = mix(mist, white * 0.82, storm_g * 0.7);
 	vec3 memory_col = mix(mist, shadow_color, underground);
