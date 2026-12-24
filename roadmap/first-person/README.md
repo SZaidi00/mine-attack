@@ -43,6 +43,11 @@ Whoever did more damage before then wins.
   helps the war even if you never fight.
 - Bounties are small on purpose: a life as a soldier earns back about half its
   price, so a lost class always means another trip down the mine.
+- Better gear, bought at the armory (keys 7 and 8) for the class you are wearing:
+  a weapon (sword, bow, staff, fire) and armor, three levels each. Level 2 is 25%
+  more damage or health, level 3 is 50%. The miner has armor; the pick is its
+  weapon. Gear is kept when the class is lost, like the pick. Prices are in
+  `Constants.FP_GEAR` and have not been measured in full matches yet.
 - Miner respawn: 12 s, plus 4 s per miner death in a row, at most 28 s.
 - Fallen miners drop their gold and any miner can pick it up.
 

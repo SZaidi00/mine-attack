@@ -1532,6 +1532,16 @@ const FP_PICK_DAMAGE: Array[int] = [0, 7, 13, 22]
 const FP_PICK_CARRY: Array[int] = [0, 30, 60, 100]
 const FP_PICK_PRICE: Array[int] = [0, 0, 150, 350]
 const FP_MINE_REACH_PX: float = 42.0
+# Weapon and armor the player buys at the armory, per class, levels 1-3.
+# price[level] buys that level. The miner's weapon is the pick above.
+const FP_GEAR_MULT: Array[float] = [0.0, 1.0, 1.25, 1.5]  # damage, or health
+const FP_GEAR: Dictionary = {
+	"miner": { "armor": "padded coat", "price": [0, 0, 50, 120] },
+	"swordsman": { "weapon": "sword", "armor": "plate armor", "price": [0, 0, 80, 180] },
+	"archer": { "weapon": "bow", "armor": "leather armor", "price": [0, 0, 130, 280] },
+	"wizard": { "weapon": "staff", "armor": "robes", "price": [0, 0, 200, 420] },
+	"dragon": { "weapon": "fire", "armor": "scales", "price": [0, 0, 350, 700] },
+}
 const FP_SWINGS_PER_SEC: float = 2.4
 const FP_PROSPECT_RADIUS: int = 6
 # Chopping by hand: wood per swing by pick level, and the coins the player is

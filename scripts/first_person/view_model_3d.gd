@@ -7,6 +7,8 @@ extends Node3D
 
 const LAYER: int = 2
 const SWING_SEC: float = 0.32
+## Metal of a level 2 and a level 3 weapon: blue steel, then gold.
+const BETTER_METAL: Array[Color] = [Color("#7FB4E6"), Color("#E9B949")]
 const REST := Vector3(0.052, -0.052, -0.105)
 
 var _prop: Node3D
@@ -36,7 +38,7 @@ func _ready() -> void:
 	add_child(fill)
 
 
-func build(class_id: String) -> void:
+func build(class_id: String, weapon_level: int = 1) -> void:
 	for child: Node in [_prop, _off_hand, _sparks]:
 		if child != null:
 			child.queue_free()
@@ -54,7 +56,7 @@ func build(class_id: String) -> void:
 	var sleeve: Color = ArtStyle3D.team_color(GameManager.Team.PLAYER)
 	var skin: Color = ArtStyle3D.PALETTE["skin"]
 	var wood: Color = ArtStyle3D.PALETTE["wood"]
-	var steel: Color = ArtStyle3D.PALETTE["steel"]
+	var steel: Color = ArtStyle3D.PALETTE["steel"] if weapon_level < 2 else BETTER_METAL[weapon_level - 2]
 	if class_id != "dragon":
 		_arm(_prop, sleeve, skin, 1.0)
 	match class_id:
@@ -89,7 +91,7 @@ func build(class_id: String) -> void:
 			_box(_tool, Vector3(0.004, 0.004, 0.008), steel, Vector3(-0.03, 0.024, -0.077))
 		"wizard":
 			_cyl(_tool, 0.0035, 0.13, wood, Vector3(0.0, 0.03, -0.004))
-			_glow = _orb(_tool, 0.011, ArtStyle3D.PALETTE["lamp_warm"].lerp(Color(1.0, 0.45, 0.15), 0.6), Vector3(0.0, 0.102, -0.004))
+			_glow = _orb(_tool, 0.009 + 0.002 * weapon_level, ArtStyle3D.PALETTE["lamp_warm"].lerp(Color(1.0, 0.45, 0.15), 0.6), Vector3(0.0, 0.102, -0.004))
 			for a in range(3):
 				var turn: float = TAU * a / 3.0
 				_box(_tool, Vector3(0.003, 0.02, 0.003), wood, Vector3(cos(turn) * 0.01, 0.094, sin(turn) * 0.01 - 0.004))

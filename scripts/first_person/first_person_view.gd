@@ -72,6 +72,7 @@ func _ready() -> void:
 	hud.setup(self)
 	add_child(hud)
 	director.avatar_changed.connect(_on_avatar_changed)
+	director.gear_changed.connect(func(b: AvatarController) -> void: hands.build(b.class_id, b.weapon_level))
 	director.avatar_died.connect(_on_avatar_died)
 	GameManager.game_over.connect(_on_game_over)
 	_on_avatar_changed(director.avatar)
@@ -155,6 +156,9 @@ func _handle_key(event: InputEventKey) -> void:
 		KEY_6:
 			if armory_open:
 				director.buy_pick()
+		KEY_7, KEY_8:
+			if armory_open:
+				director.buy_gear("weapon" if key == KEY_7 else "armor")
 		KEY_MINUS, KEY_EQUAL:
 			_sensitivity = clampf(_sensitivity + (0.1 if key == KEY_EQUAL else -0.1), 0.2, 3.0)
 			SettingsManager.set_look_sensitivity(_sensitivity)
@@ -322,7 +326,7 @@ func _on_avatar_changed(b: AvatarController) -> void:
 	_yaw = atan2(-b.facing.x, -b.facing.y)
 	_pitch = 0.0
 	_eye_y = 0.0
-	hands.build(b.class_id)
+	hands.build(b.class_id, b.weapon_level)
 	hands.visible = true
 	_sync_layer(b.unit.is_underground, true)
 	b.struck.connect(_on_struck)

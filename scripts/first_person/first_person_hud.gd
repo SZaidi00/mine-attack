@@ -45,6 +45,7 @@ var _down_detail: Label
 var _armory: PanelContainer
 var _armory_rows: Array[Dictionary] = []
 var _pick_row: Dictionary = {}
+var _gear_rows: Dictionary = {}  # "weapon" / "armor" -> row
 var _armory_purse: Label
 var _fade: ColorRect
 var _fade_tween: Tween
@@ -279,8 +280,10 @@ func _build_armory() -> void:
 		_armory_rows.append(row)
 	column.add_child(HSeparator.new())
 	_pick_row = _armory_row(column, "6  Better pick", "", func() -> void: director.buy_pick())
+	_gear_rows["weapon"] = _armory_row(column, "7  Better weapon", "", func() -> void: director.buy_gear("weapon"))
+	_gear_rows["armor"] = _armory_row(column, "8  Better armor", "", func() -> void: director.buy_gear("armor"))
 	var foot := _label(column, 14, Tokens.COLOR_TEXT_DIM)
-	foot.text = "A class is yours until you die in it. Switching between classes you own is free. E closes."
+	foot.text = "A class is yours until you die in it. Switching between classes you own is free. Picks, weapons and armor are never lost. E closes."
 	_armory.visible = false
 	_center_armory()
 
@@ -313,7 +316,7 @@ func _armory_row(parent: Control, title: String, detail: String, action: Callabl
 	sub.text = detail
 	var price := _label(row, 18, Tokens.COLOR_TEXT_GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return { "button": button, "price": price, "detail": sub }
+	return { "button": button, "price": price, "detail": sub, "title": texts.get_child(0) }
 
 
 # ---------- Frame ----------
@@ -467,6 +470,10 @@ func goal_text() -> String:
 		return ""
 	if not b.is_miner():
 		if director.near_keep(Constants.FP_ARMORY_RADIUS):
+			for kind: String in ["weapon", "armor"]:
+				var price: int = director.next_gear_price(kind)
+				if price > 0 and director.purse >= price:
+					return "You can afford better gear: %s. Press E" % Constants.FP_GEAR[b.class_id][kind]
 			return "Follow the front marker and fight. Kills pay coin"
 		return ""
 	var unit := b.unit
@@ -567,6 +574,31 @@ func _refresh_armory() -> void:
 	(_pick_row.button as Button).disabled = next <= 0 or director.purse < next
 	(_pick_row.detail as Label).text = "Level %d now. The next one digs faster, deeper and carries more." % director.pick_level \
 		if next > 0 else "Level %d. Digs every layer." % director.pick_level
+	for kind: String in _gear_rows:
+		_refresh_gear_row(kind)
+
+
+## Weapon and armor of the class being worn, with what the next level brings.
+func _refresh_gear_row(kind: String) -> void:
+	var row: Dictionary = _gear_rows[kind]
+	var b := director.avatar
+	if b == null:
+		return
+	(row.button as Button).visible = Constants.FP_GEAR[b.class_id].has(kind)
+	if not (row.button as Button).visible:
+		return
+	var level: int = director.gear_level(b.class_id, kind)
+	var price: int = director.next_gear_price(kind)
+	var base: float = float(b.stats.damage if kind == "weapon" else b.stats.hp)
+	var unit_name: String = "damage" if kind == "weapon" else "health"
+	(row.title as Label).text = "%s  Better %s" % ["7" if kind == "weapon" else "8", Constants.FP_GEAR[b.class_id][kind]]
+	(row.price as Label).text = str(price) if price > 0 else "Best"
+	(row.button as Button).disabled = price <= 0 or director.purse < price
+	(row.button as Button).modulate.a = 0.55 if (row.button as Button).disabled else 1.0
+	var now: int = roundi(base * Constants.FP_GEAR_MULT[level])
+	(row.detail as Label).text = "%s, level %d. %d %s." % [Constants.FP_CLASSES[b.class_id].name, level, now, unit_name] if price <= 0 \
+		else "%s, level %d. %d %s now, %d with the next one." % [Constants.FP_CLASSES[b.class_id].name, level, now, unit_name,
+			roundi(base * Constants.FP_GEAR_MULT[level + 1])]
 
 
 func fade_to(alpha: float, seconds: float) -> void:

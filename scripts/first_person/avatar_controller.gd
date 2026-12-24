@@ -26,6 +26,7 @@ var unit: Unit
 var class_id: String = "miner"
 var stats: Dictionary = {}
 var pick_level: int = 1
+var weapon_level: int = 1
 
 ## Where the player looks: unit vector in the ground plane, plus pitch
 ## (radians, up positive).
@@ -46,11 +47,12 @@ var _siege_accum: float = 0.0
 var _notice_timer: float = 0.0
 
 
-func setup(u: Unit, id: String, level: int) -> void:
+func setup(u: Unit, id: String, level: int, gear: Dictionary = {}) -> void:
 	unit = u
 	class_id = id
 	stats = Constants.FP_CLASSES[id]
 	pick_level = level
+	weapon_level = int(gear.get("weapon", 1))
 
 
 func is_alive() -> bool:
@@ -63,12 +65,12 @@ func is_miner() -> bool:
 
 ## Unit data for a class: the shipped resource (so names, art and flags match)
 ## with the avatar's own numbers on top.
-static func build_data(id: String, level: int) -> UnitData:
+static func build_data(id: String, level: int, gear: Dictionary = {}) -> UnitData:
 	var data: UnitData = (load("res://scripts/resources/units/%s.tres" % id) as UnitData).duplicate(true)
 	var s: Dictionary = Constants.FP_CLASSES[id]
-	data.max_hp = int(s.hp)
+	data.max_hp = roundi(s.hp * Constants.FP_GEAR_MULT[int(gear.get("armor", 1))])
 	data.speed = float(s.speed)
-	data.damage_per_hit = float(s.damage)
+	data.damage_per_hit = float(s.damage) * Constants.FP_GEAR_MULT[int(gear.get("weapon", 1))]
 	data.attack_range = float(s.range)
 	data.attack_cooldown = float(s.cooldown)
 	data.aoe_radius = float(s.aoe)
@@ -76,6 +78,16 @@ static func build_data(id: String, level: int) -> UnitData:
 	if data.is_miner:
 		apply_pick(data, level)
 	return data
+
+
+## Put on newly bought gear. Stronger armor adds the health it brings and
+## heals nothing else.
+func wear_gear(gear: Dictionary) -> void:
+	var fresh: UnitData = build_data(class_id, pick_level, gear)
+	weapon_level = int(gear.get("weapon", 1))
+	unit.data.damage_per_hit = fresh.damage_per_hit
+	unit.hp += fresh.max_hp - unit.data.max_hp
+	unit.data.max_hp = fresh.max_hp
 
 
 static func apply_pick(data: UnitData, level: int) -> void:
@@ -221,7 +233,7 @@ func is_ranged() -> bool:
 
 
 func _hit_damage() -> int:
-	var damage: float = float(stats.damage) * unit._abilities.consume_mana_burn()
+	var damage: float = float(stats.damage) * Constants.FP_GEAR_MULT[weapon_level] * unit._abilities.consume_mana_burn()
 	# The commander's fighter upgrades are the whole army's, the player's too.
 	if not is_miner():
 		damage *= 1.0 + 0.15 * float(maxi(0, EconomyManager.get_fighter_level(unit.team, class_id) - 1))
