@@ -166,6 +166,11 @@ var _next_attack_damage_mult: float = 1.0
 var _reveal_timer: float = 0.0
 # Swarm (Industrial): throttled proximity check around the captured base speed.
 var _swarm_timer: float = 0.0
+# Ambush (Wild): true while this unit hides among trees. No rival sees or
+# targets it, until one comes close (UnitAbilities.update_ambush).
+var concealed: bool = false
+# Mend (Wild wizard): seconds to the next look for wounded allies.
+var _mend_timer: float = 0.0
 var _base_speed: float = 0.0
 # What _apply_research_bonuses last worked from; it only runs again when one
 # of these changes.
@@ -242,6 +247,8 @@ var _repair: UnitRepair
 var _lumber: UnitLumber
 var _necromancy: UnitNecromancy
 var _pigeon: UnitPigeon
+## Only signature units have one (Constants.SIGNATURE_UNITS).
+var signature: UnitSignature = null
 
 @onready var _grid: GridWorld = get_node("/root/Main/World/GridWorld")
 
@@ -304,6 +311,8 @@ func _ready() -> void:
 		# selection via the HUD (inert until the Necromancy research completes).
 		if GameManager.is_ai_team(team) and data.id == "wizard":
 			_raise_mode = "troops"
+	if Constants.SIGNATURE_UNITS.has(data.id):
+		signature = UnitSignature.new(self)
 	if not avatar:
 		if data.is_miner:
 			_apply_miner_upgrade()
@@ -360,8 +369,10 @@ func _process(delta: float) -> void:
 	# Fog of War: enemy units are only drawn while inside the player's vision.
 	# (Runs before the game_active freeze so the fog state stays correct on the
 	# game-over screen too.)
-	if team != GameManager.Team.PLAYER:
-		visible = _grid.is_visible_to(GameManager.Team.PLAYER, global_position)
+	if team == GameManager.Team.PLAYER:
+		modulate.a = 0.55 if concealed else 1.0
+	else:
+		visible = is_seen_by(GameManager.Team.PLAYER)
 
 	# Match over: freeze all unit AI and movement in place.
 	if not GameManager.game_active:
@@ -397,6 +408,7 @@ func _process(delta: float) -> void:
 	# Lingering burn from walking through fire: ticks through stun (damage,
 	# not an action) and pauses with the match via the game_active gate above.
 	_combat._process_burn(delta)
+	_combat._process_poison(delta)
 
 	# Revamp Phase 2 debuffs: the Heavy Bolt slow expires back to full speed;
 	# the Crush stun freezes all actions (regen above still ticks).
@@ -417,6 +429,7 @@ func _process(delta: float) -> void:
 
 	# The player's own body: AvatarController does the rest.
 	if avatar:
+		_abilities.process_mend(delta)
 		return
 
 	if _flee_timer > 0:
@@ -481,8 +494,11 @@ func _process(delta: float) -> void:
 			if _swarm_timer <= 0.0:
 				_swarm_timer = 0.25
 				_abilities.update_swarm()
+		if _faction != null and _faction.swordsman_ambush and data.id == "swordsman":
+			_abilities.update_ambush(delta)
 		match data.id:
 			"wizard":
+				_abilities.process_mend(delta)
 				# Blink: teleport away from a point-blank melee threat (15s
 				# cooldown, 10s for Arcane).
 				_blink_timer -= delta
@@ -491,6 +507,8 @@ func _process(delta: float) -> void:
 				# Necromancy: advance any raise channel; the idle claim below
 				# starts new ones.
 				_necromancy._process_necromancy(delta)
+			"oracle", "yeti", "treant":
+				signature.process(delta)
 			"archer":
 				_arcane_shot_timer -= delta
 				_volley_timer -= delta
@@ -543,6 +561,11 @@ func _process(delta: float) -> void:
 			_commands._process_climb_down(delta)
 		State.REPAIR:
 			_repair._process_repair(delta)
+
+
+## True when `by` can see this unit: inside its vision, and not in hiding.
+func is_seen_by(by: GameManager.Team) -> bool:
+	return by == team or (not concealed and _grid.is_visible_to(by, global_position))
 
 
 func _draw() -> void:
@@ -658,6 +681,10 @@ func apply_burn(dps: float, duration: float, environmental: bool = false) -> voi
 ## True while a lingering burn is still ticking on this unit.
 func is_burning() -> bool:
 	return _combat._burn_remaining > 0.0
+
+
+func is_poisoned() -> bool:
+	return _combat.poison_left > 0.0
 
 
 ## Revamp Phase 4: lava deaths are instant and drop no cargo — the coin melts.
@@ -843,6 +870,8 @@ func _die() -> void:
 	remove_from_group("units")
 	_roster_dirty = true
 	remove_from_group(team_name())
+	if signature != null:
+		signature.on_death()
 	EconomyManager.remove_population(team, data.population)
 	MatchStats.record_unit_death(team)
 	died.emit(self)
@@ -1039,8 +1068,8 @@ func _apply_fighter_upgrade() -> void:
 	var hp_mult: float = 1.0
 	var dmg_mult: float = 1.0
 	if _faction != null:
-		hp_mult = _faction.get(unit_id + "_hp_mult")
-		dmg_mult = _faction.get(unit_id + "_dmg_mult")
+		hp_mult = _faction.unit_mult(unit_id, "hp")
+		dmg_mult = _faction.unit_mult(unit_id, "dmg")
 	var new_max_hp: int = roundi(stats.hp * hp_mult)
 	var hp_gain: int = new_max_hp - data.max_hp
 	data.max_hp = new_max_hp
@@ -1154,6 +1183,8 @@ func _apply_research_bonuses() -> void:
 				# (the weather-immunity part is handled in WeatherManager).
 				if ResearchManager.has_branch(team, "tempest_wings"):
 					data.speed = _base_speed * (1.0 + Constants.TEMPEST_WINGS_SPEED_MULT)
+			_:
+				data.damage_per_hit = _base_fighter_damage * (1.0 + ResearchManager.get_stat_bonus(team, "fighter_dmg_mult"))
 
 
 ## Revamp Phase 2: one-shot faction stat modifiers at spawn. Fields that are

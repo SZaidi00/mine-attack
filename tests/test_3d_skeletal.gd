@@ -51,6 +51,11 @@ func after_all() -> void:
 	FactionManager.reset()
 
 
+func before_each() -> void:
+	# The common models; the faction ones are in test_faction_looks.gd.
+	FactionManager.set_player_faction("")
+
+
 func _spawn(kind: String) -> FakeUnit:
 	var unit := FakeUnit.new()
 	unit.data = load("res://scripts/resources/units/%s.tres" % kind).duplicate(true)
@@ -215,12 +220,12 @@ func test_palette_team_reveal_and_instance_isolation() -> void:
 	assert_eq(other_material.get_shader_parameter("team_color"), original, "one proxy cannot recolor another")
 	FactionManager.enemy_faction_id = "brute"
 	FactionManager.reset()
-	var enemy := _spawn("swordsman")
+	var enemy := _spawn("archer")
 	enemy.team = GameManager.Team.ENEMY
 	var enemy_model := UnitModel3D.create(enemy)
 	get_tree().root.add_child(enemy_model)
 	autofree(enemy_model)
-	var enemy_material := _palette_material(enemy_model, "Knight_Body")
+	var enemy_material := _palette_material(enemy_model, "Ranger_Body")
 	assert_eq(enemy_material.get_shader_parameter("accent_color"), Color(0.42, 0.43, 0.47),
 		"an unidentified enemy has neutral palette accents")
 	FactionManager.identify_faction(GameManager.Team.ENEMY)
@@ -247,14 +252,14 @@ func test_undead_tint_and_hit_flash_restore_palette() -> void:
 		"restoration preserves the undead tint")
 	FactionManager.enemy_faction_id = "brute"
 	FactionManager.reset()
-	var enemy := _spawn("swordsman")
+	var enemy := _spawn("archer")
 	enemy.team = GameManager.Team.ENEMY
 	enemy.data.is_undead = true
 	var enemy_model := UnitModel3D.create(enemy)
 	get_tree().root.add_child(enemy_model)
 	autofree(enemy_model)
 	FactionManager.identify_faction(GameManager.Team.ENEMY)
-	var revealed := _palette_material(enemy_model, "Knight_Body")
+	var revealed := _palette_material(enemy_model, "Ranger_Body")
 	assert_eq(revealed.get_shader_parameter("accent_color"), ArtStyle3D.FACTION_ACCENTS["brute"],
 		"reveal updates the duplicated undead palette material")
 	assert_almost_eq(float(revealed.get_shader_parameter("tint_weight")), 0.55, 0.0001,

@@ -14,6 +14,7 @@ const FACTIONS: Dictionary = {
 	"arcane": preload("res://scripts/resources/factions/arcane.tres"),
 	"brute": preload("res://scripts/resources/factions/brute.tres"),
 	"industrial": preload("res://scripts/resources/factions/industrial.tres"),
+	"wild": preload("res://scripts/resources/factions/wild.tres"),
 }
 
 ## Cells around the enemy building a scout must reach to identify its faction.
@@ -23,6 +24,7 @@ const ANYBODY: int = -1
 var player_faction_id: String = ""
 var enemy_faction_id: String = ""
 var third_faction_id: String = ""
+var fourth_faction_id: String = ""
 
 ## Team -> the sides that have scouted it (a set).
 var _identified: Dictionary = GameManager.per_team({})
@@ -32,10 +34,10 @@ func set_player_faction(faction_id: String) -> void:
 	player_faction_id = faction_id
 
 
-## The AI's faction is a hidden random pick each match. With three sides every
-## faction is on the map once, so only which rival is which stays hidden.
+## The AI's faction is a hidden random pick each match. With three sides or more
+## no faction is on the map twice.
 func pick_random_enemy_faction() -> void:
-	if not GameManager.Team.THIRD in GameManager.teams:
+	if GameManager.teams.size() < 3:
 		enemy_faction_id = FACTIONS.keys()[randi() % FACTIONS.size()]
 		return
 	var others: Array = FACTIONS.keys()
@@ -43,13 +45,20 @@ func pick_random_enemy_faction() -> void:
 	others.shuffle()
 	enemy_faction_id = others[0]
 	third_faction_id = others[1]
+	fourth_faction_id = others[2]
 
 
 func get_faction(team: GameManager.Team) -> FactionData:
-	return FACTIONS.get([player_faction_id, enemy_faction_id, third_faction_id][team])
+	return FACTIONS.get([player_faction_id, enemy_faction_id, third_faction_id, fourth_faction_id][team])
 
 
 ## Faction-modified purchase cost; base costs live in Constants.COSTS.
+## The unit only this side can train ("" without a faction).
+func get_signature_unit(team: GameManager.Team) -> String:
+	var faction: FactionData = get_faction(team)
+	return faction.signature_unit if faction != null else ""
+
+
 func get_unit_cost(team: GameManager.Team, unit_id: String) -> int:
 	var faction := get_faction(team)
 	if faction == null:
@@ -93,7 +102,7 @@ func get_structure_cost(team: GameManager.Team, kind: String) -> int:
 		"trap":
 			return Constants.TRAP_COST
 		"lumber_camp":
-			return Constants.LUMBER_CAMP_COST
+			return faction.lumber_camp_cost if faction else Constants.LUMBER_CAMP_COST
 	return 0
 
 
@@ -113,9 +122,9 @@ func get_structure_limit(team: GameManager.Team, kind: String) -> int:
 	return 0
 
 
-## Hidden information: a side's faction is only revealed by scouting (a unit
-## getting within IDENTIFY_RANGE_CELLS of its keep), and only to the side that
-## scouted. Without `by`, the answer is the human's view: does the player know
+## Hidden information: a side's faction is only revealed by seeing one of its
+## units or getting within IDENTIFY_RANGE_CELLS of its keep, and only to the side
+## that did. Without `by`, the answer is the human's view: does the player know
 ## `team`, or for the player's own side, does anybody.
 func is_faction_identified(team: GameManager.Team, by: int = ANYBODY) -> bool:
 	var known_to: Dictionary = _identified[team]

@@ -119,8 +119,8 @@ func test_each_wall_joins_only_its_two_mines() -> void:
 
 func test_the_ring_tunnel_joins_the_outer_mines() -> void:
 	var grid: GridWorld = Check.build_grid(_map, 11)
-	var west := Vector2i(RoundMap.mine_span(0).x, 10)
-	var east := Vector2i(RoundMap.mine_span(2).y, 10)
+	var west := Vector2i(_map.mine_span(0).x, 10)
+	var east := Vector2i(_map.mine_span(2).y, 10)
 	for cell: Vector2i in [west, east]:
 		grid._cells.erase(cell)
 		grid._astar.set_point_solid(cell, false)

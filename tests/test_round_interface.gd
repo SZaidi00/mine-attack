@@ -83,9 +83,9 @@ func test_first_person_bars_and_markers_know_both_keeps() -> void:
 	hud.director = _director
 	hud.view.director = _director
 	add_child(hud)
-	assert_not_null(hud._third_keep)
+	assert_eq(hud._more_keeps.keys(), [THIRD])
 	hud._update_war()
-	assert_eq(hud._third_keep.value, 1.0)
+	assert_eq(hud._more_keeps[THIRD].value, 1.0)
 
 
 func test_radio_names_the_fallen() -> void:
@@ -118,17 +118,25 @@ func test_the_player_digs_crater_gold_with_a_bigger_pack() -> void:
 	assert_eq(body.pack_size(), pack, "back to the normal pack")
 
 
-func test_menu_offers_three_factions_except_in_endless() -> void:
+func test_menu_offers_more_sides_except_in_endless() -> void:
 	var menu: Control = load("res://scenes/ui/main_menu.tscn").instantiate()
 	add_child_autofree(menu)
 	menu._choose_mode(false)
-	assert_true(menu._three_sides_check.visible)
+	assert_true(menu._sides_picker.visible)
+	assert_eq(menu._side_count(), 2)
 	assert_eq(menu._play_world_profile(), "wide")
-	menu._three_sides_check.button_pressed = true
+	menu._sides_picker.select(menu._sides_picker.get_item_index(3))
+	menu._update_faction_hint()
 	assert_eq(menu._play_world_profile(), "round")
 	assert_string_contains(menu._faction_hint.text, "last keep")
 	menu._choose_mode(false, true)
 	assert_eq(menu._play_world_profile(), "round", "first person too")
 	assert_string_starts_with(menu._faction_hint.text, "Three")
+	menu._sides_picker.select(menu._sides_picker.get_item_index(4))
+	menu._update_faction_hint()
+	assert_eq(menu._side_count(), 4)
+	assert_eq(menu._play_world_profile(), "round")
+	assert_string_starts_with(menu._faction_hint.text, "Four")
 	menu._choose_mode(true)
+	assert_eq(menu._side_count(), 2)
 	assert_eq(menu._play_world_profile(), "wide", "endless is a duel")

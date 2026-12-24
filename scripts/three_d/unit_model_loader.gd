@@ -8,6 +8,8 @@ extends RefCounted
 
 const PIVOT_NAMES: Array[StringName] = [
 	&"ArmL", &"ArmR", &"LegL", &"LegR", &"Tool", &"WingL", &"WingR", &"Tail",
+	# Signature units.
+	&"Spin", &"Ring",
 ]
 const CELL: float = 0.32
 
@@ -16,11 +18,24 @@ const CELL: float = 0.32
 static var _scan_cache: Dictionary = {}
 
 
+## Materials that every unit of a side with the same model shares, so the renderer
+## can draw them in one go (manifest palettes marked "shared").
+static var _shared_materials: Dictionary = {}
+
+
+## The look of a unit in its side's faction, or the common one.
+static func key_for(kind: String, team: int) -> String:
+	var faction: FactionData = FactionManager.get_faction(team)
+	if faction != null and not ModelManifest.entry_for("unit_%s_%s" % [faction.faction_id, kind]).is_empty():
+		return "unit_%s_%s" % [faction.faction_id, kind]
+	return "unit_" + kind
+
+
 static func instantiate(key: String, team: int = GameManager.Team.PLAYER, allow_skeletal := true) -> Dictionary:
 	var entry := ModelManifest.entry_for(key)
 	if entry.is_empty():
 		return {}
-	if allow_skeletal and not entry.get("skeletal", false) and key.begins_with("unit_"):
+	if allow_skeletal and not entry.get("skeletal", false) and not ModelManifest.entry_for(key.replace("unit_", "unit_kaykit_")).is_empty():
 		var skeletal := instantiate(key.replace("unit_", "unit_kaykit_"), team)
 		if not skeletal.is_empty():
 			return skeletal
@@ -178,8 +193,16 @@ static func _rebind_materials(node: Node3D, team_slots: Array, accent_slots: Arr
 				continue
 			var lname := mat.resource_name.to_lower()
 			if _matches_any(lname, palette.get("materials", [])):
-				var palette_mat := _palette_override(mat as StandardMaterial3D, palette, team)
+				var palette_mat: ShaderMaterial
+				if palette.get("shared", false):
+					var id := "%d %s %d" % [team, mi.mesh.resource_path if mi.mesh.resource_path != "" else str(mi.mesh.get_rid()), surface]
+					if not _shared_materials.has(id):
+						_shared_materials[id] = _palette_override(mat as StandardMaterial3D, palette, team)
+					palette_mat = _shared_materials[id]
+				else:
+					palette_mat = _palette_override(mat as StandardMaterial3D, palette, team)
 				if palette_mat != null:
+					palette_mat.set_shader_parameter("team_color", ArtStyle3D.team_color(team))
 					mi.set_surface_override_material(surface, palette_mat)
 					team_mats.append(palette_mat)
 					accent_mats.append(palette_mat)
@@ -250,6 +273,12 @@ static func _palette_override(mat: StandardMaterial3D, palette: Dictionary, team
 	dup.set_shader_parameter("team_region_b", _region(regions, 1))
 	dup.set_shader_parameter("accent_region", _region(palette.get("accent_regions", []), 0))
 	dup.set_shader_parameter("tint_color", ArtStyle3D.UNDEAD_TINT)
+	var glow: Array = palette.get("glow_regions", [])
+	if not glow.is_empty():
+		for i in range(3):
+			dup.set_shader_parameter(["lamp_region", "magic_region", "eyes_region"][i], _region(glow, i))
+		dup.set_shader_parameter("lamp_color", ArtStyle3D.PALETTE["lamp_warm"])
+		dup.set_shader_parameter("eyes_color", ArtStyle3D.PALETTE["ore_bright"])
 	return dup
 
 

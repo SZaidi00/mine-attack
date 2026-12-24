@@ -305,6 +305,8 @@ func _draw_entities() -> void:
 func is_entity_shown(entity: Node2D, is_unit: bool) -> bool:
 	if entity.get("team") == GameManager.Team.PLAYER:
 		return true
+	if entity.get("concealed") == true:
+		return false
 	var fog: int = _player_fog_at(entity.global_position)
 	return fog >= 2 if is_unit else fog >= 1
 

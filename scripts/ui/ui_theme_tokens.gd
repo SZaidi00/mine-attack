@@ -110,24 +110,26 @@ static func team_color(team: int) -> Color:
 			return COLOR_PLAYER
 		GameManager.Team.ENEMY:
 			return COLOR_ENEMY
-	return Color("#F7EE8A") if SettingsManager.get_colorblind() else GameManager.COLOR_THIRD
+		GameManager.Team.THIRD:
+			return Color("#F7EE8A") if SettingsManager.get_colorblind() else GameManager.COLOR_THIRD
+	return Color("#E58AC0") if SettingsManager.get_colorblind() else GameManager.COLOR_FOURTH
 
 
 ## Side colors as text on dark panels.
 static func team_text_color(team: int) -> Color:
-	return team_color(team).lightened(0.3) if team == GameManager.Team.THIRD else team_color(team)
+	return team_color(team).lightened(0.3) if team > GameManager.Team.ENEMY else team_color(team)
 
 
-## What the interface calls an opponent. With two of them: its faction once a
+## What the interface calls an opponent. With several: its faction once a
 ## scout has seen it, its color until then.
 static func rival_name(team: int) -> String:
 	if GameManager.teams.size() < 3:
 		return "Enemy"
-	if FactionManager.is_faction_identified(team):
+	if FactionManager.is_faction_identified(team) and FactionManager.get_faction(team) != null:
 		return FactionManager.get_faction(team).faction_name
 	if SettingsManager.get_colorblind():
-		return "Orange" if team == GameManager.Team.ENEMY else "Yellow"
-	return "Red" if team == GameManager.Team.ENEMY else "Purple"
+		return ["Blue", "Orange", "Yellow", "Pink"][team]
+	return ["Blue", "Red", "Purple", "Green"][team]
 
 
 static func apply_display_font(control: Control) -> void:

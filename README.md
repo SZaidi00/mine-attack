@@ -116,7 +116,7 @@ Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders f
 - Train units from the bottom bar and watch production in the queue panel on the right.
 - Miners wait at the base until you send them to the mine, including the ones you start with. After that they dig, deliver, and go back by themselves.
 - **Two resources.** Gold pays for units, research, traps and lumber camps. Timber pays for towers, walls, lanterns and engineer repairs.
-- **Lumber camp** (Build menu, 150 gold): miners can chop any tree within 8 cells of a finished camp. Right-click a tree with miners selected to send them. If the camp falls, its loggers stop.
+- **Lumber camp** (Build menu, 150 gold, 90 for Wild): miners can chop any tree within 8 cells of a finished camp. Right-click a tree with miners selected to send them. If the camp falls, its loggers stop.
 - The **Gold / Timber** panel at the top left shows who is on which job. **+** and **−** move a miner, a click on the row selects the crew, and the switch below sets what new miners do.
 - Wood is finite and equal for both sides. Trees block the way until they are felled. In Endless mode forests slowly grow back.
 - Dragon fire sets forests alight. Fire spreads from tree to tree, burned wood is lost, and units standing in it get hurt.
@@ -138,11 +138,19 @@ The central wall separating the two mines can be broken by miners on either side
 ## Game concepts
 
 ### Factions
-Before each match you pick one of three factions; the enemy's faction is a hidden random pick, revealed only when one of your units gets close enough to the enemy building to identify it. Each faction grants passive stat modifiers and activates a set of unit abilities:
+Before each match you pick one of four factions; the enemy's faction is a hidden random pick, revealed when you first see one of its units. Miners, swordsmen, wizards and dragons look different in every faction. Each faction grants passive stat modifiers and activates a set of unit abilities:
 
 - **Arcane**: magic-focused — stronger wizards, **Rune Blade** first-strike bonus, **Blink**, **Arcane Shot**, **Mana Burn**, **Miner Reveal**.
 - **Brute**: raw combat power — tankier swordsmen, **Berserk** rage, **Heavy Bolt**, **Fortify**, **Miner Fight Back**, **Dragon Crush**.
 - **Industrial**: economy and production — cheaper fighters, bonus starting gold and an extra miner, faster tower building, cheaper walls, **Swarm**, **Volley**, **Supply Drop**.
+- **Wild**: fights from the forest — swordsmen **Ambush** (standing still among trees hides them, and the first hit is stronger), archers and the dragon **Poison**, wizards **Mend** their allies. Chops faster, and its cheap lumber camps grow the trees back. Digs gold slower, and fire takes its cover away.
+
+Each faction also has one unit nobody else can train (key **9**):
+
+- **Oracle** (Arcane, 260 gold): a floating hooded seer. Its beam hits instantly, dragons included, and burns up to three times as hot the longer it stays on one target. Frail, and slow against a crowd.
+- **Yeti** (Brute, 350): a huge beast of the ice. It charges, throws back and stuns everyone around the target, and does far more damage to walls, towers and keeps. Slow between charges.
+- **Steambot** (Industrial, 280): a walking boiler with a cannon on its shoulder, the only ground unit that outranges a tower. Its shells lead walking troops, so only turning aside dodges them, and it cannot fire at anything close or flying.
+- **Treant** (Wild, 300): roots hold up to four enemies in place. It heals near trees, burns well, and leaves up to three trees where it falls.
 
 Hover the faction cards in the main menu to see the full description.
 

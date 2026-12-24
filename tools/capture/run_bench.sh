@@ -6,9 +6,11 @@
 #
 #   tools/capture/run_bench.sh [OUT_DIR]
 #
-# round_walk is the full load test: three armies of 100 (the unit limit) fight
-# around the crater while a first-person player circles through them. round_play
-# is the same with you at the controls; it runs only when named in RUNS.
+# round_walk and four_walk are the full load tests: three armies of 100, or four
+# of 75 (the unit limits), fight around the crater while a first-person player
+# circles through them. four_walk_100 asks whether four sides could have 100.
+# round_play and four_play are the same with you at the controls; they run only
+# when named in RUNS.
 #
 # Environment:
 #   GODOT       Godot 4.7+ binary (default: godot on PATH, then the macOS
@@ -62,6 +64,10 @@ MATRIX=(
 	"round_battle|100|1.0|||--round --battle"
 	"round_walk|100|1.0|||--round --battle --walk"
 	"round_play|100|1.0|||--round --battle --play"
+	"four_battle|75|1.0|||--four --battle"
+	"four_walk|75|1.0|||--four --battle --walk"
+	"four_walk_100|100|1.0|||--four --battle --walk"
+	"four_play|75|1.0|||--four --battle --play"
 	"stress_potato|100|1.0|potato|"
 	"stress_standard|100|1.0|standard|"
 	"stress_fancy|100|1.0|fancy|"
@@ -82,7 +88,7 @@ for row in "${MATRIX[@]}"; do
 		continue
 	fi
 	# Needs someone at the keyboard: only when asked for by name.
-	if [ -z "${RUNS:-}" ] && [ "$name" = round_play ]; then
+	if [ -z "${RUNS:-}" ] && [[ "$name" == *_play ]]; then
 		continue
 	fi
 	# --bench counts sim-seconds; scale it (and the shot times) by the game
@@ -109,7 +115,7 @@ for row in "${MATRIX[@]}"; do
 	# shellcheck disable=SC2206  # BENCH_ARGS is intentionally word-split.
 	args+=(${BENCH_ARGS:-})
 	pace=(--audio-driver Dummy --fixed-fps 60 --disable-vsync)
-	if [ "$name" = round_play ]; then
+	if [[ "$name" == *_play ]]; then
 		pace=()  # real time, display settings as in the game
 	fi
 	# --fixed-fps keeps the sim deterministic (sim-seconds == frames/60);

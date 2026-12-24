@@ -138,3 +138,28 @@ func test_targets_around_counts_what_a_blast_would_hit() -> void:
 	UnitCrowd._counts.clear()
 	assert_eq(UnitCrowd.targets_around(first, PLAYER, 50.0), 2, "not the far one, not the shooter's own")
 	assert_eq(UnitCrowd.targets_around(first, PLAYER, 300.0), 3, "another radius is another answer")
+
+
+func test_melee_threat_is_the_one_a_full_scan_finds() -> void:
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	for team: int in [PLAYER, ENEMY]:
+		grid.set_reveal_all(team, true)
+	var kinds: Array[String] = ["swordsman", "archer", "yeti", "miner", "treant", "dragon"]
+	for i in range(90):
+		_spawn(randi() % 2, SPOT + Vector2(randf_range(-250, 250), randf_range(-200, 200)), kinds[i % kinds.size()])
+	var found: int = 0
+	for shooter: Unit in Unit.roster(get_tree()):
+		for reach: float in [54.0, 90.0, 96.0]:
+			var best_d2: float = INF
+			for u: Unit in Unit.foes(get_tree(), shooter.team):
+				if u.data.is_fighter and u.data.attack_range <= 35.0 and u.is_seen_by(shooter.team):
+					best_d2 = minf(best_d2, shooter.combat_distance_squared_to(u))
+			var threat: Unit = shooter._vision._nearest_melee_threat(reach)
+			if best_d2 > reach * reach:
+				assert_null(threat, "nobody is that close")
+			else:
+				found += 1
+				assert_almost_eq(shooter.combat_distance_squared_to(threat), best_d2, 0.01)
+	assert_gt(found, 20, "the crowd was close enough to test anything")
+	for team: int in [PLAYER, ENEMY]:
+		grid.set_reveal_all(team, false)

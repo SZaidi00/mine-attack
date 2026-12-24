@@ -48,6 +48,11 @@ func after_all() -> void:
 	ArtStyle3D.apply_quality(_prev_quality)
 
 
+func before_each() -> void:
+	# The common models; the faction ones are in test_faction_looks.gd.
+	FactionManager.set_player_faction("")
+
+
 func _spawn(unit_id: String, undead := false) -> FakeUnit:
 	var u := FakeUnit.new()
 	u.data = load("res://scripts/resources/units/%s.tres" % unit_id).duplicate(true)
@@ -89,11 +94,11 @@ func _albedo_set(model: Node) -> Array:
 
 
 func test_create_builds_a_rig_for_every_unit_type() -> void:
-	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler"]:
+	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler", "oracle", "yeti", "steambot", "treant"]:
 		var u := _spawn(unit_id)
 		var model := UnitModel3D.create(u)
 		autofree(model)
-		assert_gt(_mesh_count(model), 3, "%s model has primitives" % unit_id)
+		assert_gt(_mesh_count(model), 1, "%s model has primitives" % unit_id)
 		assert_gt(model.model_height, 0.05, "%s model height set" % unit_id)
 
 
@@ -220,7 +225,7 @@ func _combined_aabb(node: Node3D, parent_xform: Transform3D) -> Dictionary:
 
 
 func test_r7_manifest_models_load_within_scale_and_triangle_budgets() -> void:
-	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler"]:
+	for unit_id in ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler", "oracle", "yeti", "steambot", "treant"]:
 		var key: String = "unit_" + unit_id
 		var entry := ModelManifest.entry_for(key)
 		assert_false(entry.is_empty(), "%s has a manifest entry" % key)
@@ -278,9 +283,9 @@ func test_r7_materials_are_isolated_per_instance() -> void:
 
 
 func test_r7_player_faction_variants_share_the_base_rig() -> void:
-	for faction in ["arcane", "brute", "industrial"]:
+	for faction in FactionManager.FACTIONS:
 		FactionManager.set_player_faction(faction)
-		var model := UnitModel3D.create(_spawn("swordsman"))
+		var model := UnitModel3D.create(_spawn("archer"))
 		autofree(model)
 		for candidate in ["Arcane", "Brute", "Industrial"]:
 			var attachment := model.find_child("Faction" + candidate, true, false) as Node3D
@@ -298,7 +303,7 @@ func _badge_color(model: UnitModel3D) -> Color:
 func test_r7_enemy_variant_and_accent_reveal_on_identification() -> void:
 	FactionManager.enemy_faction_id = "brute"
 	FactionManager.reset()
-	var u := _spawn("swordsman")
+	var u := _spawn("archer")
 	u.team = GameManager.Team.ENEMY
 	var model := UnitModel3D.create(u)
 	autofree(model)

@@ -32,7 +32,8 @@ var _phase_label: Label
 var _phase_time: Label
 var _our_keep: ProgressBar
 var _their_keep: ProgressBar
-var _third_keep: ProgressBar
+## By team, the rivals beyond the first one.
+var _more_keeps: Dictionary = {}
 var _prompt: Label
 var _target_label: Label
 var _goal_label: Label
@@ -177,16 +178,17 @@ func _build_top() -> void:
 	_phase_label.custom_minimum_size.x = 150
 	_their_keep = _bar(row, 170, 10, Tokens.COLOR_ENEMY)
 	_label(row, 15, Tokens.COLOR_TEXT_PRIMARY).text = "Their keep"
-	if GameManager.Team.THIRD in GameManager.teams:
-		# Two bars above each other, told apart by color.
-		var both := VBoxContainer.new()
-		both.add_theme_constant_override("separation", 4)
-		both.alignment = BoxContainer.ALIGNMENT_CENTER
-		both.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(both)
-		row.move_child(both, _their_keep.get_index())
-		_their_keep.reparent(both)
-		_third_keep = _bar(both, 170, 10, Tokens.team_color(GameManager.Team.THIRD))
+	if GameManager.teams.size() > 2:
+		# Bars above each other, told apart by color.
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 4)
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(stack)
+		row.move_child(stack, _their_keep.get_index())
+		_their_keep.reparent(stack)
+		for team in GameManager.teams.slice(2):
+			_more_keeps[team] = _bar(stack, 170, 10, Tokens.team_color(team))
 		(row.get_child(-1) as Label).text = "Their keeps"
 	_phase_time = _label(top, 14, Tokens.COLOR_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	_radio_box = VBoxContainer.new()
@@ -397,12 +399,12 @@ func _update_war() -> void:
 	_phase_label.text = WarClock.phase_name(GameManager.war_level)
 	var left: float = director.war.time_to_next()
 	_phase_time.text = "%s in %d:%02d" % [WarClock.phase_name(GameManager.war_level + 1), int(left) / 60, int(left) % 60] \
-		if left > 0.0 else "All keeps are crumbling" if _third_keep != null else "Both keeps are crumbling"
-	for pair: Array in [[GameManager.Team.PLAYER, _our_keep], [GameManager.Team.ENEMY, _their_keep], [GameManager.Team.THIRD, _third_keep]]:
-		if pair[1] == null:
-			continue
-		var building := director.keep(pair[0])
-		(pair[1] as ProgressBar).value = 0.0 if building == null else \
+		if left > 0.0 else "All keeps are crumbling" if not _more_keeps.is_empty() else "Both keeps are crumbling"
+	var bars: Dictionary = {GameManager.Team.PLAYER: _our_keep, GameManager.Team.ENEMY: _their_keep}
+	bars.merge(_more_keeps)
+	for team: GameManager.Team in bars:
+		var building := director.keep(team)
+		(bars[team] as ProgressBar).value = 0.0 if building == null else \
 			clampf(float(building.get("_hp")) / maxf(1.0, float(building.get("max_hp"))), 0.0, 1.0)
 
 

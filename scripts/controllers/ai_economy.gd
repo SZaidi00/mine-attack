@@ -37,6 +37,15 @@ const _RESEARCH_PLANS: Dictionary = {
 		"weather_alert", "storm_scout", "pathfinder",
 		"total_war", "deep_fortress", "storm_dragon", "stormcaller", "artillery", "siege_master",
 	],
+	"wild": [
+		"surface_war", "arctic_training", "survival_instinct",
+		"longbow", "rapid_fire", "guerrilla",
+		"arctic_gear", "volcano_wards", "storm_refuge", "eruption_drills",
+		"fortification", "stone_masonry", "sentry_network", "artillery",
+		"dragon_mastery", "broodmother", "sky_raiders", "tempest_wings",
+		"weather_alert", "storm_scout", "pathfinder",
+		"total_war", "deep_fortress", "storm_dragon", "stormcaller", "citadel", "siege_master",
+	],
 }
 const _CROSS_PATH_CAPSTONES: Array[String] = ["deep_fortress", "total_war", "storm_dragon"]
 
@@ -81,7 +90,7 @@ func _run_economy() -> void:
 	# difficulty multipliers already speed up the income that pays for it.
 	if save_goal == 0:
 		coin = EconomyManager.get_coin(ai.team)
-		for unit_id in ["swordsman", "archer", "wizard", "dragon"]:
+		for unit_id: String in ["swordsman", "archer", "wizard", "dragon", FactionManager.get_signature_unit(ai.team)]:
 			var upgrade_cost: int = EconomyManager.get_fighter_upgrade_cost(ai.team, unit_id)
 			if upgrade_cost > 0 and coin >= upgrade_cost + 250:
 				EconomyManager.upgrade_fighter(ai.team, unit_id)
@@ -102,7 +111,7 @@ func _run_economy() -> void:
 	# The floor is 5, not bare subsistence: a culled-to-nothing economy
 	# rebuilds a wiped wave far too slowly (welfare needs ZERO living miners,
 	# so a broke AI with idle miners gets nothing) and stalls the late game.
-	if population >= _Constants.MAX_UNITS - 2 and miners > 5:
+	if population >= GameManager.unit_limit() - 2 and miners > 5:
 		_cull_miners(miners - 5)
 		miners = _count_miners()
 
@@ -111,7 +120,7 @@ func _run_economy() -> void:
 	# The match's rolled opener shifts the quota (boom expands first, rush
 	# skimps on miners to field fighters sooner).
 	var queue: Array = building.call("get_queue")
-	if queue.size() < 3 and population < _Constants.MAX_UNITS:
+	if queue.size() < 3 and population < GameManager.unit_limit():
 		coin = EconomyManager.get_coin(ai.team)
 		var miner_target: int = 5 + level * 2 + int(GameManager.get_ai_opener_data(ai.team).miner_delta)
 		miner_target = maxi(3, miner_target)
@@ -163,7 +172,7 @@ func _current_save_goal(miners: int, level: int) -> int:
 	if miners <= 1 or ai._aggression_level == "defend":
 		return 0  # triage / fighting for its life: every coin is a body
 	if ai._lumber._wants_camp():
-		return _Constants.LUMBER_CAMP_COST
+		return ai._lumber.camp_cost()
 	if level == 1 and miners >= _Constants.ENEMY_MINER_UPGRADE_MIN_CREW:
 		return int(_Constants.MINER_UPGRADE_COSTS[2])
 	return 0
@@ -201,18 +210,22 @@ func _pick_fighter_to_train(budget: int) -> String:
 
 ## Faction-flavored target composition (Revamp Phase 8, revamp.md 9.2):
 ## Arcane rushes wizards, Brute masses swordsmen, Industrial floods cheap
-## bodies. Factionless AIs (tests, sandbox) keep the balanced default mix.
+## bodies, Wild leans on its poison archers, and each adds its own signature
+## unit. Factionless AIs (tests, sandbox)
+## keep the balanced default mix.
 func _faction_army_mix() -> Dictionary:
 	var faction: FactionData = FactionManager.get_faction(ai.team)
 	if faction == null:
 		return ai._ARMY_MIX
 	match faction.faction_id:
 		"arcane":
-			return { "swordsman": 0.25, "archer": 0.2, "wizard": 0.45, "dragon": 0.1 }
+			return { "swordsman": 0.25, "archer": 0.2, "wizard": 0.33, "dragon": 0.1, "oracle": 0.12 }
 		"brute":
-			return { "swordsman": 0.6, "archer": 0.2, "wizard": 0.1, "dragon": 0.1 }
+			return { "swordsman": 0.48, "archer": 0.2, "wizard": 0.1, "dragon": 0.1, "yeti": 0.12 }
 		"industrial":
-			return { "swordsman": 0.4, "archer": 0.35, "wizard": 0.15, "dragon": 0.1 }
+			return { "swordsman": 0.35, "archer": 0.3, "wizard": 0.13, "dragon": 0.1, "steambot": 0.12 }
+		"wild":
+			return { "swordsman": 0.29, "archer": 0.35, "wizard": 0.14, "dragon": 0.1, "treant": 0.12 }
 	return ai._ARMY_MIX
 
 
@@ -226,8 +239,9 @@ func _effective_army_mix() -> Dictionary:
 	var mix: Dictionary = _faction_army_mix().duplicate()
 	if ai._player_comp_memory.is_empty():
 		return mix  # no scouting data yet
-	var anti_air_share: float = float(ai._player_comp_memory.get("archer", 0.0)) \
-		+ float(ai._player_comp_memory.get("wizard", 0.0))
+	var anti_air_share: float = 0.0
+	for unit_id in _Constants.ANTI_AIR_UNITS:
+		anti_air_share += float(ai._player_comp_memory.get(unit_id, 0.0))
 	if anti_air_share < 0.3:
 		mix["dragon"] = float(mix["dragon"]) * 3.0
 	if float(ai._player_comp_memory.get("swordsman", 0.0)) > 0.6:

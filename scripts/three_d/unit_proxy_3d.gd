@@ -24,6 +24,7 @@ const HP_BAR_WIDTH: float = 0.28
 const HP_BAR_HEIGHT: float = 0.04
 const HP_BAR_BORDER: float = 0.015
 const HP_BAR_LIFT: float = 0.16
+const POISONED_BAR := Color(0.72, 0.3, 0.95)
 
 static var _shadow_texture: ImageTexture
 static var _halo_texture: ImageTexture
@@ -54,8 +55,10 @@ var _ground_y := 0.0
 var _last_hp := -1
 var _last_max_hp := -1
 var _distress: Label3D = null
+var _hidden_mark: Label3D = null
 var _distress_time: float = 0.0
 var _last_bar_shown := false
+var _last_poisoned := false
 var _unposed_time: float = 0.0
 var _last_camera_yaw := 0.0
 const _GROUND_RESAMPLE_DIST: float = 8.0  # px; 1/4 cell keeps snap error tiny
@@ -212,6 +215,7 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 		_last_camera_yaw = camera_yaw
 		_hp_bar.rotation.y = camera_yaw
 	_sync_distress(delta)
+	_sync_hidden_mark()
 	var max_hp := int(unit.data.max_hp)
 	if max_hp > 0:
 		var hp := int(unit.hp)
@@ -220,7 +224,9 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 		# doubles without those properties keep working.
 		var bar_shown: bool = unit.get("selected") == true or unit.get("hovered") == true \
 				or hp < max_hp
-		if hp != _last_hp or max_hp != _last_max_hp or bar_shown != _last_bar_shown:
+		var poisoned: bool = unit.has_method("is_poisoned") and unit.call("is_poisoned")
+		if hp != _last_hp or max_hp != _last_max_hp or bar_shown != _last_bar_shown or poisoned != _last_poisoned:
+			_last_poisoned = poisoned
 			_last_hp = hp
 			_last_max_hp = max_hp
 			_last_bar_shown = bar_shown
@@ -230,7 +236,7 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 			# QuadMesh scales about its center; shift left so the bar drains
 			# right-to-left from a fixed left edge.
 			_hp_fg.position.x = -HP_BAR_WIDTH * (1.0 - ratio) * 0.5
-			_hp_mat.albedo_color = Color(1.0 - ratio, 0.75 * ratio + 0.15, 0.15, 1.0)
+			_hp_mat.albedo_color = POISONED_BAR if poisoned else Color(1.0 - ratio, 0.75 * ratio + 0.15, 0.15, 1.0)
 	else:
 		if _hp_bar.visible:
 			_hp_bar.visible = false
@@ -257,6 +263,27 @@ func _sync_distress(delta: float) -> void:
 		add_child(_distress)
 	_distress_time += delta
 	_distress.modulate = Color(1.0, 0.5, 0.2, 0.55 + 0.45 * sin(_distress_time * 6.0))
+
+
+## Own swordsmen hiding among trees (Wild) say so while selected or hovered.
+func _sync_hidden_mark() -> void:
+	var wanted: bool = unit.get("concealed") == true and (unit.get("selected") == true or unit.get("hovered") == true)
+	if wanted == (_hidden_mark != null):
+		return
+	if not wanted:
+		_hidden_mark.queue_free()
+		_hidden_mark = null
+		return
+	_hidden_mark = Label3D.new()
+	_hidden_mark.text = "hidden"
+	_hidden_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hidden_mark.no_depth_test = true
+	_hidden_mark.pixel_size = 0.007
+	_hidden_mark.font_size = 26
+	_hidden_mark.outline_size = 8
+	_hidden_mark.modulate = ArtStyle3D.FACTION_ACCENTS["wild"].lightened(0.3)
+	_hidden_mark.position.y = 0.62
+	add_child(_hidden_mark)
 
 
 ## The sim keeps a climber on its old layer until the far end of the ladder.

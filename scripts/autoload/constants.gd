@@ -8,6 +8,7 @@ const DEBUG_SEED: int = 12345
 const STARTING_COIN: int = 500
 const STARTING_MINERS: int = 2
 const MAX_UNITS: int = 100
+const MAX_UNITS_FOUR_SIDES: int = 75  # four full armies would be 400 units at once
 # The training queue is uncapped — limited only by coin and population.
 # Welfare trickle (EconomyManager): a team with zero living miners and not
 # enough coin to buy one gains WELFARE_COIN every WELFARE_INTERVAL seconds of
@@ -33,6 +34,10 @@ const COSTS: Dictionary = {
 	"pigeon": 100,
 	"engineer": 75,
 	"crawler": 120,
+	"oracle": 260,
+	"yeti": 350,
+	"steambot": 280,
+	"treant": 300,
 }
 
 # ─── TRAIN TIMES (seconds) ───
@@ -45,6 +50,10 @@ const TRAIN_TIMES: Dictionary = {
 	"pigeon": 8.0,
 	"engineer": 6.0,
 	"crawler": 8.0,
+	"oracle": 10.0,
+	"yeti": 13.0,
+	"steambot": 11.0,
+	"treant": 12.0,
 }
 
 # ─── UNIT STATS ───
@@ -99,6 +108,58 @@ const FOREST_MIN_IGNITE_RADIUS: float = 40.0
 # Endless mode only: a felled tree grows back after this long.
 const FOREST_REGROW_SEC: float = 150.0
 
+# ─── SIGNATURE UNITS ───
+# One extra fighter per faction (FactionData.signature_unit), rules in
+# unit_signature.gd, numbers in COSTS / FIGHTER_UPGRADES and the unit's .tres.
+const SIGNATURE_UNITS: Dictionary = { "oracle": "arcane", "yeti": "brute", "steambot": "industrial", "treant": "wild" }
+# Who can hurt a dragon (pigeons too).
+const ANTI_AIR_UNITS: Array[String] = ["archer", "wizard", "oracle"]
+# Oracle: each hit in a row on the same target burns hotter, up to the maximum.
+const ORACLE_HEAT_STEP: float = 0.25
+const ORACLE_HEAT_MAX: float = 3.0
+# Yeti: runs at a target this far away, then slams everyone around it.
+const YETI_CHARGE_MIN_PX: float = 72.0
+const YETI_CHARGE_MAX_PX: float = 224.0
+const YETI_CHARGE_SEC: float = 2.5
+const YETI_CHARGE_COOLDOWN: float = 12.0
+const YETI_CHARGE_SPEED: float = 2.6
+const YETI_SLAM_RADIUS_PX: float = 52.0
+const YETI_SLAM_DAMAGE_MULT: float = 1.5  # of its normal hit
+const YETI_SLAM_PUSH_PX: float = 32.0
+const YETI_SLAM_STUN_SEC: float = 0.7
+# Treant: roots, healing near trees, a grove where it falls, and fear of fire.
+const TREANT_ROOT_COOLDOWN: float = 10.0
+const TREANT_ROOT_RADIUS_PX: float = 104.0
+const TREANT_ROOT_TARGETS: int = 4
+const TREANT_ROOT_SEC: float = 2.5
+const TREANT_HEAL_PER_SEC: int = 5
+const TREANT_FIRE_MULT: float = 1.5
+const TREANT_SPROUTS: int = 3
+
+# ─── WILD FACTION ───
+# Ambush (swordsman): standing still among trees hides it from every rival
+# until one comes close; the first strike out of hiding hits harder.
+const AMBUSH_STILL_SEC: float = 1.5
+const AMBUSH_COVER_CELLS: int = 2  # trees this close count as cover...
+const AMBUSH_COVER_TREES: int = 2  # ...and it takes this many, none on fire
+const AMBUSH_REVEAL_PX: float = 64.0
+const AMBUSH_STRIKE_SEC: float = 5.0  # how long after leaving cover the bonus lasts
+const AMBUSH_DAMAGE_MULT: float = 1.75
+# Poison (archer, and the dragon's breath): damage over time. A poisoned unit
+# neither regenerates nor can be mended.
+const POISON_TICK_SEC: float = 1.0
+const POISON_ARROW_DPS: float = 2.0
+const POISON_ARROW_SEC: float = 4.0
+const POISON_BREATH_DPS: float = 5.0
+const POISON_BREATH_SEC: float = 5.0
+# Mend (wizard): heals the worst wounded allies around it.
+const MEND_INTERVAL_SEC: float = 3.0
+const MEND_RADIUS_PX: float = 128.0
+const MEND_TARGETS: int = 3
+const MEND_HP: int = 12
+# A stump within range of a Wild lumber camp grows back after this long.
+const CAMP_REPLANT_SEC: float = 120.0
+
 # ─── LUMBER CAMP ───
 # Costs gold, never timber, so a side can always get back into the wood.
 const LUMBER_CAMP_COST: int = 150
@@ -127,6 +188,10 @@ const FIGHTER_UPGRADE_COSTS: Dictionary = {
 	"archer": { 2: 500, 3: 1500 },
 	"wizard": { 2: 600, 3: 1800 },
 	"dragon": { 2: 800, 3: 2400 },
+	"oracle": { 2: 600, 3: 1800 },
+	"yeti": { 2: 700, 3: 2100 },
+	"steambot": { 2: 600, 3: 1800 },
+	"treant": { 2: 650, 3: 1950 },
 }
 const FIGHTER_UPGRADES: Dictionary = {
 	"swordsman": {
@@ -148,6 +213,26 @@ const FIGHTER_UPGRADES: Dictionary = {
 		1: { "hp": 120, "damage": 45.0 },
 		2: { "hp": 155, "damage": 56.0 },
 		3: { "hp": 200, "damage": 70.0 },
+	},
+	"oracle": {
+		1: { "hp": 120, "damage": 7.0 },
+		2: { "hp": 155, "damage": 9.0 },
+		3: { "hp": 195, "damage": 11.0 },
+	},
+	"yeti": {
+		1: { "hp": 440, "damage": 24.0 },
+		2: { "hp": 570, "damage": 30.0 },
+		3: { "hp": 720, "damage": 37.5 },
+	},
+	"steambot": {
+		1: { "hp": 90, "damage": 54.0 },
+		2: { "hp": 115, "damage": 67.5 },
+		3: { "hp": 145, "damage": 84.0 },
+	},
+	"treant": {
+		1: { "hp": 400, "damage": 18.0 },
+		2: { "hp": 520, "damage": 22.5 },
+		3: { "hp": 650, "damage": 28.0 },
 	},
 }
 
@@ -172,6 +257,7 @@ const VISION_ENGINEER: int = 6
 # Crawlers live underground: their lamp lights the mine like a miner's
 # (slightly farther — raiding is their job), and only the layer they are on.
 const VISION_CRAWLER: int = 4
+const VISION_SIGNATURE: Dictionary = { "oracle": 10, "yeti": 8, "steambot": 8, "treant": 8 }
 const VISION_BUILDING: int = 6
 # Surface sight around a team's own mine entry (the portal is crewed and lit),
 # so the shaft mouth never sits in the dark between the base and midfield.
@@ -982,8 +1068,9 @@ const RIVAL_SWITCH_MARGIN: float = 0.15    # the other one must score this much 
 const RIVAL_WEIGHT_STRENGTH: float = 1.0   # share of the fighters seen
 const RIVAL_WEIGHT_WEAK_KEEP: float = 0.8  # share of the keep's hit points gone
 const RIVAL_WEIGHT_REVENGE: float = 0.5    # share of the damage we took lately
+const RIVAL_WEIGHT_FAR: float = 0.4        # per extra length of march, next to the nearest rival's
 const RIVAL_WEIGHT_DOGPILE: float = 0.6    # share of the other rival's army at its gates
-const RIVAL_LEADER_SHARE: float = 0.65     # this strong: no mercy, dogpile or not
+const RIVAL_LEADER_LEAD: float = 1.3       # this many times an even share: no mercy, dogpile or not
 const RIVAL_STRENGTH_FADE: float = 0.99    # per second without a look at the army
 const RIVAL_SIEGE_MIN_UNITS: int = 3
 const RIVAL_GRUDGE_SEC: float = 60.0       # damage counts for revenge about this long
@@ -1000,20 +1087,23 @@ const GRID_X_MAX: int = 70
 const GRID_Y_MIN: int = 0
 const GRID_Y_MAX: int = 21
 
-# ─── ROUND MAP (three sides, RoundMap) ───
-# A round valley with three keeps in a triangle around a crater. Distances are
-# in cells; walks are measured along the path a unit really takes.
-const ROUND_X_MAX: int = 66            # the board spans -66..66
-const ROUND_ROWS: int = 104            # surface rows
+# ─── ROUND MAP (three or four sides, RoundMap) ───
+# A round valley with the keeps in a triangle or a square around a crater.
+# Distances are in cells; walks are measured along the path a unit really takes.
+## By number of sides. The board spans -x_max..x_max and `rows` of surface, `rim`
+## is the valley's radius, `keep_walk` the way to a neighbour's keep. The longest
+## walk may exceed the shortest by `max_spread`: every gate faces the same way, so
+## in a square a march north is up to three cells shorter than the one back.
+const ROUND_BOARDS: Dictionary = {
+	3: { "x_max": 66, "rows": 104, "middle": Vector2i(0, -53), "rim": 46.0, "keep_walk": 66.0, "max_spread": 0.04 },
+	4: { "x_max": 73, "rows": 116, "middle": Vector2i(0, -59), "rim": 52.0, "keep_walk": 62.0, "max_spread": 0.055 },
+}
 const ROUND_BOTTOM: int = 24           # mines down to row 21, then rock, then the ring tunnel
-const ROUND_RIM: float = 46.0          # valley radius
 const ROUND_RIM_WOBBLE: float = 2.4    # how far the mountains push in or out
-const ROUND_KEEP_WALK: float = 66.0    # keep to keep
 const ROUND_MINE_WALK := Vector2(8.0, 13.0)  # keep to own mine, rolled per map
 const ROUND_GROVE_WALK: float = 8.0    # keep to the first tree of the home grove
-const ROUND_MAX_SPREAD: float = 0.04   # longest walk may exceed the shortest by this
 const ROUND_HOME_TREES: int = 14
-const ROUND_BORDER_TREES: int = 40     # one forest between each pair of keeps
+const ROUND_BORDER_TREES: int = 40     # one forest between two neighbours
 const ROUND_CRATER_TREES: int = 3      # per side
 ## Gold rocks in the crater, per side. They run out. The gold lies loose, so a
 ## bag holds several times what it does in the mine: that is what makes the
@@ -1022,7 +1112,7 @@ const ROUND_CRATER_GOLD: int = 3
 const ROUND_CRATER_GOLD_COIN: int = 180
 const ROUND_CRATER_GOLD_HP: int = 240
 const ROUND_CRATER_GOLD_BAGS: int = 3
-## Three-faction matches only: gold delivered at the keep, times this. They last
+## Matches with three sides or more: gold delivered at the keep, times this. They last
 ## long enough for Brute's thin economy to lose them.
 const ROUND_FACTION_INCOME: Dictionary = { "brute": 1.2 }
 const ROUND_CRATER_RADIUS: float = 7.0
@@ -1106,6 +1196,8 @@ const ENEMY_WAVE_PEEL_FRACTION: float = 0.6
 # Pickets per smarts tier (index = tier 0..5).
 const ENEMY_PICKET_COUNT: Array[int] = [0, 1, 2, 3, 3, 4]
 # Fighters kept at home before any picket is posted.
+# Wild looks this far around a post for trees to hide its sentry in.
+const ENEMY_AMBUSH_SEARCH_CELLS: int = 9
 const ENEMY_PICKET_HOME_GUARD: int = 2
 # Post line as a fraction of the base->midfield distance.
 const ENEMY_PICKET_DEPTH: float = 0.55
@@ -1198,7 +1290,8 @@ const ELITE_HARASS_INTERVAL_MULT: float = 0.7
 #           first) and pincer waves that split over the band's top and bottom
 #           lanes before converging on the base.
 const ELITE_TIER_COORDINATED: int = 4
-const ELITE_FOCUS_PRIORITY: Dictionary = { "wizard": 3.0, "engineer": 2.5, "archer": 2.0, "dragon": 2.0, "swordsman": 1.0 }
+const ELITE_FOCUS_PRIORITY: Dictionary = { "wizard": 3.0, "engineer": 2.5, "archer": 2.0, "dragon": 2.0, "swordsman": 1.0,
+	"oracle": 3.0, "steambot": 3.0, "yeti": 1.5, "treant": 1.5 }
 const ELITE_PINCER_MIN_MARCHERS: int = 6
 const ELITE_PINCER_LANE_ROWS: int = 7  # flank waypoint offset from the base's row
 const ELITE_PINCER_STANDOFF_COLS: int = 9  # flank waypoints sit this far in front of the base
@@ -1304,6 +1397,7 @@ const INPUT_TRAIN_DRAGON: StringName = &"train_dragon"
 const INPUT_TRAIN_PIGEON: StringName = &"train_pigeon"
 const INPUT_TRAIN_ENGINEER: StringName = &"train_engineer"
 const INPUT_TRAIN_CRAWLER: StringName = &"train_crawler"
+const INPUT_TRAIN_SIGNATURE: StringName = &"train_signature"
 const INPUT_TOGGLE_VIEW: StringName = &"toggle_view"
 const INPUT_TOGGLE_RESEARCH: StringName = &"toggle_research"
 const INPUT_KILL_UNITS: StringName = &"kill_units"
@@ -1331,6 +1425,7 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "train_pigeon", "label": "Train Pigeon"},
 	{"action": "train_engineer", "label": "Train Engineer"},
 	{"action": "train_crawler", "label": "Train Crawler"},
+	{"action": "train_signature", "label": "Train Faction Unit"},
 	{"action": "select_all", "label": "Select All"},
 	{"action": "select_miners", "label": "Select Miners"},
 	{"action": "select_idle_miners", "label": "Select Idle Miners"},
@@ -1459,6 +1554,7 @@ const FP_SWAP_COMBAT_LOCK: float = 4.0
 const FP_BOUNTY: Dictionary = {
 	"miner": 3, "engineer": 4, "pigeon": 2, "crawler": 6,
 	"swordsman": 5, "archer": 7, "wizard": 12, "dragon": 25,
+	"oracle": 13, "yeti": 18, "steambot": 14, "treant": 15,
 }
 const FP_STRUCTURE_BOUNTY: int = 20
 const FP_SIEGE_COIN_PER_DAMAGE: float = 0.05

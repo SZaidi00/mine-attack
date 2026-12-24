@@ -497,7 +497,7 @@ func _update_build_menu() -> void:
 				else:
 					state = _CardState.AVAILABLE
 			"lumber_camp":
-				cost = hud._Constants.LUMBER_CAMP_COST
+				cost = FactionManager.get_structure_cost(team, "lumber_camp")
 				count = LumberCamp.of_team(hud.get_tree(), team).size()
 				max_count = hud._Constants.LUMBER_CAMP_MAX_COUNT
 				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)

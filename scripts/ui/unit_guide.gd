@@ -10,6 +10,18 @@ const Tokens = preload("res://scripts/ui/ui_theme_tokens.gd")
 const UNITS: Array[String] = ["miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler"]
 
 
+## Every unit the player can train, plus the ones only rivals bring.
+static func units() -> Array[String]:
+	var own: String = FactionManager.get_signature_unit(GameManager.Team.PLAYER)
+	var all: Array[String] = UNITS.duplicate()
+	if own != "":
+		all.append(own)
+	for id: String in Constants.SIGNATURE_UNITS:
+		if id != own:
+			all.append(id)
+	return all
+
+
 static func create() -> Control:
 	var root := Control.new()
 	root.name = "UnitGuide"
@@ -67,7 +79,7 @@ static func create() -> Control:
 static func _fill(grid: GridContainer) -> void:
 	for child in grid.get_children():
 		child.free()
-	for id: String in UNITS:
+	for id: String in units():
 		var panel := PanelContainer.new()
 		panel.name = id.capitalize()
 		panel.add_theme_stylebox_override("panel", Tokens.make_recessed_panel_style())
@@ -81,7 +93,7 @@ static func _fill(grid: GridContainer) -> void:
 		panel.add_child(margin)
 		margin.add_child(row)
 		var icon := TextureRect.new()
-		icon.texture = UnitCard.ICONS[id] if UnitCard.ICONS.has(id) else HUDMenus.pigeon_icon()
+		icon.texture = UnitCard.icon(id)
 		icon.custom_minimum_size = Vector2(48, 48)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

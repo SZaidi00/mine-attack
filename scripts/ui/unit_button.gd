@@ -53,6 +53,17 @@ func _ready() -> void:
 		building.queue_changed.connect(_on_queue_changed)
 
 
+## Shows another unit on this button (the signature unit of the faction played).
+func set_unit(id: String) -> void:
+	unit_id = id
+	_icon.texture = UnitCard.icon(id)
+	_name_label.text = id.capitalize()
+	_styled = -1
+	_update_display()
+	_update_state()
+	_update_counts()
+
+
 func _refresh_controller() -> void:
 	if player_controller:
 		_pc = get_node_or_null(player_controller) as PlayerController
@@ -146,8 +157,8 @@ func _update_state() -> void:
 	var cost: int = _train_cost()
 	var broke: bool = EconomyManager.get_coin(GameManager.Team.PLAYER) < cost
 	_problem = ""
-	if EconomyManager.get_population(GameManager.Team.PLAYER) >= _Constants.MAX_UNITS:
-		_problem = "Population full (%d/%d)" % [EconomyManager.get_population(GameManager.Team.PLAYER), _Constants.MAX_UNITS]
+	if EconomyManager.get_population(GameManager.Team.PLAYER) >= GameManager.unit_limit():
+		_problem = "Population full (%d/%d)" % [EconomyManager.get_population(GameManager.Team.PLAYER), GameManager.unit_limit()]
 	elif broke:
 		_problem = "Not enough gold (%d needed)" % cost
 	elif _get_player_building() == null:
@@ -171,7 +182,7 @@ func _make_custom_tooltip(_for_text: String) -> Object:
 
 
 func _setup_icon() -> void:
-	_icon.texture = UnitCard.ICONS.get(unit_id)
+	_icon.texture = UnitCard.icon(unit_id)
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.position = Vector2(6, 18)

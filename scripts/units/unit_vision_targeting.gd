@@ -30,7 +30,7 @@ func get_vision_radius() -> int:
 			return Constants.VISION_ENGINEER
 		"crawler":
 			return Constants.VISION_CRAWLER
-	return 0
+	return Constants.VISION_SIGNATURE.get(unit.data.id, 0)
 
 
 ## Which layer(s) this unit's lamp lights (Revamp Phase 1): miners only
@@ -126,7 +126,7 @@ func _find_auto_attack_target():
 				continue
 			# Fog of War: cannot auto-attack what the team cannot see
 			# (Longbow archers blind-fire past this, Revamp Phase 6).
-			if not blind_fire and not _team_can_see(u.global_position):
+			if u.concealed or not blind_fire and not _team_can_see(u.global_position):
 				continue
 			# Midfield rule: no auto-engaging surface targets on the
 			# enemy half (see _is_enemy_half). Longbow archers are
@@ -171,7 +171,7 @@ func _find_auto_attack_target():
 			if not unit._combat.can_damage_unit(u):
 				continue
 			# Fog of War: cannot auto-attack what the team cannot see.
-			if not _team_can_see(u.global_position):
+			if not u.is_seen_by(unit.team):
 				continue
 			if GridWorld.layout.mine_owner(unit._grid.world_to_grid(u.global_position)) != unit.team:
 				continue
@@ -205,7 +205,7 @@ func _find_crawler_target() -> Unit:
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot auto-attack what the team cannot see.
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		best_dist = d
 		best = u
@@ -232,7 +232,7 @@ func _find_rally_target() -> Unit:
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot hunt what the team cannot see.
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		best_dist = d
 		best = u
@@ -291,12 +291,12 @@ func _pick_splash_target(max_dist: float) -> Unit:
 		if not u.data.is_fighter or absf(u.global_position.x - my_x) > max_dist:
 			continue
 		var d2: float = unit.combat_distance_squared_to(u)
-		if d2 > max_d2:
+		if d2 > max_d2 or d2 < unit.data.min_range * unit.data.min_range:
 			continue
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot target what the team cannot see.
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		# Midfield rule: no auto-engaging surface targets on the enemy half.
 		if not u.is_underground and _is_enemy_half(u.global_position):
@@ -312,22 +312,26 @@ func _pick_splash_target(max_dist: float) -> Unit:
 ## Nearest enemy melee fighter (attack_range <= 35) within max_dist on the
 ## same layer. Ranged units kite away from it even while shooting something
 ## else, so melee never closes for free.
+## Every ranged unit in a fight asks this every frame, so it only looks at the
+## squares around itself (melee fighters walk: their feet are their aim point).
 func _nearest_melee_threat(max_dist: float) -> Unit:
 	var best: Unit = null
 	var best_d2: float = max_dist * max_dist
-	var my_x: float = unit.global_position.x
-	for u in Unit.foes(unit.get_tree(), unit.team):
-		if absf(u.global_position.x - my_x) > max_dist or u._state == Unit.State.DEAD:
+	var my_pos: Vector2 = unit.get_combat_position()
+	# A little wider than the reach: neighbours moved since the frame began.
+	for u: Unit in UnitCrowd.near(unit.get_tree(), my_pos, max_dist + 6.0):
+		if u.team == unit.team:
+			continue
+		# The cheap question first: most of the crowd is not this close.
+		var d2: float = my_pos.distance_squared_to(u.get_combat_position())
+		if d2 > best_d2 or u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter or u.data.attack_range > 35.0:
 			continue
 		if u.is_underground != unit.is_underground:
 			continue
-		var d2: float = unit.combat_distance_squared_to(u)
-		if d2 > best_d2:
-			continue
 		# Fog of War: unseen melee cannot be kited (it also cannot be fought).
-		if not _team_can_see(u.global_position):
+		if not u.is_seen_by(unit.team):
 			continue
 		best_d2 = d2
 		best = u

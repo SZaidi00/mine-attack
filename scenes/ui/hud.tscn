@@ -156,6 +156,13 @@ theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.886275, 0.909804, 0.941176, 1)
 text = "0"
 
+[node name="SignatureCountLabel" type="Label" parent="TopBar/MarginContainer/VBoxContainer/StatsRow/CenterGroup/UnitBreakdown"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.886275, 0.909804, 0.941176, 1)
+text = "0"
+
 [node name="Spacer2" type="Control" parent="TopBar/MarginContainer/VBoxContainer/StatsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -184,7 +191,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.58, 0.639216, 0.721569, 1)
 text = "Enemy: ???"
-tooltip_text = "The enemy faction is hidden until one of your units scouts their base"
+tooltip_text = "The enemy faction is hidden until you see one of its units"
 
 [node name="EnemyHPLabel" type="Label" parent="TopBar/MarginContainer/VBoxContainer/StatsRow/RightGroup"]
 unique_name_in_owner = true
@@ -651,6 +658,55 @@ theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
 text = "8.0s"
 horizontal_alignment = 1
 
+[node name="SignatureButton" type="Button" parent="BottomBar/MarginContainer/VBoxContainer/TrainRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 70)
+layout_mode = 2
+text = "Faction"
+script = ExtResource("2_unit_btn")
+unit_id = "oracle"
+visible = false
+
+[node name="KeyLabel" type="Label" parent="BottomBar/MarginContainer/VBoxContainer/TrainRow/SignatureButton"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 4.0
+offset_right = 22.0
+offset_bottom = 18.0
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
+text = "9"
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="BottomBar/MarginContainer/VBoxContainer/TrainRow/SignatureButton"]
+layout_mode = 0
+offset_left = 42.0
+offset_top = 8.0
+offset_right = 58.0
+offset_bottom = 24.0
+
+[node name="CostLabel" type="Label" parent="BottomBar/MarginContainer/VBoxContainer/TrainRow/SignatureButton"]
+layout_mode = 0
+offset_left = 36.0
+offset_top = 28.0
+offset_right = 64.0
+offset_bottom = 44.0
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.984314, 0.74902, 0.141176, 1)
+text = "120"
+horizontal_alignment = 1
+
+[node name="TimeLabel" type="Label" parent="BottomBar/MarginContainer/VBoxContainer/TrainRow/SignatureButton"]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 46.0
+offset_right = 68.0
+offset_bottom = 62.0
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
+text = "8.0s"
+horizontal_alignment = 1
+
 [node name="CommandRow" type="HBoxContainer" parent="BottomBar/MarginContainer/VBoxContainer"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -685,6 +741,12 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 70)
 layout_mode = 2
 text = "Upgrade\nDragon"
+
+[node name="UpgradeSignatureButton" type="Button" parent="BottomBar/MarginContainer/VBoxContainer/CommandRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 70)
+layout_mode = 2
+text = "Upgrade\nFaction unit"
 
 [node name="AttackButton" type="Button" parent="BottomBar/MarginContainer/VBoxContainer/CommandRow"]
 unique_name_in_owner = true

@@ -47,6 +47,8 @@ var _radio_tick: float = 0.0
 var _seen_waves: Dictionary = {}
 var _keep_alerts: Dictionary = {}
 var _keep_hit_said_at: float = -999.0
+var _front_frame: int = -1
+var _front_point: Vector2 = Vector2.INF
 
 
 func _ready() -> void:
@@ -384,8 +386,8 @@ func _on_phase_changed(level: int) -> void:
 
 func _run_radio() -> void:
 	_announce_wave(commander, "Our wave is marching. Go with them")
-	for path: String in ["/root/Main/AIController", "/root/Main/ThirdCommander"]:
-		var enemy_ai := get_node_or_null(path) as AIController
+	for path: String in ["AIController", "ThirdCommander", "FourthCommander"]:
+		var enemy_ai := get_node_or_null("/root/Main/" + path) as AIController
 		if enemy_ai != null and GameManager.rival_of(enemy_ai.team) == GameManager.Team.PLAYER \
 				and _enemy_wave_in_sight(enemy_ai.team):
 			_announce_wave(enemy_ai, "Enemy wave coming in. Hold the line")
@@ -435,7 +437,16 @@ func _enemy_wave_in_sight(team: GameManager.Team) -> bool:
 
 ## The liveliest spot on the surface, for the spectator camera and the
 ## "front" marker: halfway between the closest pair of opposing fighters.
+## Asked more than once a frame, so the answer is kept until the next one.
 func front_point() -> Vector2:
+	var frame: int = Engine.get_process_frames()
+	if frame != _front_frame:
+		_front_frame = frame
+		_front_point = _find_front_point()
+	return _front_point
+
+
+func _find_front_point() -> Vector2:
 	var best := Vector2.INF
 	var best_d: float = INF
 	var ours: Array = []

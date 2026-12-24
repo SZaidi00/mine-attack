@@ -2,6 +2,10 @@
 
 [ext_resource type="Script" uid="uid://csqfeip6fouko" path="res://scripts/resources/faction_data.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://c016wxnk5kim4" path="res://frost_mines_assets/icons/faction_brute.png" id="2"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_miner.png" id="look_miner"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_swordsman.png" id="look_swordsman"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_wizard.png" id="look_wizard"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_dragon.png" id="look_dragon"]
 
 [resource]
 script = ExtResource("1")
@@ -10,7 +14,28 @@ faction_name = "Brute"
 description = "Raw combat power. Tanky units, slow economy."
 icon = ExtResource("2")
 menu_color = Color(0.93, 0.42, 0.11, 1)
-highlights = Array[String](["Swordsmen +30% HP, Berserk rage when wounded", "Miners fight back when attacked", "Miners mine 15% slower, carry 2 less"])
+highlights = Array[String](["Swordsmen +30% HP, Berserk rage when wounded", "Miners fight back when attacked", "Miners mine 15% slower, carry 2 less", "Signature unit: Yeti, charges and breaks walls"])
+unit_notes = {
+"archer": "Heavy Bolt: slows whoever it hits.",
+"dragon": "Crush: its breath stuns for half a second.",
+"yeti": "Charge: runs at its target, then throws back and stuns everyone around it.",
+"miner": "Hits back when attacked.",
+"swordsman": "Berserk: attacks 40% faster when badly wounded.",
+"wizard": "Fortify: its fireballs hit a wider area."
+}
+unit_names = {
+"dragon": "Ram Dragon",
+"miner": "Yeti Cub",
+"swordsman": "Polar Bear",
+"wizard": "Troll Shaman"
+}
+unit_icons = {
+"dragon": ExtResource("look_dragon"),
+"miner": ExtResource("look_miner"),
+"swordsman": ExtResource("look_swordsman"),
+"wizard": ExtResource("look_wizard")
+}
+signature_unit = "yeti"
 swordsman_hp_mult = 1.3
 swordsman_dmg_mult = 1.1
 archer_hp_mult = 1.2

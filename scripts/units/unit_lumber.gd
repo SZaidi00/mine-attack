@@ -23,7 +23,7 @@ func _init(u: Unit) -> void:
 
 
 func capacity() -> int:
-	return _stats().carry
+	return int(_stats().carry) + (unit._faction.miner_timber_bonus if unit._faction != null else 0)
 
 
 func _stats() -> Dictionary:
@@ -124,7 +124,8 @@ func process_chop(delta: float) -> void:
 		unit._release_claim()
 		unit._set_state(Unit.State.IDLE, "camp lost")
 		return
-	_chop_progress += float(_stats().chop_per_sec) / Constants.LOGGER_SWINGS_PER_SEC
+	var pace: float = unit._faction.miner_chop_mult if unit._faction != null else 1.0
+	_chop_progress += float(_stats().chop_per_sec) * pace / Constants.LOGGER_SWINGS_PER_SEC
 	var amount: int = mini(floori(_chop_progress), capacity() - unit.carried_timber)
 	_chop_progress -= floorf(_chop_progress)
 	unit.carried_timber += forest.chop(cell, amount)

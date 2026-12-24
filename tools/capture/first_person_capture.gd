@@ -36,7 +36,7 @@ func _ready() -> void:
 	GameManager.set_first_person_mode(true)
 	GameManager.set_endless_mode(false)
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
-	GameManager.set_world_profile_request("round" if "--round" in args else "wide")
+	GameManager.set_world_profile_request("round" if "--round" in args or "--four" in args else "wide", 4 if "--four" in args else 3)
 	GameManager.set_random_layout_request(true)
 	GameManager.set_map_seed(pinned)
 	FactionManager.set_player_faction("arcane")

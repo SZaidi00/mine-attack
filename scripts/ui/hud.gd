@@ -11,11 +11,7 @@ const MatchGraph = preload("res://scripts/ui/match_graph.gd")
 const CoachingHints = preload("res://scripts/ui/coaching_hints.gd")
 
 const _ICON_COIN: Texture2D = preload("res://frost_mines_assets/icons/icon_coin.png")
-const _ICON_MINER: Texture2D = preload("res://frost_mines_assets/icons/icon_miner.png")
-const _ICON_SWORDSMAN: Texture2D = preload("res://frost_mines_assets/icons/icon_swordsman.png")
 const _ICON_ARCHER: Texture2D = preload("res://frost_mines_assets/icons/icon_archer.png")
-const _ICON_WIZARD: Texture2D = preload("res://frost_mines_assets/icons/icon_wizard.png")
-const _ICON_DRAGON: Texture2D = preload("res://frost_mines_assets/icons/icon_dragon.png")
 const _ICON_HP: Texture2D = preload("res://frost_mines_assets/icons/icon_hp.png")
 const _ICON_ATTACK: Texture2D = preload("res://frost_mines_assets/icons/icon_attack.png")
 const _ICON_LAVA: Texture2D = preload("res://frost_mines_assets/icons/icon_lava.png")
@@ -54,6 +50,9 @@ const _ICON_SNOWSTORM: Texture2D = preload("res://frost_mines_assets/icons/icon_
 	"wizard": %UpgradeWizardButton,
 	"dragon": %UpgradeDragonButton,
 }
+@onready var _signature_button: UnitButton = %SignatureButton
+@onready var _signature_upgrade_button: Button = %UpgradeSignatureButton
+@onready var _signature_count_label: Label = %SignatureCountLabel
 @onready var _attack_button: Button = %AttackButton
 @onready var _defend_button: Button = %DefendButton
 @onready var _garrison_button: Button = %GarrisonButton
@@ -113,6 +112,7 @@ func _init() -> void:
 func _ready() -> void:
 	# Looked up by unit_combat.gd for threat reports without a hard dependency.
 	add_to_group("hud")
+	_setup_signature_unit()
 	# The HUD must keep processing while the tree is paused so the pause menu
 	# stays visible and clickable (the classic pause-menu-pauses-itself bug).
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -203,7 +203,7 @@ func _ready() -> void:
 		player_building.hp_changed.connect(_on_building_hp_changed.bind(player_building))
 		if not player_building.destroyed.is_connected(_on_player_building_destroyed):
 			player_building.destroyed.connect(_on_player_building_destroyed.bind(player_building))
-	_updates.build_third_side_readout()
+	_updates.build_rival_readouts()
 	for keep in get_tree().get_nodes_in_group("buildings"):
 		if keep.get("team") != GameManager.Team.PLAYER:
 			keep.hp_changed.connect(_on_building_hp_changed.bind(keep))
@@ -479,8 +479,8 @@ func _toggle_soft_pause() -> void:
 func _add_stat_icons() -> void:
 	_add_icon_before_label(_coin_label, _ICON_COIN)
 	_add_icon_before_label(_timber_label, HUDMenus.timber_icon())
-	_add_icon_before_label(_miner_level_label, _ICON_MINER)
-	_add_icon_before_label(_unit_count_label, _ICON_SWORDSMAN)
+	_add_icon_before_label(_miner_level_label, UnitCard.icon("miner"))
+	_add_icon_before_label(_unit_count_label, UnitCard.icon("swordsman"))
 	_add_icon_before_label(_player_hp_label, _ICON_HP)
 	_add_icon_before_label(_enemy_hp_label, _ICON_HP)
 
@@ -501,17 +501,31 @@ func _add_icon_before_label(label: Label, texture: Texture2D) -> void:
 	parent.move_child(icon, label.get_index())
 
 
+## The train button, upgrade button and counter of the player's own faction
+## unit. Matches without factions have none.
+func _setup_signature_unit() -> void:
+	var id: String = FactionManager.get_signature_unit(GameManager.Team.PLAYER)
+	for node: Control in [_signature_button, _signature_upgrade_button, _signature_count_label]:
+		node.visible = id != ""
+	if id != "":
+		_signature_button.set_unit(id)
+		_fighter_upgrade_buttons[id] = _signature_upgrade_button
+		_unit_count_labels[id.capitalize()] = _signature_count_label
+
+
 func _add_unit_breakdown_icons() -> void:
 	var icons: Dictionary = {
-		"Miner": _ICON_MINER,
-		"Swordsman": _ICON_SWORDSMAN,
+		"Miner": UnitCard.icon("miner"),
+		"Swordsman": UnitCard.icon("swordsman"),
 		"Archer": _ICON_ARCHER,
-		"Wizard": _ICON_WIZARD,
-		"Dragon": _ICON_DRAGON,
+		"Wizard": UnitCard.icon("wizard"),
+		"Dragon": UnitCard.icon("dragon"),
 		# No sprite asset exists for the pigeon; reuse the build menu's
 		# generated pixel-art bird so the trailing count reads as the pigeon.
 		"Pigeon": HUDMenus.pigeon_icon(),
 	}
+	for id: String in _Constants.SIGNATURE_UNITS:
+		icons[id.capitalize()] = UnitCard.ICONS[id]
 	for unit_name: String in _unit_count_labels:
 		var label: Label = _unit_count_labels[unit_name]
 		if icons.has(unit_name):
@@ -579,7 +593,7 @@ func _on_economy_changed(team: GameManager.Team) -> void:
 	_coin_label.text = "%d" % EconomyManager.get_coin(team)
 	_timber_label.text = "%d" % EconomyManager.get_timber(team)
 	_miner_level_label.text = "L%d" % EconomyManager.get_miner_level(team)
-	_unit_count_label.text = "%d/%d" % [EconomyManager.get_population(team), _Constants.MAX_UNITS]
+	_unit_count_label.text = "%d/%d" % [EconomyManager.get_population(team), GameManager.unit_limit()]
 
 
 func _on_building_hp_changed(current: int, maximum: int, building: Node2D) -> void:
@@ -1095,7 +1109,7 @@ func _build_worker_row() -> void:
 	_job_panel = JobPanel.create(self)
 	column.add_child(_job_panel)
 	_idle_miner_button = Button.new()
-	_idle_miner_button.icon = _ICON_MINER
+	_idle_miner_button.icon = UnitCard.icon("miner")
 	_idle_miner_button.expand_icon = true
 	_idle_miner_button.custom_minimum_size = Vector2(176, 40)
 	_idle_miner_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

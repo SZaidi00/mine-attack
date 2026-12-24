@@ -2,7 +2,7 @@ extends Node
 
 ## PLAYER is always the side the human is on. Which sides are in the match is
 ## `teams`; never assume there are exactly two.
-enum Team { PLAYER, ENEMY, THIRD }
+enum Team { PLAYER, ENEMY, THIRD, FOURTH }
 enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 
 # AI difficulty modifiers, keyed by Difficulty. Fair-play rule (EASY through
@@ -65,11 +65,13 @@ const _AI_OPENER_WEIGHTS: Dictionary = {
 	"brute": { "balanced": 25, "rush": 45, "boom": 10, "turtle": 20 },
 	"arcane": { "balanced": 20, "rush": 15, "boom": 25, "turtle": 40 },
 	"industrial": { "balanced": 25, "rush": 20, "boom": 45, "turtle": 10 },
+	"wild": { "balanced": 35, "rush": 20, "boom": 25, "turtle": 20 },
 }
 
 const COLOR_PLAYER: Color = Color("#3B82F6")
 const COLOR_ENEMY: Color = Color("#B91C1C")
 const COLOR_THIRD: Color = Color("7b3fc4")
+const COLOR_FOURTH: Color = Color("2e9e44")
 const COLOR_ICE: Color = Color("#DCECF5")
 const COLOR_STEEL: Color = Color("#5A6570")
 const COLOR_RUST: Color = Color("#C45C26")
@@ -107,7 +109,7 @@ var ai_opener: String:
 	get: return openers[Team.ENEMY]
 	set(value): openers[Team.ENEMY] = value
 ## Every side's opener; ai_opener and friendly_opener name two of them.
-var openers: Dictionary = {Team.PLAYER: "balanced", Team.ENEMY: "balanced", Team.THIRD: "balanced"}
+var openers: Dictionary = {Team.PLAYER: "balanced", Team.ENEMY: "balanced", Team.THIRD: "balanced", Team.FOURTH: "balanced"}
 # Map seed for the next/current match. -1 means "roll a fresh seed when the
 # match scene loads". A user-typed seed sets map_seed_locked so Play Again
 # replays the same map; unlocked matches re-roll per match (see hud.gd).
@@ -115,7 +117,7 @@ var map_seed: int = -1
 var map_seed_locked: bool = false
 # Launch intent for the next scene load, not per-match state: which world
 # profile the sim applies in main.gd's _enter_tree — "wide" (the 141x32
-# authored 3D mountain valley), "round" (three sides, RoundMap) or "legacy" (the
+# authored 3D mountain valley), "round" (three or four sides, RoundMap) or "legacy" (the
 # 81x1 main-style 2D board). The main
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
@@ -215,8 +217,8 @@ func enemies_of(team: Team) -> Array[Team]:
 	return out
 
 
-## The one opponent an AI marches on and measures itself against. With three
-## sides that is its commander's choice (AIRival).
+## The one opponent an AI marches on and measures itself against. With more than
+## one that is its commander's choice (AIRival).
 func rival_of(team: Team) -> Team:
 	var enemies: Array[Team] = enemies_of(team)
 	if _rivals.get(team, team) in enemies:
@@ -229,18 +231,18 @@ func set_rival(team: Team, rival: Team) -> void:
 
 
 func team_color(team: Team) -> Color:
-	return [COLOR_PLAYER, COLOR_ENEMY, COLOR_THIRD][team]
+	return [COLOR_PLAYER, COLOR_ENEMY, COLOR_THIRD, COLOR_FOURTH][team]
 
 
 ## Whose 2D drawings a side uses. Only two sets exist; every side but the
-## player's looks hostile, and the 3D view recolors the third one.
+## player's looks hostile, and the 3D view recolors the others.
 func art_side(team: Team) -> Team:
 	return Team.PLAYER if team == Team.PLAYER else Team.ENEMY
 
 
 ## Scene-tree group of a side's units, also its key in match logs.
 func team_key(team: Team) -> String:
-	return ["player", "enemy", "third"][team]
+	return ["player", "enemy", "third", "fourth"][team]
 
 
 ## All units hostile to `team`, dead ones included.
@@ -250,6 +252,11 @@ func get_enemy_units(team: Team) -> Array[Node]:
 		if other != team:
 			out.append_array(get_tree().get_nodes_in_group(team_key(other)))
 	return out
+
+
+## How many units one side may have at once.
+func unit_limit() -> int:
+	return Constants.MAX_UNITS if teams.size() < 4 else Constants.MAX_UNITS_FOUR_SIDES
 
 
 ## A fresh dictionary holding `value` for every side; containers are copied.
@@ -441,12 +448,14 @@ func set_random_layout_request(on: bool) -> void:
 	DebugLog.log_command("GameManager", "set_random_layout_request", str(on))
 
 
-func set_world_profile_request(request: String) -> void:
+## `side_count` only matters for "round".
+func set_world_profile_request(request: String, side_count: int = 3) -> void:
 	world_profile_request = request if request in ["legacy", "round"] else "wide"
 	var sides: int = teams.size()
 	teams = [Team.PLAYER, Team.ENEMY]
 	if world_profile_request == "round":
-		teams.append(Team.THIRD)
+		for side in range(2, clampi(side_count, 3, 4)):
+			teams.append(side as Team)
 	if teams.size() != sides:
 		_reset_match_state()  # every manager keeps books per side
 	DebugLog.log_command("GameManager", "set_world_profile_request", world_profile_request)

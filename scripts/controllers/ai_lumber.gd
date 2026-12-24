@@ -16,9 +16,13 @@ func _init(a: AIController) -> void:
 
 
 func _run_lumber() -> void:
-	if _wants_camp() and EconomyManager.can_afford(ai.team, _Constants.LUMBER_CAMP_COST):
+	if _wants_camp() and EconomyManager.can_afford(ai.team, camp_cost()):
 		_build_camp()
 	_assign_loggers()
+
+
+func camp_cost() -> int:
+	return FactionManager.get_structure_cost(ai.team, "lumber_camp")
 
 
 ## True when the commander should put up (or replace) a camp now. The economy's
@@ -47,11 +51,11 @@ func _wood_in_reach(camps: Array[LumberCamp]) -> int:
 
 func _build_camp() -> void:
 	var cell: Vector2i = _pick_camp_cell()
-	if cell == NO_CELL or not EconomyManager.spend_coin(ai.team, _Constants.LUMBER_CAMP_COST):
+	if cell == NO_CELL or not EconomyManager.spend_coin(ai.team, camp_cost()):
 		return
 	var camp: LumberCamp = preload("res://scenes/lumber_camp.tscn").instantiate()
 	camp.team = ai.team
-	camp.total_cost = _Constants.LUMBER_CAMP_COST
+	camp.total_cost = camp_cost()
 	camp.global_position = ai._grid.grid_to_world(cell)
 	ai.get_node("/root/Main/Structures").add_child(camp)
 	DebugLog.log_command("AIController", "build", "lumber camp at %s" % str(cell))

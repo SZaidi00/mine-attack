@@ -27,24 +27,26 @@ func _setup_faction_icons() -> void:
 			_on_faction_identified(team)
 
 
-## The round map's third side gets its own copy of the enemy readout. Both are
-## then told apart by the color of the name.
-func build_third_side_readout() -> void:
+## On the round map every further side gets its own copy of the enemy readout.
+## They are then told apart by the color of the name.
+func build_rival_readouts() -> void:
 	_rival_readouts = {GameManager.Team.ENEMY: [hud._enemy_faction_icon, hud._enemy_faction_label, hud._enemy_hp_label]}
-	if not GameManager.Team.THIRD in GameManager.teams:
-		return
 	var row: Node = hud._enemy_hp_label.get_parent()
-	var copies: Array = []
-	for original: Control in _rival_readouts[GameManager.Team.ENEMY]:
-		var copy: Control = original.duplicate()
-		copy.name = String(original.name).replace("Enemy", "Third")
-		copy.unique_name_in_owner = false
-		copies.append(copy)
-		row.add_child(copy)
-		row.move_child(copy, hud._enemy_hp_label.get_index() + copies.size())
-	copies[2].add_theme_color_override("font_color", UIThemeTokens.team_text_color(GameManager.Team.THIRD))
-	hud._add_icon_before_label(copies[2], hud._ICON_HP)
-	_rival_readouts[GameManager.Team.THIRD] = copies
+	var last: Node = hud._enemy_hp_label
+	for team in GameManager.teams.slice(2):
+		var side: String = ["Third", "Fourth"][team - 2]
+		var copies: Array = []
+		for original: Control in _rival_readouts[GameManager.Team.ENEMY]:
+			var copy: Control = original.duplicate()
+			copy.name = String(original.name).replace("Enemy", side)
+			copy.unique_name_in_owner = false
+			copies.append(copy)
+			row.add_child(copy)
+			row.move_child(copy, last.get_index() + 1)
+			last = copy
+		copies[2].add_theme_color_override("font_color", UIThemeTokens.team_text_color(team))
+		hud._add_icon_before_label(copies[2], hud._ICON_HP)
+		_rival_readouts[team] = copies
 
 
 func show_rival_hp(team: GameManager.Team, hp: int) -> void:
@@ -57,10 +59,10 @@ func _on_faction_identified(team: GameManager.Team) -> void:
 		return
 	var icon: TextureRect = _rival_readouts[team][0]
 	var label: Label = _rival_readouts[team][1]
-	var two_rivals: bool = GameManager.teams.size() > 2
+	var many_rivals: bool = GameManager.teams.size() > 2
 	var faction: FactionData = FactionManager.get_faction(team)
 	icon.visible = false
-	if two_rivals:
+	if many_rivals:
 		label.text = UIThemeTokens.rival_name(team)
 		label.add_theme_color_override("font_color", UIThemeTokens.team_text_color(team))
 	if faction == null or not FactionManager.is_faction_identified(team):
@@ -68,7 +70,7 @@ func _on_faction_identified(team: GameManager.Team) -> void:
 	icon.texture = faction.icon
 	icon.visible = faction.icon != null
 	label.tooltip_text = faction.description
-	if not two_rivals:
+	if not many_rivals:
 		label.text = "Enemy: %s" % faction.faction_name
 		label.add_theme_color_override("font_color", faction.menu_color)
 
@@ -212,7 +214,9 @@ func _refund_text(structures: Array) -> String:
 
 
 func _update_unit_breakdown() -> void:
-	var counts: Dictionary = { "Miner": 0, "Swordsman": 0, "Archer": 0, "Wizard": 0, "Dragon": 0, "Pigeon": 0, "Engineer": 0, "Crawler": 0 }
+	var counts: Dictionary = {}
+	for unit_name: String in hud._unit_count_labels:
+		counts[unit_name] = 0
 	for unit in hud.get_tree().get_nodes_in_group("player"):
 		var data = unit.get("data")
 		if data == null:

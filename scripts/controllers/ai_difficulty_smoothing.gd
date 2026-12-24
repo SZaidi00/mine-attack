@@ -19,9 +19,6 @@ extends RefCounted
 
 const _Constants = preload("res://scripts/autoload/constants.gd")
 
-# Believed-enemy unit ids that count as army strength (matches data.is_fighter).
-const _FIGHTER_IDS: Array = ["swordsman", "archer", "wizard", "dragon"]
-
 var ai: AIController
 
 # Consecutive same-direction verdicts: positive = ahead streak, negative =
@@ -50,7 +47,7 @@ func _run_smoothing() -> void:
 	var believed_fighters: int = 0
 	var believed: Dictionary = AIBeliefSystem.get_believed_enemy_army(ai.team)
 	for unit_id in believed:
-		if unit_id in _FIGHTER_IDS:
+		if _Constants.FIGHTER_UPGRADES.has(unit_id):
 			believed_fighters += int(believed[unit_id])
 	if believed_fighters <= 0:
 		if own_fighters > 0:

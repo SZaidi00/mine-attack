@@ -87,6 +87,8 @@ func _ready() -> void:
 	_resources["dragon"] = preload("res://scripts/resources/units/dragon.tres")
 	_resources["engineer"] = preload("res://scripts/resources/units/engineer.tres")
 	_resources["crawler"] = preload("res://scripts/resources/units/crawler.tres")
+	for id: String in Constants.SIGNATURE_UNITS:
+		_resources[id] = UnitCard.data_for(id)
 	_mark_footprint_solid()
 	_add_deposit_point()
 	_connect_view_mode()
@@ -231,9 +233,7 @@ func _process(delta: float) -> void:
 			modulate = Color(0.3, 0.3, 0.33, 1.0)
 		else:
 			visible = false
-	# Revamp Phase 2/8: an opposing unit within 8 cells identifies this
-	# building's hidden faction — player scouts reveal the enemy faction, AI
-	# scouts reveal the player's (icon appears next to the HP bar and HUD).
+	# Who has worked out this side's faction yet (icon next to the HP bar and HUD)?
 	if not _known_to_all_rivals():
 		_identify_accum += delta
 		if _identify_accum >= 0.5:
@@ -430,6 +430,9 @@ func _rebuild_rally_markers() -> void:
 func queue_unit(unit_id: String) -> bool:
 	if not _resources.has(unit_id):
 		DebugLog.log_reject("Building %d" % get_instance_id(), "queue_unit", "unknown unit_id " + unit_id)
+		return false
+	if Constants.SIGNATURE_UNITS.has(unit_id) and FactionManager.get_signature_unit(team) != unit_id:
+		DebugLog.log_reject("Building %d" % get_instance_id(), "queue_unit", "another faction's unit " + unit_id)
 		return false
 	var data: UnitData = _resources[unit_id]
 	var cost: int = get_train_cost(unit_id)
@@ -712,10 +715,18 @@ func _known_to_all_rivals() -> bool:
 	return true
 
 
-## Revamp Phase 2/8: a faction stays hidden until any OPPOSING unit gets
-## within IDENTIFY_RANGE_CELLS of this building (scouting works both ways:
-## player units identify the enemy faction, AI units identify the player's).
+## A faction stays hidden from a rival until that rival sees one of its units,
+## which look like nobody else's, or gets a unit within IDENTIFY_RANGE_CELLS of
+## this building. Works for and against everybody.
 func _check_faction_identified() -> void:
+	for side in GameManager.enemies_of(team):
+		if FactionManager.is_faction_identified(team, side):
+			continue
+		for own in Unit.foes(get_tree(), side):
+			if own.team == team and own._state != Unit.State.DEAD and own.is_seen_by(side):
+				FactionManager.identify_faction(team, side)
+				queue_redraw()
+				break
 	var range_px: float = FactionManager.IDENTIFY_RANGE_CELLS * GridWorld.CELL_SIZE
 	for unit in GameManager.get_enemy_units(team):
 		if unit is Unit and not FactionManager.is_faction_identified(team, unit.team) \

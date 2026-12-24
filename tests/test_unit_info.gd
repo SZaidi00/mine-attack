@@ -51,14 +51,14 @@ func _assert_card_matches_unit(id: String, context: String) -> void:
 
 
 func test_card_numbers_match_the_unit_in_the_field() -> void:
-	for faction: String in ["", "arcane", "brute", "industrial"]:
+	for faction: String in [""] + FactionManager.FACTIONS.keys():
 		FactionManager.player_faction_id = faction
 		for level in [1, 3]:
 			EconomyManager.reset()
 			EconomyManager._miner_level[PLAYER] = level
 			for id: String in Constants.FIGHTER_UPGRADES:
 				EconomyManager._fighter_levels[PLAYER][id] = level
-			for id: String in UnitGuide.UNITS:
+			for id: String in UnitGuide.units():
 				_assert_card_matches_unit(id, "%s level %d" % [faction, level])
 
 
@@ -68,7 +68,7 @@ func test_flyer_tips_match_the_damage_rules() -> void:
 	dragon.team = GameManager.Team.ENEMY
 	_main.get_node("Units").add_child(dragon)
 	var can_hit: Array[String] = []
-	for id: String in UnitGuide.UNITS:
+	for id: String in UnitGuide.units():
 		var unit: Unit = load("res://scenes/unit.tscn").instantiate()
 		unit.data = UnitCard.data_for(id).duplicate(true)
 		unit.team = PLAYER
@@ -77,7 +77,7 @@ func test_flyer_tips_match_the_damage_rules() -> void:
 			can_hit.append(id)
 		unit.free()
 	dragon.free()
-	assert_eq(can_hit, ["archer", "wizard"] as Array[String], "the dragon card names exactly these two")
+	assert_eq(can_hit, ["archer", "wizard", "oracle"] as Array[String], "the dragon card names exactly these three")
 
 
 func test_button_shows_name_price_and_count() -> void:
@@ -102,7 +102,7 @@ func test_button_explains_why_it_is_disabled() -> void:
 
 
 func test_hover_card_and_guide_describe_every_unit() -> void:
-	for id: String in UnitGuide.UNITS:
+	for id: String in UnitGuide.units():
 		assert_true(UnitCard.ROLES.has(id), "%s has a purpose line" % id)
 	var card: Control = _button("crawler")._make_custom_tooltip("")
 	assert_string_contains(_all_text(card), UnitCard.ROLES["crawler"])
@@ -112,7 +112,7 @@ func test_hover_card_and_guide_describe_every_unit() -> void:
 	var hud: Node = _main.get_node("UI/HUD")
 	var guide: Control = hud._menus._unit_guide
 	guide.visible = true
-	assert_eq(guide.find_child("Units", true, false).get_child_count(), UnitGuide.UNITS.size())
+	assert_eq(guide.find_child("Units", true, false).get_child_count(), UnitGuide.UNITS.size() + Constants.SIGNATURE_UNITS.size())
 	assert_true(guide.is_visible_in_tree())
 	get_tree().paused = false
 	await wait_process_frames(3)
