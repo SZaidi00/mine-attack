@@ -11,7 +11,7 @@ new faction, Wild, that lives off the forests. It builds on
 3. **Signature units**: one per faction, and a look of its own for every
    faction's miner, swordsman, wizard and dragon. Built.
 4. **Balance**: 1v1, three sides, four sides.
-5. **Performance** on a real Mac, 300 units on the field plus one player on foot.
+5. **Performance** on a real Mac, 400 units on the field plus one player on foot.
 
 People playing against each other is not part of this. It needs networking, and
 much of the game assumes one human on the blue side.
@@ -29,8 +29,8 @@ and four mines side by side underground with a tunnel that joins the outer two.
   `tools/round_map_check.tscn -- 0 180 4`.
 - The board is a little larger (147 by 116 cells on the surface, up from 133 by
   104), each mine a little narrower (32 columns, down from 39).
-- A side may have 75 units, not 100 (`Constants.MAX_UNITS_FOUR_SIDES`), so that
-  the total stays at 300. To be raised if performance allows.
+- A side may have 100 units, as in every other match, so 400 in total
+  (`Constants.MAX_UNITS_FOUR_SIDES`). It was 75 at first, for speed.
 
 ## Wild
 

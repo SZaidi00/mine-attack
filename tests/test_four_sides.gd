@@ -95,7 +95,7 @@ func test_four_equal_mines_in_a_ring_of_walls() -> void:
 	assert_eq(_map.surface_gold().size(), 4 * Constants.ROUND_CRATER_GOLD)
 
 
-func test_armies_are_smaller() -> void:
+func test_a_side_fills_up_to_its_limit() -> void:
 	assert_eq(GameManager.unit_limit(), Constants.MAX_UNITS_FOUR_SIDES)
 	var free: int = GameManager.unit_limit() - EconomyManager.get_population(FOURTH)
 	assert_true(EconomyManager.can_add_population(FOURTH, free))
