@@ -13,6 +13,20 @@ func _init(p: PlayerController) -> void:
 	pc = p
 
 
+## Online the host's answer takes a moment. Until then a miner that was just
+## given a job must not be picked again by the next click.
+const _ANSWER_MSEC: int = 1000
+var _asked: Dictionary = {}  # unit instance id -> when
+
+
+func _not_asked(units: Array[Unit]) -> Array[Unit]:
+	if not GameManager.is_replica:
+		return units
+	var now: int = Time.get_ticks_msec()
+	return units.filter(func(unit: Unit) -> bool:
+		return now - int(_asked.get(unit.get_instance_id(), -_ANSWER_MSEC)) >= _ANSWER_MSEC)
+
+
 ## Living miners doing a job, the player's own body excluded.
 func on_job(job: Unit.Job) -> Array[Unit]:
 	var found: Array[Unit] = []
@@ -27,9 +41,9 @@ func on_job(job: Unit.Job) -> Array[Unit]:
 ## job. Returns why not ("" when someone went).
 func add_to(job: Unit.Job) -> String:
 	var other: Unit.Job = Unit.Job.TIMBER if job == Unit.Job.MINE else Unit.Job.MINE
-	var pool: Array[Unit] = on_job(Unit.Job.NONE)
+	var pool: Array[Unit] = _not_asked(on_job(Unit.Job.NONE))
 	if pool.is_empty():
-		pool = on_job(other)
+		pool = _not_asked(on_job(other))
 	if job == Unit.Job.TIMBER:
 		var why: String = timber_problem()
 		if why != "":
@@ -44,17 +58,19 @@ func add_to(job: Unit.Job) -> String:
 
 ## Minus button: the emptiest worker stops and waits by the base.
 func remove_from(job: Unit.Job) -> void:
-	var pool: Array[Unit] = on_job(job)
+	var pool: Array[Unit] = _not_asked(on_job(job))
 	if pool.is_empty():
 		return
 	pool.sort_custom(func(a: Unit, b: Unit) -> bool:
 		return a.carried_coin + a.carried_timber < b.carried_coin + b.carried_timber)
+	_asked[pool[0].get_instance_id()] = Time.get_ticks_msec()
 	pc._commands._order([pool[0]], {"do": "leave_job"})
 
 
 func send(unit: Unit, job: Unit.Job) -> bool:
 	if job == Unit.Job.TIMBER and unit._lumber.find_tree() == UnitLumber.NO_CELL:
 		return false
+	_asked[unit.get_instance_id()] = Time.get_ticks_msec()
 	pc._commands._order([unit], {"do": "send_job", "job": int(job)})
 	return true
 

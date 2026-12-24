@@ -748,8 +748,6 @@ static func local_summary(summary: Dictionary, side: int) -> Dictionary:
 func back_to_room() -> void:
 	if link == null or phase != Phase.OVER:
 		leave_room()
-		if not in_match():
-			_to_menu()
 		return
 	if hosting:
 		for peer: int in _players:

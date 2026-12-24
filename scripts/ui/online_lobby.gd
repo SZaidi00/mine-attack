@@ -37,7 +37,7 @@ static func create() -> OnlineLobby:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.035, 0.06, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -206,7 +206,13 @@ func _build_seat(seat: int) -> void:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", Tokens.make_recessed_panel_style())
 	_room.add_child(panel)
-	var row := _row(panel)
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 14)
+	for side: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 5)
+	panel.add_child(margin)
+	var row := _row(margin)
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var who := _label(row, "", 18)
 	who.custom_minimum_size = Vector2(230, 0)
@@ -280,8 +286,9 @@ func _refresh_seat(seat: int) -> void:
 	var mine: bool = seat == Net.my_slot
 	parts.who.text = slot.name + ("  (you)" if mine else "") if human else ("AI commander" if slot.kind == "ai" else "Free seat")
 	parts.who.add_theme_color_override("font_color", Tokens.COLOR_TEXT_PRIMARY if slot.kind != "empty" else Tokens.COLOR_TEXT_DIM)
-	parts.kind.visible = not human
-	parts.kind.disabled = not Net.hosting
+	# Hidden but still taking its place, so that the columns line up.
+	parts.kind.modulate.a = 0.0 if human else 1.0
+	parts.kind.disabled = human or not Net.hosting
 	parts.kind.select(0 if slot.kind == "empty" else int(slot.difficulty) + 1)
 	var playing: bool = slot.kind != "empty"
 	var may_change: bool = mine or (Net.hosting and slot.kind == "ai")

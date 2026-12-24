@@ -53,6 +53,8 @@ var _units: Dictionary = {}       # unit id -> Unit, as of the last tick
 var _structures: Dictionary = {}  # structure id -> [node, Array state, version, cell]
 var _ground_start := PackedInt32Array()
 var _trees_start: Dictionary = {}
+var _cost: float = 0.0
+var _waiting: Array = []  # peers still to be served this tick
 var _width: int = 0
 var _height: int = 0
 
@@ -90,22 +92,56 @@ func remove_viewer(peer: int) -> void:
 	viewers.erase(peer)
 
 
+## Spread over several frames: first everything is read, then one guest is
+## served per frame. On a machine too slow for that, whoever is still waiting
+## when the next tick is due gets served then.
 func _process(delta: float) -> void:
 	_clock += delta
-	if _clock < TICK_SEC:
-		return
-	_clock = minf(_clock - TICK_SEC, TICK_SEC)
-	tick()
+	var due: bool = _clock >= TICK_SEC
+	while not _waiting.is_empty():
+		var viewer: Viewer = viewers.get(_waiting.pop_back())
+		if viewer != null:
+			_serve(viewer)
+		if not due:
+			return
+	if due:
+		_clock = minf(_clock - TICK_SEC, TICK_SEC)
+		_read()
+		_waiting = viewers.keys()
 
 
-func tick() -> void:
+func _read() -> void:
+	var began: int = Time.get_ticks_usec()
 	_tick += 1
 	_read_units()
 	_read_structures()
+	_note_cost(began)
+
+
+func _serve(viewer: Viewer) -> void:
+	var began: int = Time.get_ticks_usec()
+	var content: Dictionary = _look(viewer)
+	viewer.fresh = false
+	packet.emit(viewer.peer, content)
+	_note_cost(began)
+
+
+func _note_cost(began: int) -> void:
+	var cost: float = Time.get_ticks_usec() - began
+	_cost = maxf(cost, lerpf(_cost, cost, 0.02))
+
+
+## The most that was added to one frame lately, in milliseconds (tests).
+func frame_ms() -> float:
+	return _cost / 1000.0
+
+
+## All at once (the last report of a match, tests).
+func tick() -> void:
+	_waiting.clear()
+	_read()
 	for viewer: Viewer in viewers.values():
-		var content: Dictionary = _look(viewer)
-		viewer.fresh = false
-		packet.emit(viewer.peer, content)
+		_serve(viewer)
 
 
 # ─── What there is ───

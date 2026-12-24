@@ -20,6 +20,7 @@ var _rounds_left: int = 1
 var _razed: Dictionary = {}
 var _team_set: bool = false
 var _shot: bool = false
+var _told: bool = false
 
 
 func _ready() -> void:
@@ -93,6 +94,12 @@ func _process(_delta: float) -> void:
 			"timeline": MatchStats.last_summary.get("timeline", []).size()})
 		_after_match()
 		return
+	if Net.in_match() and Net.link == null and Net._overlay != null and not _told:
+		# The host is gone and the notice waits for a click.
+		_told = true
+		say({"overlay": Net._overlay._label.text})
+		Net._overlay._button.pressed.emit()
+		return
 	if Net.phase != Net.Phase.MATCH or not GameManager.game_active:
 		return
 	if _started < 0.0:
@@ -125,7 +132,7 @@ func _process(_delta: float) -> void:
 	for entry: String in String(args.get("raze", "")).split(",", false):
 		if Net.hosting and not _razed.has(entry) and now >= float(entry.get_slice("@", 1)):
 			_razed[entry] = true
-			SideOrders.keep_of(get_tree(), int(entry) as GameManager.Team).call("take_damage", 1000000)
+			SideOrders.keep_of(get_tree(), int(entry.get_slice("@", 0)) as GameManager.Team).call("take_damage", 1000000)
 	if now > float(args.get("seconds", "60")):
 		_dump()
 		say({"done": now})
@@ -176,10 +183,29 @@ func _act(second: int) -> void:
 			pc.upgrade_miner()
 		55:
 			say({"upgrade_after": EconomyManager.get_miner_level(GameManager.Team.PLAYER)})
+	if Net.hosting and args.has("armies") and second == 6:
+		_raise_armies(int(args.armies))
 	if second > 60 and second % 15 == 0:
 		SideOrders.give(get_tree(), {"op": "research", "do": "start", "tech": "ore_sonar"})
 	if second == int(args.get("attack-at", "-1")):
 		pc.set_stance("attack")
+
+
+## Host: fighters for every side in a ring around the crater, all marching on
+## the next side's keep. For measuring what a big battle costs.
+func _raise_armies(count: int) -> void:
+	var kinds: Array[String] = ["swordsman", "swordsman", "archer", "wizard", "dragon"]
+	var crater: Vector2 = _pc()._grid.grid_to_world((GridWorld.layout as RoundMap).crater)
+	for team in GameManager.teams:
+		for i in range(count):
+			var unit: Unit = preload("res://scenes/unit.tscn").instantiate()
+			unit.data = UnitCard.data_for(kinds[i % kinds.size()]).duplicate(true)
+			unit.data.max_hp *= int(args.get("toughness", "1"))
+			unit.team = team
+			unit.position = crater + GridWorld.layout.home_direction(team) * (300.0 + 12.0 * (i / 10)) \
+				+ GridWorld.layout.home_direction(team).orthogonal() * 24.0 * (i % 10 - 5)
+			get_node("/root/Main/Units").add_child(unit)
+			unit.attack_move_to(crater)
 
 
 func _building_spot(pc: PlayerController, kind: String) -> Vector2:
@@ -207,6 +233,8 @@ func _dump() -> void:
 	else:
 		out["sent"] = Net.link.sent
 		out["all_units"] = Unit.roster(get_tree()).size()
+		out["tick_ms"] = Net.host_sync.frame_ms()
+		out["fps"] = Engine.get_frames_per_second()
 	say(out)
 
 
@@ -242,4 +270,5 @@ func _view(team: GameManager.Team) -> Dictionary:
 		"trees": grid.forest.trees.size(), "coin": EconomyManager.get_coin(team), "timber": EconomyManager.get_timber(team),
 		"pop": EconomyManager.get_population(team), "queue": SideOrders.keep_of(get_tree(), team).call("get_queue").size() \
 			if SideOrders.keep_of(get_tree(), team) != null else -1,
-		"known_teams": GameManager.teams.size()}
+		"mined": EconomyManager.get_coin_mined(team), "smarts": GameManager.get_ai_smarts(team),
+		"ai": GameManager.is_ai_team(team)}

@@ -169,6 +169,21 @@ def four(test):
     test.check(sorted(p.said("go")[0]["side"] for p in players) == [0, 1, 2, 3], "sides are not 0 to 3")
 
 
+def battle(test):
+    """Four players, 100 fighters each, all fighting around the crater."""
+    players = test.room(3, "--armies=100", "--toughness=3", "--seconds=36", "--speed=1", guest_arguments=[
+        ("--faction=wild",), ("--faction=arcane",), ("--faction=industrial",)])
+    test.finish(150)
+    host = players[0]
+    test.compare(host, players[1])
+    dumps = {name.name: name.said("received") for name in players[1:]}
+    for name, lines in dumps.items():
+        rates = [(b["received"] - a["received"]) / max(0.1, b["t"] - a["t"]) / 1000 for a, b in zip(lines, lines[1:]) if b["t"] - a["t"] > 1]
+        test.facts.append(f"{name} got up to {max(rates):.0f} kB/s")
+    test.facts.append("host pays up to %.1f ms in one frame, units %s" % (max(line["tick_ms"] for line in host.said("tick_ms")),
+                                                           [line["all_units"] for line in host.said("all_units")]))
+
+
 def wrong_key(test):
     """A wrong key, then a full room."""
     lost = test.start("Lost", "--role=guest", "--key=QQQQQ")
@@ -203,9 +218,11 @@ def ai_slots(test):
         for line in player.said("views")[2:]:
             view = line["views"][str(player.said("go")[0]["side"])]
             test.check(any(u[1] == other for u in view["units"].values()), f"{player.name} does not see its ally")
-    last = host.said("views")[-1]["views"]
-    test.facts.append("AI populations: easy %d, nightmare %d" % (last["2"]["pop"], last["3"]["pop"]))
-    test.check(last["3"]["pop"] > last["2"]["pop"], "the harder AI is not ahead")
+    last = [line for line in host.said("views") if line["t"] < 70][-1]["views"]  # before anybody leaves
+    test.check([last[s]["smarts"] for s in "23"] == [0, 4] and [last[s]["ai"] for s in "0123"] == [False, False, True, True],
+               "the commanders do not play at their own difficulty")
+    test.facts.append("gold dug by the easy AI %d, by the nightmare AI %d" % (last["2"]["mined"], last["3"]["mined"]))
+    test.check(last["3"]["mined"] > last["2"]["mined"], "the harder AI does not earn more")
 
 
 def allies_win(test):
@@ -275,15 +292,11 @@ def host_leaves(test):
     host, guest = test.room(1, "--seconds=1000", "--quit-at=10", guest_arguments=[("--seconds=1000",)])
     host.finish(90)
     # The relay in this test closes a lost host's room after a few seconds.
-    time.sleep(8)
-    test.check(guest.process.poll() is None, "the guest's game ended with the host's")
-    guest.process.kill()
-    for player in test.players:
-        player.reader.join(5)
-    test.check("overlay" in "".join(guest.log) or guest.said("phase"), "the guest showed nothing")
+    test.check("closed the room" in guest.wait_for("overlay", 60), "the guest was not told")
+    test.finish(30)
 
 
-SCENARIOS = {f.__name__: f for f in (two, four, wrong_key, ai_slots, allies_win, fallen, drop_and_return, takeover,
+SCENARIOS = {f.__name__: f for f in (two, four, battle, wrong_key, ai_slots, allies_win, fallen, drop_and_return, takeover,
                                      host_drops, host_leaves)}
 
 
