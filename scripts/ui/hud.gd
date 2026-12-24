@@ -130,6 +130,11 @@ func _ready() -> void:
 	# Match stats also start at match start: metadata (difficulty, factions,
 	# opener) is read here, after the main menu has made its picks.
 	MatchStats.reset()
+	# The round map's taller minimap pushes the training queue down.
+	var below_minimap: float = $Minimap.offset_bottom + 10.0 - $QueuePanel.offset_top
+	if below_minimap > 0.0:
+		$QueuePanel.offset_top += below_minimap
+		$QueuePanel.offset_bottom += below_minimap
 	_styling._ignore_mouse_recursive($TopBar)
 	_styling._ignore_mouse_recursive($BottomBar)
 	_styling._ignore_mouse_recursive(_game_over_panel)
@@ -198,9 +203,10 @@ func _ready() -> void:
 		player_building.hp_changed.connect(_on_building_hp_changed.bind(player_building))
 		if not player_building.destroyed.is_connected(_on_player_building_destroyed):
 			player_building.destroyed.connect(_on_player_building_destroyed.bind(player_building))
-	var enemy_building: Node2D = _get_enemy_building()
-	if enemy_building:
-		enemy_building.hp_changed.connect(_on_building_hp_changed.bind(enemy_building))
+	_updates.build_third_side_readout()
+	for keep in get_tree().get_nodes_in_group("buildings"):
+		if keep.get("team") != GameManager.Team.PLAYER:
+			keep.hp_changed.connect(_on_building_hp_changed.bind(keep))
 
 	GameManager.game_over.connect(_on_game_over)
 	_updates._setup_faction_icons()
@@ -370,7 +376,7 @@ func _cycle_raise_mode() -> void:
 	for u in pc.get_selected_units():
 		if is_instance_valid(u):
 			var data = u.get("data")
-			if data != null and data.unit_name.to_lower() == "wizard":
+			if data != null and data.id == "wizard":
 				current = u.get("_raise_mode")
 				break
 	var next_mode: String = modes[(modes.find(current) + 1) % modes.size()]
@@ -583,7 +589,7 @@ func _on_building_hp_changed(current: int, maximum: int, building: Node2D) -> vo
 		_player_hp_label.text = "%d" % current
 		_on_player_building_damaged(current, maximum, building)
 	else:
-		_enemy_hp_label.text = "%d" % current
+		_updates.show_rival_hp(building.get("team"), current)
 
 
 ## Threat alerts: a DROP in the player building's HP is an attack (regen and
@@ -666,13 +672,6 @@ func _get_player_controller() -> PlayerController:
 func _get_player_building() -> Node2D:
 	for b in get_tree().get_nodes_in_group("buildings"):
 		if b.get("team") == GameManager.Team.PLAYER:
-			return b
-	return null
-
-
-func _get_enemy_building() -> Node2D:
-	for b in get_tree().get_nodes_in_group("buildings"):
-		if b.get("team") != GameManager.Team.PLAYER:
 			return b
 	return null
 
@@ -940,9 +939,9 @@ func _build_faction_popup() -> void:
 func _on_faction_identified_popup(team: GameManager.Team) -> void:
 	# Only the player learning the ENEMY faction warrants a popup (the AI
 	# scouting the player's base is its own business).
-	if team != GameManager.Team.ENEMY:
+	if team == GameManager.Team.PLAYER:
 		return
-	var faction: FactionData = FactionManager.get_faction(GameManager.Team.ENEMY)
+	var faction: FactionData = FactionManager.get_faction(team)
 	if faction == null:
 		return
 	_faction_popup_icon.texture = faction.icon
@@ -1414,26 +1413,21 @@ func _build_game_over_stats() -> Control:
 
 	var teams: Dictionary = summary.get("teams", {})
 	if not teams.is_empty():
-		var player: Dictionary = teams["player"]
-		var enemy: Dictionary = teams["enemy"]
 		var grid := GridContainer.new()
-		grid.columns = 3
+		grid.columns = 1 + teams.size()
 		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		grid.add_theme_constant_override("h_separation", 24)
 		grid.add_theme_constant_override("v_separation", 3)
 		_stat_cell(grid, "", HORIZONTAL_ALIGNMENT_LEFT, UIThemeTokens.COLOR_TEXT_DIM)
 		_stat_cell(grid, "You", HORIZONTAL_ALIGNMENT_RIGHT, UIThemeTokens.COLOR_PLAYER)
-		_stat_cell(grid, "Enemy", HORIZONTAL_ALIGNMENT_RIGHT, UIThemeTokens.COLOR_ENEMY)
-		var rows: Array = [
-			["Units trained", player.units_trained, enemy.units_trained],
-			["Units lost", player.units_lost, enemy.units_lost],
-			["Coin mined", player.coin_mined, enemy.coin_mined],
-			["Damage dealt", player.damage_dealt, enemy.damage_dealt],
-		]
-		for row: Array in rows:
+		for rival in GameManager.teams:
+			if rival != GameManager.Team.PLAYER:
+				_stat_cell(grid, UIThemeTokens.rival_name(rival), HORIZONTAL_ALIGNMENT_RIGHT, UIThemeTokens.team_text_color(rival))
+		for row: Array in [["Units trained", "units_trained"], ["Units lost", "units_lost"],
+				["Coin mined", "coin_mined"], ["Damage dealt", "damage_dealt"]]:
 			_stat_cell(grid, row[0], HORIZONTAL_ALIGNMENT_LEFT, UIThemeTokens.COLOR_TEXT_PRIMARY)
-			_stat_cell(grid, str(row[1]), HORIZONTAL_ALIGNMENT_RIGHT, UIThemeTokens.COLOR_TEXT_PRIMARY)
-			_stat_cell(grid, str(row[2]), HORIZONTAL_ALIGNMENT_RIGHT, UIThemeTokens.COLOR_TEXT_PRIMARY)
+			for side in GameManager.teams:
+				_stat_cell(grid, str(teams[GameManager.team_key(side)][row[1]]), HORIZONTAL_ALIGNMENT_RIGHT, UIThemeTokens.COLOR_TEXT_PRIMARY)
 		box.add_child(grid)
 
 	# Coaching hints: dim, small observations under the table (above the log line).

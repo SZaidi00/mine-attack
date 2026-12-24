@@ -89,22 +89,19 @@ func _run_focus_fire() -> void:
 
 
 func _update_aggression_level() -> void:
-	var player_fighters: int = 0
-	var enemy_fighters: int = 0
+	var their_team: GameManager.Team = GameManager.rival_of(ai.team)
+	var my_fighters: int = 0
+	var their_fighters: int = 0
 	for unit in ai.get_tree().get_nodes_in_group("units"):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		if unit.team == GameManager.Team.PLAYER:
-			player_fighters += 1
-		else:
-			enemy_fighters += 1
-
-	var my_fighters: int = enemy_fighters if ai.team == GameManager.Team.ENEMY else player_fighters
-	var their_fighters: int = player_fighters if ai.team == GameManager.Team.ENEMY else enemy_fighters
+		if unit.team == ai.team:
+			my_fighters += 1
+		elif unit.team == their_team:
+			their_fighters += 1
 
 	# Economic lookahead: coin-mined rates (per second) for both teams,
 	# resampled from the EconomyManager totals each tick.
-	var their_team: GameManager.Team = GameManager.Team.PLAYER if ai.team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
 	var my_mined: int = EconomyManager.get_coin_mined(ai.team)
 	var their_mined: int = EconomyManager.get_coin_mined(their_team)
 	if ai._last_ai_mined >= 0:
@@ -154,11 +151,10 @@ func _update_aggression_level() -> void:
 func _sample_player_composition() -> void:
 	var counts: Dictionary = { "swordsman": 0, "archer": 0, "wizard": 0, "dragon": 0 }
 	var total: int = 0
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		var unit_id: String = unit.data.unit_name.to_lower()
+		var unit_id: String = unit.data.id
 		if counts.has(unit_id):
 			counts[unit_id] += 1
 			total += 1
@@ -172,7 +168,7 @@ func _sample_player_composition() -> void:
 func _apply_aggression_behavior() -> void:
 	match ai._aggression_level:
 		"push":
-			# While pushing, check for a launch every frame instead of waiting
+			# While pushing, keep checking for a launch instead of waiting
 			# for the 18s wave tick — a gathered army marches immediately.
 			ai._combat._launch_wave_if_ready()
 			# Also attempt wall breach if miners have run out of accessible tiles.
@@ -300,10 +296,10 @@ func _run_harassment() -> void:
 		return a.global_position.distance_squared_to(camp) < b.global_position.distance_squared_to(camp))
 	var raid_count: int = mini(AIEliteTactics.raid_size(), free_fighters.size())
 	var building: Node2D = ai._combat._get_building()
-	var inward: float = signf(building.global_position.x - camp.x) if building != null else 1.0
+	var spread: Vector2 = (building.global_position - camp).normalized() * 40.0 if building != null else Vector2(40.0, 0.0)
 	for i in range(raid_count):
 		var raider: Unit = free_fighters[i]
-		raider.move_to(camp + Vector2(inward * float(i) * 40.0, 0.0))
+		raider.move_to(camp + spread * i)
 		if raider._state == Unit.State.MOVE:
 			ai._raiders.append(raider)
 	if not ai._raiders.is_empty():
@@ -335,8 +331,7 @@ func _manage_raid() -> void:
 	# vision radius): if the defense shows up in force, the raid goes home
 	# instead of trading 3 fighters for a miner.
 	var defenders: int = 0
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD or unit.is_underground:
 			continue
 		if unit.global_position.distance_to(camp) <= _Constants.ENEMY_RAID_RETREAT_RADIUS:
@@ -372,7 +367,7 @@ func _disband_raid(send_home: bool) -> void:
 func _raid_camp_point() -> Vector2:
 	var entry: Node2D = null
 	for e in ai.get_tree().get_nodes_in_group("mine_entries"):
-		if e.get("team") != ai.team:
+		if e.get("team") == GameManager.rival_of(ai.team):
 			entry = e
 			break
 	var building: Node2D = ai._combat._get_enemy_building()
@@ -380,8 +375,7 @@ func _raid_camp_point() -> Vector2:
 		return entry.get_surface_position().lerp(building.global_position, 0.35)
 	if building != null:
 		# No entry landmark: hover off the enemy base toward the map center.
-		var inward: float = -1.0 if building.global_position.x > 0.0 else 1.0
-		return building.global_position + Vector2(inward * 400.0, 0.0)
+		return building.global_position - GridWorld.layout.home_direction(building.get("team")) * 400.0
 	return Vector2.INF
 
 
@@ -402,8 +396,7 @@ func _run_bait() -> void:
 		# Spring the trap once an enemy fighter engages the bait. (A local
 		# fighter-only loop: _nearest_enemy_unit would also see the enemy's
 		# own deposit-trip miners, which walk past bait all day.)
-		var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-		for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+		for unit in GameManager.get_enemy_units(ai.team):
 			if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 				continue
 			if unit.global_position.distance_to(ai._bait_miner.global_position) <= 300.0:
@@ -426,8 +419,8 @@ func _run_bait() -> void:
 				candidate = unit
 	if total < ai._combat._wave_threshold(target_building) + 2 or candidate == null:
 		return
-	var bait_point: Vector2 = target_building.global_position
-	bait_point.x += 250.0 if ai.team == GameManager.Team.ENEMY else -250.0
+	var bait_point: Vector2 = target_building.global_position \
+		- GridWorld.layout.march_direction(ai.team, target_building.get("team")) * 250.0
 	candidate.move_to(bait_point)
 	if candidate._state == Unit.State.MOVE:
 		ai._bait_miner = candidate
@@ -448,10 +441,11 @@ func _simulate_combat(duration: float = -1.0) -> float:
 		duration = _Constants.ENEMY_COMBAT_SIM_DURATION
 	var ai_army: Array = []
 	var player_army: Array = []
+	var their_team: GameManager.Team = GameManager.rival_of(ai.team)
 	for unit in ai.get_tree().get_nodes_in_group("units"):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
-		var unit_id: String = unit.data.unit_name.to_lower()
+		var unit_id: String = unit.data.id
 		var bucket: Dictionary = {
 			"hp": float(unit.hp),
 			"dps": float(unit.data.damage_per_hit) / maxf(unit.data.attack_cooldown, 0.05),
@@ -460,12 +454,14 @@ func _simulate_combat(duration: float = -1.0) -> float:
 		}
 		if unit.team == ai.team:
 			ai_army.append(bucket)
-		else:
+		elif unit.team == their_team:
 			player_army.append(bucket)
 	for tower in ai.get_tree().get_nodes_in_group("towers"):
 		if not tower.is_built():
 			continue  # invulnerable while under construction — no combat weight
 		if tower.team != ai.team:
+			if tower.team != their_team:
+				continue
 			if ai._grid == null or not ai._grid.is_remembered_by(ai.team, tower.global_position):
 				continue  # never scouted: the AI honestly doesn't know it's there
 		var tower_bucket: Dictionary = {

@@ -234,7 +234,7 @@ func _process(delta: float) -> void:
 	# Revamp Phase 2/8: an opposing unit within 8 cells identifies this
 	# building's hidden faction — player scouts reveal the enemy faction, AI
 	# scouts reveal the player's (icon appears next to the HP bar and HUD).
-	if not FactionManager.is_faction_identified(team):
+	if not _known_to_all_rivals():
 		_identify_accum += delta
 		if _identify_accum >= 0.5:
 			_identify_accum = 0.0
@@ -333,7 +333,10 @@ func get_spawn_point() -> Vector2:
 ## New miners climb down and dig, starting on `cell` when one is given.
 func set_miner_rally_mine(cell: Vector2i = NO_CELL) -> void:
 	# The flag stands in front of the entrance, not inside its model.
-	_set_miner_rally(MinerRally.MINE, _own_mine_position() + Vector2(0, GridWorld.CELL_SIZE * 1.5), cell)
+	var at: Vector2 = _own_mine_position()
+	if cell != NO_CELL and cell.y <= GridWorld.Y_MIN:
+		at = _grid.grid_to_world(cell)
+	_set_miner_rally(MinerRally.MINE, at + Vector2(0, GridWorld.CELL_SIZE * 1.5), cell)
 
 
 ## New miners walk to a surface spot and wait there.
@@ -476,7 +479,7 @@ func _spawn_front(_unit_id: String, data: UnitData, paid_cost: int = -1) -> void
 
 ## The spot in front of the base where units appear, without the scatter.
 func _spawn_position_center() -> Vector2:
-	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
+	var dir: float = GridWorld.layout.gate_direction(team)
 	# Multi-row bands spawn on the base's middle lane; the legacy 1-row board
 	# keeps its original origin-height spawn.
 	var spawn_y: float = _front_row_world_y() if GridWorld.SURFACE_ROWS > 1 else global_position.y
@@ -501,7 +504,7 @@ func _front_row_world_y() -> float:
 func _add_deposit_point() -> void:
 	_deposit_point = Marker2D.new()
 	_deposit_point.name = "DepositPoint"
-	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
+	var dir: float = GridWorld.layout.gate_direction(team)
 	# On the base's middle lane, just outside the front edge facing the mine
 	# (the wide profile centers the base in the band; legacy clamps to row 0,
 	# yielding the same 32px offset as before).
@@ -526,10 +529,11 @@ func deposit(unit: Node2D) -> void:
 	var carried: int = unit.get("carried_coin")
 	if carried > 0:
 		# AI difficulty scales deposit income (rates, never rules); players 1.0.
-		var amount: int = carried
+		var rate: float = FactionManager.get_income_multiplier(team)
 		if GameManager.is_ai_team(team):
-			amount = roundi(carried * GameManager.get_ai_coin_multiplier(team))
-		DebugLog.log_command("Building %d" % get_instance_id(), "deposit", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", amount])
+			rate *= GameManager.get_ai_coin_multiplier(team)
+		var amount: int = roundi(carried * rate)
+		DebugLog.log_command("Building %d" % get_instance_id(), "deposit", "team=%s amount=%d" % [GameManager.team_key(team).to_upper(), amount])
 		EconomyManager.add_coin(team, amount)
 		EconomyManager.mine_coin(team, amount)
 		coin_deposited.emit(team, amount)
@@ -583,8 +587,7 @@ func _fall() -> void:
 	destroyed.emit(team)
 	AudioManager.play("blast", global_position, 2.0)
 	_start_collapse()
-	var winner: GameManager.Team = GameManager.Team.PLAYER if team == GameManager.Team.ENEMY else GameManager.Team.ENEMY
-	GameManager.declare_winner(winner)
+	GameManager.eliminate(team)
 
 
 ## True for a few seconds after the building last took damage — defend-mode
@@ -702,21 +705,27 @@ func cancel_queue(index: int) -> bool:
 	return true
 
 
+func _known_to_all_rivals() -> bool:
+	for side in GameManager.enemies_of(team):
+		if not FactionManager.is_faction_identified(team, side):
+			return false
+	return true
+
+
 ## Revamp Phase 2/8: a faction stays hidden until any OPPOSING unit gets
 ## within IDENTIFY_RANGE_CELLS of this building (scouting works both ways:
 ## player units identify the enemy faction, AI units identify the player's).
 func _check_faction_identified() -> void:
 	var range_px: float = FactionManager.IDENTIFY_RANGE_CELLS * GridWorld.CELL_SIZE
-	var opposing_group: String = "enemy" if team == GameManager.Team.PLAYER else "player"
-	for unit in get_tree().get_nodes_in_group(opposing_group):
-		if unit is Node2D and global_position.distance_to(unit.global_position) <= range_px:
-			FactionManager.identify_faction(team)
+	for unit in GameManager.get_enemy_units(team):
+		if unit is Unit and not FactionManager.is_faction_identified(team, unit.team) \
+				and global_position.distance_to(unit.global_position) <= range_px:
+			FactionManager.identify_faction(team, unit.team)
 			queue_redraw()
-			return
 
 
 func _draw() -> void:
-	var texture: Texture2D = _BUILDING_TEXTURES[team]
+	var texture: Texture2D = _BUILDING_TEXTURES[GameManager.art_side(team)]
 	var sprite_size: Vector2 = texture.get_size()
 	var sprite_rect: Rect2 = Rect2(-sprite_size.x / 2.0, -sprite_size.y, sprite_size.x, sprite_size.y)
 	draw_texture(texture, sprite_rect.position)

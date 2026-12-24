@@ -58,6 +58,10 @@ const STRATA: Array[Color] = [
 const TEAM_PLAYER := Color("#4A90F5")
 const TEAM_ENEMY := Color("#E03232")
 const TEAM_ENEMY_COLORBLIND := Color("#E88A2E")
+const TEAM_THIRD := Color("#9B5DE5")
+## Purple and blue look alike to many colorblind players; pale yellow is far
+## from both blue and the enemy's orange in brightness as well as hue.
+const TEAM_THIRD_COLORBLIND := Color("#F7EE8A")
 
 const RIM_STRENGTH: float = 0.5
 const RIM_TINT: float = 0.6
@@ -293,9 +297,10 @@ static func make_cylinder(radius: float, height: float, color: Color, sides := 6
 static func team_color(team: int) -> Color:
 	if team == GameManager.Team.PLAYER:
 		return TEAM_PLAYER
-	if SettingsManager.get_colorblind():
-		return TEAM_ENEMY_COLORBLIND
-	return TEAM_ENEMY
+	var colorblind: bool = SettingsManager.get_colorblind()
+	if team == GameManager.Team.THIRD:
+		return TEAM_THIRD_COLORBLIND if colorblind else TEAM_THIRD
+	return TEAM_ENEMY_COLORBLIND if colorblind else TEAM_ENEMY
 
 
 ## Faction accent for a team (§2.2): Arcane violet, Brute ember, Industrial
@@ -304,7 +309,7 @@ static func team_color(team: int) -> Color:
 ## gating on FactionManager.is_faction_identified() pass allow_hidden=false
 ## to get the neutral "???" grey instead.
 static func faction_accent_color(team: int, allow_hidden: bool = true) -> Color:
-	if not allow_hidden and team == GameManager.Team.ENEMY and not FactionManager.is_faction_identified(GameManager.Team.ENEMY):
+	if not allow_hidden and team != GameManager.Team.PLAYER and not FactionManager.is_faction_identified(team):
 		return Color(0.42, 0.43, 0.47)
 	var faction: Resource = FactionManager.get_faction(team)
 	if faction != null:

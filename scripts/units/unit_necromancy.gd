@@ -101,7 +101,7 @@ func _count_undead(category: String) -> int:
 			continue
 		if u.data == null or not u.data.is_undead or u._necro_owner != unit:
 			continue
-		if ("dragon" if u.data.unit_name.to_lower() == "dragon" else "ground") == category:
+		if ("dragon" if u.data.id == "dragon" else "ground") == category:
 			n += 1
 	return n
 

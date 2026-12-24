@@ -62,8 +62,8 @@ func test_every_seed_gives_both_sides_the_same_wood_and_an_open_map() -> void:
 		grid.forest._reserve(layout)
 		var open_before: int = grid.forest._count_reachable()
 		grid.forest.generate(layout)
-		var west: int = grid.forest.wood_on_side(-1)
-		assert_eq(west, grid.forest.wood_on_side(1), "seed %d: equal wood" % seed_value)
+		var west: int = grid.forest.wood_on_side(GameManager.Team.PLAYER)
+		assert_eq(west, grid.forest.wood_on_side(GameManager.Team.ENEMY), "seed %d: equal wood" % seed_value)
 		if west < _expected_per_side() * Constants.FOREST_TREE_WOOD:
 			short_maps += 1
 		for cell: Vector2i in grid.forest.trees:

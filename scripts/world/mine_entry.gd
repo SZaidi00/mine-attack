@@ -10,6 +10,10 @@ signal coin_deposited(team: GameManager.Team, amount: int)
 
 var _underground_position: Vector2
 var _ladder: Node2D = null
+## The column its shaft is in, when that is not right below.
+var _shaft_column: int = NOT_REMOTE
+
+const NOT_REMOTE: int = -9999
 
 
 func _ready() -> void:
@@ -17,7 +21,9 @@ func _ready() -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid != null:
 		# Make the entry authoritative: carve a shaft wherever it actually sits.
-		var shaft_x: int = grid.world_to_grid(global_position).x
+		if not GridWorld.layout.shafts_under_entrances():
+			_shaft_column = GridWorld.layout.shaft_column(team)
+		var shaft_x: int = _shaft_column if has_remote_shaft() else grid.world_to_grid(global_position).x
 		grid.carve_shaft(shaft_x, 1, 6)
 		_underground_position = grid.grid_to_world(Vector2i(shaft_x, 5))
 	else:
@@ -51,7 +57,7 @@ func _spawn_ladder() -> void:
 	_ladder = _LADDER_SCENE.instantiate()
 	# Keep the ladder vertical on the entry's cell-centered surface position.
 	# Climbing units path to the ladder top and then descend the carved shaft.
-	_ladder.top_position = Vector2(_underground_position.x, global_position.y)
+	_ladder.top_position = get_climb_top()
 	_ladder.bottom_position = _underground_position
 	# Add the ladder to the dedicated Ladders container (or the World node as a
 	# fallback) so it remains visible in both surface and underground views.
@@ -81,8 +87,29 @@ func get_surface_position() -> Vector2:
 	return global_position
 
 
+## True when the entrance leads to a shaft somewhere else (RoundMap): whoever
+## steps in is at the top of that shaft at once, and climbs from there.
+func has_remote_shaft() -> bool:
+	return _shaft_column != NOT_REMOTE
+
+
+## Where the climb itself begins and ends.
+func get_climb_top() -> Vector2:
+	if has_remote_shaft():
+		return Vector2(_underground_position.x, 1.5 * GridWorld.CELL_SIZE)
+	return Vector2(_underground_position.x, global_position.y)
+
+
+## Steps from the entrance into a remote shaft; the climb goes on from there.
+func step_into_shaft(unit: Node2D) -> void:
+	unit.global_position = get_climb_top()
+	unit.set("is_underground", true)
+	_refresh_unit_visibility(unit)
+
+
+## Where a unit has to walk to on the surface.
 func get_ladder_top() -> Vector2:
-	return _ladder.get_top_position() if _ladder != null else global_position
+	return global_position if has_remote_shaft() else get_climb_top()
 
 
 func get_ladder_bottom() -> Vector2:
@@ -102,7 +129,7 @@ func deposit(unit: Node2D) -> void:
 		return
 	var carried: int = unit.get("carried_coin")
 	if carried > 0:
-		DebugLog.log_command("MineEntry %d" % get_instance_id(), "deposit", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", carried])
+		DebugLog.log_command("MineEntry %d" % get_instance_id(), "deposit", "team=%s amount=%d" % [GameManager.team_key(team).to_upper(), carried])
 		EconomyManager.add_coin(team, carried)
 		EconomyManager.mine_coin(team, carried)
 		coin_deposited.emit(team, carried)

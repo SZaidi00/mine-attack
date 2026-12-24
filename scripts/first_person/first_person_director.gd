@@ -233,6 +233,7 @@ func _deposit() -> void:
 		return
 	var amount: int = avatar.unit.carried_coin
 	avatar.unit.carried_coin = 0
+	avatar.unit.works_surface_gold = false
 	mined += amount
 	_miner_deaths_in_a_row = 0
 	EconomyManager.add_coin(GameManager.Team.PLAYER, roundi(amount * Constants.FP_DEPOSIT_TITHE))
@@ -383,10 +384,16 @@ func _on_phase_changed(level: int) -> void:
 
 func _run_radio() -> void:
 	_announce_wave(commander, "Our wave is marching. Go with them")
-	var enemy_ai: Node = get_node_or_null("/root/Main/AIController")
-	if enemy_ai != null and _enemy_wave_in_sight():
-		_announce_wave(enemy_ai, "Enemy wave coming in. Hold the line")
-	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+	for path: String in ["/root/Main/AIController", "/root/Main/ThirdCommander"]:
+		var enemy_ai := get_node_or_null(path) as AIController
+		if enemy_ai != null and GameManager.rival_of(enemy_ai.team) == GameManager.Team.PLAYER \
+				and _enemy_wave_in_sight(enemy_ai.team):
+			_announce_wave(enemy_ai, "Enemy wave coming in. Hold the line")
+	for team in GameManager.fallen_teams:
+		if not _keep_alerts.has(team):
+			_keep_alerts[team] = true
+			radio.emit("%s keep has fallen" % _keep_owner(team), false)
+	for team in GameManager.teams:
 		var building := keep(team)
 		if building == null:
 			continue
@@ -395,12 +402,18 @@ func _run_radio() -> void:
 			var key := "%d:%s" % [team, mark]
 			if share <= mark and not _keep_alerts.has(key):
 				_keep_alerts[key] = true
-				radio.emit("%s keep is down to %d%%" % ["Our" if team == GameManager.Team.PLAYER else "Their", roundi(mark * 100.0)],
+				radio.emit("%s keep is down to %d%%" % [_keep_owner(team), roundi(mark * 100.0)],
 					team == GameManager.Team.PLAYER)
 		if team == GameManager.Team.PLAYER and bool(building.call("is_under_attack")) \
 				and GameManager.match_time - _keep_hit_said_at > 45.0:
 			_keep_hit_said_at = GameManager.match_time
 			radio.emit("They are hitting our keep. Get back here", true)
+
+
+func _keep_owner(team: GameManager.Team) -> String:
+	if team == GameManager.Team.PLAYER:
+		return "Our"
+	return "Their" if GameManager.teams.size() < 3 else "The %s" % UIThemeTokens.rival_name(team)
 
 
 func _announce_wave(ai: Node, text: String) -> void:
@@ -412,10 +425,10 @@ func _announce_wave(ai: Node, text: String) -> void:
 
 
 ## The commander only reports what our side can see.
-func _enemy_wave_in_sight() -> bool:
+func _enemy_wave_in_sight(team: GameManager.Team) -> bool:
 	var count: int = 0
 	for u: Unit in Unit.roster(get_tree()):
-		if u.team == GameManager.Team.ENEMY and u.data.is_fighter and u.visible:
+		if u.team == team and u.data.is_fighter and u.visible:
 			count += 1
 	return count >= 3
 

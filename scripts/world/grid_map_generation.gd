@@ -23,8 +23,6 @@ func _roll_profile() -> void:
 	var curve_ids: Array = grid._Constants.MAP_ORE_CURVES.keys()
 	_ore_curve = grid._Constants.MAP_ORE_CURVES[curve_ids[rng.randi_range(0, curve_ids.size() - 1)]]
 	grid.map_profile = {"wall_hp_mult": _wall_hp_mult, "ore_curve": _ore_curve}
-	grid._wall_max_hp = roundi(grid.WALL_HP_BASE * _wall_hp_mult)
-	grid._wall_hp = grid._wall_max_hp
 
 
 func _generate_map() -> void:
@@ -35,6 +33,14 @@ func _generate_map() -> void:
 		for x in range(grid.X_MIN, grid.X_MAX + 1):
 			_set_cell(Vector2i(x, y), GridWorld.Cell.new(GridWorld.CellType.SURFACE_GROUND, 0, 99, 9999, 0))
 
+	var layout := _layout()
+	for pos in layout.surface_gold():
+		var rock := GridWorld.Cell.new(GridWorld.CellType.ORE, 0, 1,
+			grid._Constants.ROUND_CRATER_GOLD_HP, grid._Constants.ROUND_CRATER_GOLD_COIN)
+		for team in layout.sides():
+			rock.sonar_revealed[team] = true
+		_set_cell(pos, rock)
+	_raise_walls(layout)
 	# Underground layers: 3 rows per layer => 7 layers total.
 	for y in range(1, grid.Y_MAX + 1):
 		var layer: int = (y - 1) / 3 + 1
@@ -42,47 +48,50 @@ func _generate_map() -> void:
 		var tile_hp: int = grid._Constants.LAYER_TILE_HP[layer]
 
 		for x in range(grid.X_MIN, grid.X_MAX + 1):
-			# Central wall (3 tiles thick).
-			if x in [-1, 0, 1]:
-				var pos: Vector2i = Vector2i(x, y)
-				_set_cell(pos, GridWorld.Cell.new(GridWorld.CellType.WALL, layer, 1, 9999, 0, true))
-				grid._central_wall_cells.append(pos)
+			if grid._wall_at.has(Vector2i(x, y)):
 				continue
-
+			var columns: Array[int] = layout.twin_columns(x)
+			if columns.is_empty():
+				continue
 			# Ore chance follows the per-map richness curve (base + slope per
-			# layer, plus a midfield bonus on rich-center maps).
+			# layer, plus a bonus near the wall on rich-center maps).
 			var ore_chance: float = _ore_curve.base + layer * _ore_curve.slope
-			if _ore_curve.center_bonus > 0.0 and abs(x) <= grid._Constants.MAP_RICH_CENTER_HALF_WIDTH:
+			if _ore_curve.center_bonus > 0.0 and layout.wall_distance(x) <= grid._Constants.MAP_RICH_CENTER_HALF_WIDTH:
 				ore_chance += _ore_curve.center_bonus
+			var type: GridWorld.CellType = GridWorld.CellType.DIRT
+			var coin: int = 0
 			if rng.randf() < ore_chance:
 				var coin_range: Vector2i = grid._Constants.LAYER_COIN_RANGES[layer]
-				var coin: int = rng.randi_range(coin_range.x, coin_range.y)
-				_set_cell(Vector2i(x, y), GridWorld.Cell.new(GridWorld.CellType.ORE, layer, ml_req, tile_hp, coin))
-			else:
-				_set_cell(Vector2i(x, y), GridWorld.Cell.new(GridWorld.CellType.DIRT, layer, ml_req, tile_hp, 0))
+				type = GridWorld.CellType.ORE
+				coin = rng.randi_range(coin_range.x, coin_range.y)
+			for column in columns:
+				_set_cell(Vector2i(column, y), GridWorld.Cell.new(type, layer, ml_req, tile_hp, coin))
+	# Solid rock under the mines, with whatever tunnel runs through it.
+	for y in range(grid.Y_MAX + 1, grid.LAST_ROW + 1):
+		for x in range(grid.X_MIN, grid.X_MAX + 1):
+			if not layout.is_ring_tunnel(Vector2i(x, y)):
+				_set_cell(Vector2i(x, y), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 
-	# Entry shafts follow the layout resource applied before grid generation.
-	var layout := _layout()
-	carve_shaft(layout.player_mine_cell.x)
-	carve_shaft(layout.enemy_mine_cell.x)
-	# Treasure caves (sealed until breached), mirrored per side.
-	grid._caves.generate(layout.player_mine_cell.x, layout.enemy_mine_cell.x)
+	for team in layout.sides():
+		carve_shaft(layout.shaft_column(team))
+	# Treasure caves (sealed until breached), the same for every side.
+	grid._caves.generate(layout)
 
-	# Mountain valley: the irregular outline along the back and sides of the
-	# band is mountain (own RNG stream, so the ore layout is untouched).
-	grid.mountain_cells = ValleyMask.build(grid.map_seed * 104729 + 7, grid.X_MIN, grid.X_MAX, grid.SURFACE_TOP)
+	# The mountains around the valley (own RNG stream, so the ore layout is
+	# untouched).
+	grid.mountain_cells = layout.mountains_for(grid.map_seed)
 	for pos: Vector2i in grid.mountain_cells:
 		_set_cell(pos, GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 
 	# Border walls.
-	for y in range(grid.SURFACE_TOP, grid.Y_MAX + 1):
+	for y in range(grid.SURFACE_TOP, grid.LAST_ROW + 1):
 		_set_cell(Vector2i(grid.X_MIN - 1, y), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 		_set_cell(Vector2i(grid.X_MAX + 1, y), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 	for x in range(grid.X_MIN - 1, grid.X_MAX + 2):
-		_set_cell(Vector2i(x, grid.Y_MAX + 1), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
+		_set_cell(Vector2i(x, grid.LAST_ROW + 1), GridWorld.Cell.new(GridWorld.CellType.WALL, 0, 99, 9999, 0, true))
 
 
-const _DEFAULT_LAYOUT: MapDefinition = preload("res://scripts/resources/maps/default.tres")
+const DEFAULT_LAYOUT: MapDefinition = preload("res://scripts/resources/maps/default.tres")
 
 
 func _layout() -> MapDefinition:
@@ -92,8 +101,24 @@ func _layout() -> MapDefinition:
 			var layout := main.get("map_definition") as MapDefinition
 			if layout != null:
 				return layout
-	# Detached grids (tests, tools) fall back to the authored wide board.
-	return _DEFAULT_LAYOUT
+	return GridWorld.layout
+
+
+func _raise_walls(layout: MapDefinition) -> void:
+	grid.mine_walls.clear()
+	grid._wall_at.clear()
+	for entry: Dictionary in layout.mine_walls():
+		var wall := MineWall.new()
+		wall.teams.assign(entry.teams)
+		wall.max_hp = roundi(grid.WALL_HP_BASE * _wall_hp_mult)
+		wall.hp = wall.max_hp
+		for y in range(1, grid.Y_MAX + 1):
+			for x: int in entry.columns:
+				var pos := Vector2i(x, y)
+				_set_cell(pos, GridWorld.Cell.new(GridWorld.CellType.WALL, (y - 1) / 3 + 1, 1, 9999, 0, true))
+				wall.cells.append(pos)
+				grid._wall_at[pos] = wall
+		grid.mine_walls.append(wall)
 
 
 func _layer_miner_level(layer: int) -> int:
@@ -105,7 +130,7 @@ func _layer_miner_level(layer: int) -> int:
 
 
 func _init_astar() -> void:
-	grid._astar.region = Rect2i(grid.X_MIN - 1, grid.SURFACE_TOP, (grid.X_MAX - grid.X_MIN) + 3, (grid.Y_MAX + 2) - grid.SURFACE_TOP)
+	grid._astar.region = Rect2i(grid.X_MIN - 1, grid.SURFACE_TOP, (grid.X_MAX - grid.X_MIN) + 3, (grid.LAST_ROW + 2) - grid.SURFACE_TOP)
 	grid._astar.cell_size = Vector2(grid.CELL_SIZE, grid.CELL_SIZE)
 	grid._astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	grid._astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN

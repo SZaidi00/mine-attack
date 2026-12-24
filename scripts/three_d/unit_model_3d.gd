@@ -181,7 +181,7 @@ static func _resolve_kind(data: UnitData) -> StringName:
 		return &"engineer"
 	if data.is_miner:
 		return &"miner"
-	var unit_id: String = data.unit_name.to_lower()
+	var unit_id: String = data.id
 	if unit_id == "dragon" or data.flight_altitude > 0.0:
 		return &"dragon"
 	if unit_id == "archer":

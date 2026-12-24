@@ -61,7 +61,10 @@ func damage_cell(grid_pos: Vector2i, damage: int, miner_level: int) -> int:
 	cell.hp -= damage
 	if cell.hp <= 0:
 		coin += cell.coin_remaining
-		grid._cells.erase(grid_pos)
+		if grid_pos.y < 1:
+			grid._cells[grid_pos] = GridWorld.Cell.new(GridWorld.CellType.SURFACE_GROUND, 0, 99, 9999, 0)
+		else:
+			grid._cells.erase(grid_pos)
 		grid._astar.set_point_solid(grid_pos, false)
 		# Dust burst marker: the cell is gone from _cells, so the underground
 		# draw pass renders this as a destroy puff at the old rect.
@@ -76,28 +79,28 @@ func damage_cell(grid_pos: Vector2i, damage: int, miner_level: int) -> int:
 
 
 func _damage_wall(grid_pos: Vector2i, damage: int, miner_level: int) -> int:
-	# Only the central wall uses the shared HP pool.
-	if not grid._central_wall_cells.has(grid_pos):
+	# Only the walls between mines can be broken.
+	var wall: MineWall = grid.get_mine_wall(grid_pos)
+	if wall == null:
 		return 0
 
 	# Walls take reduced damage from low-level miners.
-	var applied: int = max(1, damage * miner_level)
-	grid._wall_hp -= applied
-	grid.wall_hp_changed.emit(grid._wall_hp, grid._wall_max_hp)
+	wall.hp = maxi(0, wall.hp - maxi(1, damage * miner_level))
+	grid.wall_hp_changed.emit(wall.hp, wall.max_hp)
 
-	if grid._wall_hp <= 0:
-		for pos in grid._central_wall_cells:
+	if not wall.stands():
+		for pos in wall.cells:
 			grid._cells.erase(pos)
+			grid._wall_at.erase(pos)
 			grid._astar.set_point_solid(pos, false)
 			# One-time breach explosion: a long dust burst over every wall cell
 			# (they are erased from _cells, so the destroy-burst draw pass picks
 			# them up) while the corridor opens.
 			grid._cell_flash[pos] = 0.6
-		grid._central_wall_cells.clear()
-		grid._wall_hp = 0
-		DebugLog.log_command("GridWorld", "wall_breach", "central wall destroyed — corridor open")
+		DebugLog.log_command("GridWorld", "wall_breach", "mines %s joined" % str(wall.teams))
 		grid.queue_redraw()
 		grid.cell_destroyed.emit(grid_pos)
+		grid.wall_breached.emit(grid_pos)
 	else:
 		grid.queue_redraw()
 	return 0
@@ -120,7 +123,6 @@ func count_accessible_unmined_tiles(side: int, miner_level: int) -> int:
 		max_layer = 7
 	elif ResearchManager.has_branch(side, "surface_war"):
 		max_layer = mini(max_layer, 4)
-	var team_dir: int = -1 if side == GameManager.Team.PLAYER else 1
 	var count: int = 0
 	for pos in grid._cells.keys():
 		var cell: GridWorld.Cell = grid._cells[pos]
@@ -128,8 +130,7 @@ func count_accessible_unmined_tiles(side: int, miner_level: int) -> int:
 			continue
 		if cell.layer > max_layer:
 			continue
-		# Player side: x < 0; enemy side: x > 0.
-		if pos.x * team_dir < 0:
+		if GridWorld.layout.mine_owner(pos) == side:
 			count += 1
 	return count
 

@@ -56,7 +56,7 @@ func _ready() -> void:
 	_base_attack_range = attack_range
 	_base_damage = damage
 	_base_attack_cooldown = attack_cooldown
-	_scan_angle = 0.0 if team == GameManager.Team.PLAYER else PI
+	_scan_angle = (-GridWorld.layout.home_direction(team)).angle()
 	super()
 
 
@@ -119,7 +119,7 @@ func _update_scan_angle() -> void:
 			aim = _target.get_combat_position()
 		_scan_angle = (aim - global_position).angle()
 	else:
-		_scan_angle = 0.0 if team == GameManager.Team.PLAYER else PI
+		_scan_angle = (-GridWorld.layout.home_direction(team)).angle()
 
 
 ## Target priority: flying scouts > fighters > miners/engineers > buildings. Only what
@@ -249,7 +249,7 @@ func _spawn_pigeon() -> void:
 
 
 func _spawn_position() -> Vector2:
-	var dir: float = 1.0 if team == GameManager.Team.PLAYER else -1.0
+	var dir: float = GridWorld.layout.gate_direction(team)
 	return global_position + Vector2(dir * 24.0, 0.0) + Vector2(randf_range(-8, 8), randf_range(-6, 6))
 
 
@@ -273,7 +273,7 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, attack_range, Color(1.0, 0.85, 0.4, 0.08))
 		draw_arc(Vector2.ZERO, attack_range, 0, TAU, 48, Color(1.0, 0.85, 0.4, 0.45), 2.0, true)
 
-	var texture: Texture2D = _TEXTURES[team]
+	var texture: Texture2D = _TEXTURES[GameManager.art_side(team)]
 	var tex_size: Vector2 = texture.get_size()
 	var alpha: float = 1.0 if _is_built else 0.55
 	# The tower stands on the ground line at the bottom of the surface row.

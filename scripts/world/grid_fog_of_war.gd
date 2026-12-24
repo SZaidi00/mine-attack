@@ -6,34 +6,38 @@ var grid: GridWorld
 ## The circles each team's vision was last stamped from. While they stay the
 ## same so does the vision, and the whole pass is skipped.
 var _stamped: Dictionary = {}
-var _enemy_turn: bool = false
+var _lit: Dictionary = {}  # team -> what _merge_circles last returned
+var _reaches: Dictionary = {}  # radius -> _circle_reaches
+var _turn: int = 0
 
 
 func _init(g: GridWorld) -> void:
 	grid = g
 
 
-## One side per frame, in turn: nobody notices one frame of delay, and it
-## halves the most expensive part of the simulation.
+## One side per frame, in turn: nobody notices the delay, and it keeps the most
+## expensive part of the simulation the same however many sides play.
 func tick() -> void:
-	if _enemy_turn or not _stamped.has(GameManager.Team.ENEMY):
-		_update_vision(GameManager.Team.ENEMY)
-	if not _enemy_turn or not _stamped.has(GameManager.Team.PLAYER):
-		_update_vision(GameManager.Team.PLAYER)
-		_detect_player_fog_changes()
-	_enemy_turn = not _enemy_turn
+	for i in range(GameManager.teams.size()):
+		var team: GameManager.Team = GameManager.teams[i]
+		if i != _turn and _stamped.has(team):
+			continue
+		_update_vision(team)
+		if team == GameManager.Team.PLAYER:
+			_detect_player_fog_changes()
+	_turn = (_turn + 1) % GameManager.teams.size()
 
 
 ## Fog of War: both teams' maps start fully fogged (never seen).
 func _init_vision_maps() -> void:
 	_stamped.clear()
-	for team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+	for team in GameManager.teams:
 		var vision_cols: Array = []
 		var memory_cols: Array = []
 		for x in range(grid.X_MIN, grid.X_MAX + 1):
 			var vision_col: Array = []
 			var memory_col: Array = []
-			for y in range(grid.SURFACE_TOP, grid.Y_MAX + 1):
+			for y in range(grid.SURFACE_TOP, grid.LAST_ROW + 1):
 				vision_col.append(false)
 				memory_col.append(-1.0)
 			vision_cols.append(vision_col)
@@ -66,22 +70,91 @@ func _update_vision(team: GameManager.Team) -> void:
 		_track_ghosts(team, now)
 
 
+## Crowded armies overlap heavily, so the circles are first merged into lit
+## stretches per column; only columns whose stretches changed are rewritten.
 func _restamp(team: GameManager.Team, vision: Array, memory: Array, sources: Array, now: float) -> void:
+	var lit: Dictionary = _merge_circles(sources)
+	var last: Dictionary = _lit.get(team, {})
+	# The maps were reset (or a test drew on them): rewrite every column.
+	var full: bool = not _stamped.has(team)
+	_lit[team] = lit
+	var none := PackedInt32Array()
 	for ix in range(vision.size()):
+		var stretches: PackedInt32Array = lit.get(ix, none)
+		if not full and stretches == last.get(ix, none):
+			continue
 		var seen: Array = vision[ix]
 		# Perf (mountain valley): native find/rfind bound the rows to walk
-		# instead of the whole 54-row column; same cells demoted.
+		# instead of the whole column; same cells demoted.
 		var first: int = seen.find(true)
-		if first < 0:
-			continue
-		var remembered: Array = memory[ix]
-		for iy in range(first, seen.rfind(true) + 1):
-			if seen[iy]:
-				remembered[iy] = now
-				seen[iy] = false
+		if first >= 0:
+			var remembered: Array = memory[ix]
+			for iy in range(first, seen.rfind(true) + 1):
+				if seen[iy]:
+					remembered[iy] = now
+					seen[iy] = false
+		for i in range(0, stretches.size(), 2):
+			for iy in range(stretches[i], stretches[i + 1] + 1):
+				seen[iy] = true
 
+
+## Column index -> [first row, last row, first row, last row, ...] lit by any of
+## the circles, in order and without overlaps. Same cells as _reveal_circle.
+func _merge_circles(sources: Array) -> Dictionary:
+	var spans := PackedInt64Array()
+	var width: int = grid.X_MAX - grid.X_MIN + 1
+	var surface_top: int = grid.SURFACE_TOP
 	for source: Array in sources:
-		_reveal_circle(team, source[0], source[1], source[2])
+		var center: Vector2i = source[0]
+		var radius: int = source[1]
+		var top: int = (grid.Y_MIN + 1 if source[2] == GridWorld.VISION_LAYER_UNDERGROUND else surface_top) - surface_top
+		var bottom: int = (grid.Y_MIN if source[2] == GridWorld.VISION_LAYER_SURFACE else grid.LAST_ROW) - surface_top
+		var row: int = center.y - surface_top
+		var column: int = center.x - grid.X_MIN - radius
+		for reach: int in _circle_reaches(radius):
+			if column >= 0 and column < width:
+				var from: int = maxi(row - reach, top)
+				var to: int = mini(row + reach, bottom)
+				if from <= to:
+					spans.append((column << 32) | (from << 16) | to)
+			column += 1
+	spans.sort()
+	var lit: Dictionary = {}
+	var at: int = -1
+	var from_row: int = 0
+	var to_row: int = -1
+	var merged := PackedInt32Array()
+	for span: int in spans:
+		var ix: int = span >> 32
+		var from: int = (span >> 16) & 0xFFFF
+		var to: int = span & 0xFFFF
+		if ix == at and from <= to_row + 1:
+			to_row = maxi(to_row, to)
+			continue
+		if at >= 0:
+			merged.append(from_row)
+			merged.append(to_row)
+			if ix != at:
+				lit[at] = merged
+				merged = PackedInt32Array()
+		at = ix
+		from_row = from
+		to_row = to
+	if at >= 0:
+		merged.append(from_row)
+		merged.append(to_row)
+		lit[at] = merged
+	return lit
+
+
+## Half the height of a circle in each of its columns, left to right.
+func _circle_reaches(radius: int) -> PackedInt32Array:
+	if not _reaches.has(radius):
+		var reaches := PackedInt32Array()
+		for dx in range(-radius, radius + 1):
+			reaches.append(int(sqrt(float(radius * radius - dx * dx))))
+		_reaches[radius] = reaches
+	return _reaches[radius]
 
 
 func _track_ghosts(team: GameManager.Team, now: float) -> void:
@@ -89,7 +162,7 @@ func _track_ghosts(team: GameManager.Team, now: float) -> void:
 	# leaves a frozen silhouette at its current position. Units that died
 	# in view are skipped — a corpse fades, it does not become a "?".
 	var now_visible: Dictionary = {}
-	for unit in grid.get_tree().get_nodes_in_group("enemy"):
+	for unit in GameManager.get_enemy_units(team):
 		if unit._state == Unit.State.DEAD:
 			continue
 		var id: int = unit.get_instance_id()
@@ -228,8 +301,8 @@ func _detect_player_fog_changes() -> void:
 ## their full radius.
 func _get_vision_sources(team: GameManager.Team) -> Array:
 	var sources: Array = []
-	for unit in grid.get_tree().get_nodes_in_group("units"):
-		if unit.team != team or unit._state == Unit.State.DEAD:
+	for unit: Unit in Unit.allies(grid.get_tree(), team):
+		if unit._state == Unit.State.DEAD:
 			continue
 		var weather_mult: float = WeatherManager.get_unit_vision_multiplier(unit)
 		var radius: int = maxi(1, roundi(unit.get_vision_radius() * weather_mult))
@@ -282,7 +355,7 @@ func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer
 	# Layer-locked sources (lanterns, built towers, miners, dragons) only light
 	# their own layer: the surface band, or everything below it.
 	var top: int = grid.Y_MIN + 1 if layer_mask == GridWorld.VISION_LAYER_UNDERGROUND else grid.SURFACE_TOP
-	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.Y_MAX
+	var bottom: int = grid.Y_MIN if layer_mask == GridWorld.VISION_LAYER_SURFACE else grid.LAST_ROW
 	var x_min: int = grid.X_MIN
 	var surface_top: int = grid.SURFACE_TOP
 	var r2: int = radius * radius
@@ -302,7 +375,7 @@ func _prune_unit_ghosts() -> void:
 
 
 func _is_cell_visible(team: GameManager.Team, grid_pos: Vector2i) -> bool:
-	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.Y_MAX:
+	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.LAST_ROW:
 		return false
 	if grid._reveal_all.get(team, false):
 		return true
@@ -327,7 +400,7 @@ func is_remembered_by(team: GameManager.Team, world_pos: Vector2) -> bool:
 		return true
 	if grid._reveal_all.get(team, false):
 		return true
-	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.Y_MAX:
+	if grid_pos.x < grid.X_MIN or grid_pos.x > grid.X_MAX or grid_pos.y < grid.SURFACE_TOP or grid_pos.y > grid.LAST_ROW:
 		return false
 	var last_seen: float = grid._memory_maps[team][grid_pos.x - grid.X_MIN][grid_pos.y - grid.SURFACE_TOP]
 	if last_seen < 0.0:
@@ -360,7 +433,7 @@ func fog_states_rect(team: GameManager.Team, origin: Vector2i, size: Vector2i) -
 	var x_min: int = grid.X_MIN
 	var y_min: int = grid.SURFACE_TOP
 	var from_y := maxi(origin.y, y_min)
-	var to_y := mini(origin.y + size.y - 1, grid.Y_MAX)
+	var to_y := mini(origin.y + size.y - 1, grid.LAST_ROW)
 	for x in range(maxi(origin.x, x_min), mini(origin.x + size.x - 1, grid.X_MAX) + 1):
 		var seen: Array = vision[x - x_min]
 		var remembered: Array = memory[x - x_min]

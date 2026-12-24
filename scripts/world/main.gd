@@ -3,6 +3,9 @@ extends Node2D
 const DEFAULT_MAP: MapDefinition = preload("res://scripts/resources/maps/default.tres")
 const LEGACY_MAP: MapDefinition = preload("res://scripts/resources/maps/legacy.tres")
 
+## How the scene names each side's nodes.
+const SIDE_NAMES: Array[String] = ["Player", "Enemy", "Third"]
+
 # The authored wide board; a derived scene may override the export, and the
 # "wide" request keeps it. Only an explicit "legacy" launch intent swaps in
 # the main-style 81x1 resource.
@@ -19,18 +22,12 @@ func _enter_tree() -> void:
 		map_definition = LEGACY_MAP
 	if map_definition == null:
 		map_definition = DEFAULT_MAP
-	if GameManager.random_layout_request and GameManager.world_profile_request != "legacy":
+	if GameManager.world_profile_request == "round":
+		map_definition = RoundMap.roll(_resolve_seed())
+	elif GameManager.random_layout_request and GameManager.world_profile_request != "legacy":
 		# Random HQ / mine placement per side, rolled from the map seed so a
-		# pinned seed replays the same layout. Resolve the seed now (GridWorld
-		# would roll it in its _ready otherwise) so both agree.
-		var map_seed: int = GameManager.map_seed
-		if map_seed < 0:
-			if Constants.DEBUG and Constants.DEBUG_SEED >= 0:
-				map_seed = Constants.DEBUG_SEED
-			else:
-				map_seed = randi()
-				GameManager.map_seed = map_seed
-		map_definition = map_definition.randomized(map_seed * 31 + 17)
+		# pinned seed replays the same layout.
+		map_definition = map_definition.randomized(_resolve_seed() * 31 + 17)
 	GridWorld.apply_world_profile(map_definition)
 	var camera := get_node_or_null("Camera2D") as Camera2D
 	if camera != null:
@@ -38,11 +35,39 @@ func _enter_tree() -> void:
 	# Buildings keep their cell-corner origin; mine entries honor the profile
 	# (cell-centered on the surface band for wide, corner-origin row-0 cells
 	# for the legacy main layout).
-	_place_layout_node("World/PlayerBuilding", map_definition.player_building_cell, false)
-	_place_layout_node("World/EnemyBuilding", map_definition.enemy_building_cell, false)
-	var mines_centered: bool = map_definition.mine_entries_centered
-	_place_layout_node("World/PlayerMineEntry", map_definition.player_mine_cell, mines_centered)
-	_place_layout_node("World/EnemyMineEntry", map_definition.enemy_mine_cell, mines_centered)
+	if GameManager.Team.THIRD in GameManager.teams:
+		_add_third_side()
+	for team in GameManager.teams:
+		var side: String = SIDE_NAMES[team]
+		_place_layout_node("World/%sBuilding" % side, map_definition.keep_cell(team), false)
+		_place_layout_node("World/%sMineEntry" % side, map_definition.mine_cell(team), map_definition.mine_entries_centered)
+
+
+## The seed the map is built from. Resolved now (GridWorld would roll it in its
+## _ready otherwise) so layout and ground agree.
+func _resolve_seed() -> int:
+	if GameManager.map_seed < 0:
+		if Constants.DEBUG and Constants.DEBUG_SEED >= 0:
+			return Constants.DEBUG_SEED
+		GameManager.map_seed = randi()
+	return GameManager.map_seed
+
+
+## The scene holds two sides; the round map brings a third keep, mine entrance
+## and commander.
+func _add_third_side() -> void:
+	var keep: Node2D = preload("res://scenes/building.tscn").instantiate()
+	keep.name = "ThirdBuilding"
+	keep.team = GameManager.Team.THIRD
+	$World.add_child(keep)
+	var entry: Node2D = preload("res://scenes/mine_entry.tscn").instantiate()
+	entry.name = "ThirdMineEntry"
+	entry.team = GameManager.Team.THIRD
+	$World.add_child(entry)
+	var commander := AIController.new()
+	commander.name = "ThirdCommander"
+	commander.team = GameManager.Team.THIRD
+	get_node("AIController").add_sibling.call_deferred(commander)
 
 
 func _ready() -> void:

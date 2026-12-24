@@ -27,6 +27,9 @@ var _mining_tick: float = 0.0
 var _mining_interval: float = 1.0
 var _attack_tick: float = 0.0
 var _aggression_tick: float = 0.0
+## Defense and launch checks look at every unit; ten times a second is as good
+## as every frame.
+const _REFLEX_INTERVAL: float = 0.1
 var _aggression_interval: float = _Constants.ENEMY_AGGRESSION_INTERVAL
 # Smart-behavior ticks (gated by the difficulty "smarts" tier).
 var _tactics_tick: float = 0.0
@@ -51,6 +54,7 @@ var _last_player_mined: int = -1
 var _last_ai_mined: int = -1
 
 # Awareness (Revamp Phase 8): scouting, lantern placement, weather response.
+var _reflex_tick: float = 0.0
 var _awareness_tick: float = 0.0
 # Adaptive-difficulty smoothing tick (opt-in; the module self-gates).
 var _smoothing_tick: float = 0.0
@@ -92,6 +96,7 @@ var _elite: AIEliteTactics
 var _defense: AIBaseDefense
 var _waves: AIWaveTactics
 var _pickets: AIPickets
+var _rival: AIRival
 
 
 func _init() -> void:
@@ -107,6 +112,7 @@ func _init() -> void:
 	_defense = AIBaseDefense.new(self)
 	_waves = AIWaveTactics.new(self)
 	_pickets = AIPickets.new(self)
+	_rival = AIRival.new(self)
 
 
 func _ready() -> void:
@@ -185,6 +191,7 @@ func _process(delta: float) -> void:
 
 	_awareness_tick += delta
 	if _awareness_tick >= 1.0:
+		_rival.run()
 		_awareness._run_awareness(_awareness_tick)
 		_awareness_tick = 0.0
 
@@ -223,8 +230,11 @@ func _process(delta: float) -> void:
 			_bait_tick = 0.0
 			_smart._run_bait()
 
-	_combat._defend_building()
-	_smart._apply_aggression_behavior()
+	_reflex_tick += delta
+	if _reflex_tick >= _REFLEX_INTERVAL:
+		_reflex_tick = 0.0
+		_combat._defend_building()
+		_smart._apply_aggression_behavior()
 
 
 # -----------------------------------------------------------------------------

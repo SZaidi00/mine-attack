@@ -175,10 +175,12 @@ func test_streams_get_the_surge() -> void:
 
 
 ## Miners' walking time decides the income, so the layout roll must not hand
-## one side a mine twice as far away.
-func test_random_layouts_give_both_sides_the_same_walk() -> void:
+## one side a mine twice as far away or a longer way down.
+func test_random_layouts_give_both_sides_the_same_walk_and_ladder() -> void:
 	for layout_seed in range(200):
 		var map := DEFAULT_MAP.randomized(layout_seed)
 		var player: float = (Vector2(map.player_building_cell) + Vector2(0, -3)).distance_to(Vector2(map.player_mine_cell))
 		var enemy: float = (Vector2(map.enemy_building_cell) + Vector2(0, -3)).distance_to(Vector2(map.enemy_mine_cell))
 		assert_almost_eq(player, enemy, 1.5, "seed %d" % layout_seed)
+		assert_eq(map.player_mine_cell.y, map.enemy_mine_cell.y, "seed %d: same row, same ladder" % layout_seed)
+		assert_between(map.enemy_mine_cell.y, map.surface_top() + 1, -1)

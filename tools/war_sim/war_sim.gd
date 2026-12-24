@@ -14,6 +14,7 @@ extends Node
 ##   --factions <a:b>    pin factions, e.g. brute:arcane (friendly:enemy)
 ##   --openers <a:b>     pin openers, e.g. rush:turtle
 ##   --timeline          one sample a minute per side: crew, army, stocks
+##   --round             three commanders on the round map
 ##   --no-clock          freeze the war clock at level 0 (the "before" picture)
 ##
 ## tools/war_sim/run.sh spreads seeds over several processes.
@@ -22,6 +23,12 @@ var _seeds: Array[int] = []
 var _difficulty: int = 1
 var _cap: float = 1800.0
 var _clock: bool = true
+var _round := false
+var _sides: Array[GameManager.Team] = []
+## Side -> second it was knocked out.
+var _out: Dictionary = {}
+## Side -> [[second, rival it turned on], ...].
+var _fought: Array[Array] = [[], [], []]
 var _timeline: bool = false
 var _samples: Array = []
 var _next_sample: float = 0.0
@@ -74,6 +81,8 @@ func _ready() -> void:
 				_timeline = true
 			"--no-clock":
 				_clock = false
+			"--round":
+				_round = true
 		i += 1
 	GameManager.game_over.connect(_on_game_over)
 	_next.call_deferred()
@@ -85,19 +94,22 @@ func _next() -> void:
 		return
 	_seed = _seeds.pop_front()
 	seed(_seed)
-	_peak = [0, 0]
+	_peak = [0, 0, 0]
 	_phase_hp = {}
-	_built = [{}, {}]
-	_first = [{}, {}]
+	_built = [{}, {}, {}]
+	_first = [{}, {}, {}]
+	_out = {}
+	_fought = [[], [], []]
 	_finishing = false
 	_samples = []
 	_next_sample = 60.0
-	_states = [{}, {}]
+	_states = [{}, {}, {}]
 	GameManager.set_first_person_mode(true)
 	GameManager.set_endless_mode(false)
 	GameManager.set_difficulty(_difficulty as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(false)
-	GameManager.set_world_profile_request("wide")
+	GameManager.set_world_profile_request("round" if _round else "wide")
+	_sides = GameManager.teams
 	GameManager.set_random_layout_request(true)
 	GameManager.set_map_seed(_seed)
 	FactionManager.set_player_faction(["arcane", "brute", "industrial"][randi() % 3])
@@ -140,7 +152,7 @@ func _process(_delta: float) -> void:
 	var grid: GridWorld = _main.get_node("World/GridWorld")
 	grid.consume_player_fog_changes()
 	if Engine.get_process_frames() % 30 == 0:
-		for t in [0, 1]:
+		for t in _sides:
 			_peak[t] = maxi(_peak[t], _fighters(t))
 			_track(t)
 			if _timeline:
@@ -149,7 +161,7 @@ func _process(_delta: float) -> void:
 			_samples.append(_sample())
 			_next_sample += 60.0
 		if not _phase_hp.has(GameManager.war_level):
-			_phase_hp[GameManager.war_level] = [_hp(0), _hp(1)]
+			_phase_hp[GameManager.war_level] = _per_side(_hp)
 	if GameManager.match_time - _t0 >= _cap:
 		_finish("none", true)
 
@@ -166,14 +178,20 @@ func _track(t: int) -> void:
 	for level in [2, 3]:
 		if EconomyManager.get_miner_level(t) >= level and not _first[t].has("L%d" % level):
 			_first[t]["L%d" % level] = now
-	var foe: Node2D = _base(1 - t)
-	if foe != null and int(foe.get("_hp")) < int(foe.get("max_hp")) and not _first[t].has("hit_keep"):
-		_first[t]["hit_keep"] = now
+	for other in _sides:
+		var foe: Node2D = _base(other)
+		if other != t and foe != null and int(foe.get("_hp")) < int(foe.get("max_hp")) and not _first[t].has("hit_keep"):
+			_first[t]["hit_keep"] = now
+	if _round and not t in GameManager.fallen_teams \
+			and (_fought[t].is_empty() or _fought[t][-1][1] != GameManager.rival_of(t)):
+		_fought[t].append([now, GameManager.rival_of(t)])
+	if t in GameManager.fallen_teams and not _out.has(t):
+		_out[t] = now
 
 
 ## Where the miners' time goes: seconds per state since the last sample.
 func _sample_states(t: int) -> void:
-	for u: Unit in get_tree().get_nodes_in_group("player" if t == 0 else "enemy"):
+	for u: Unit in get_tree().get_nodes_in_group(GameManager.team_key(t)):
 		if u.data.is_miner and u._state != Unit.State.DEAD:
 			var key: String = Unit.State.keys()[u._state] + ("_u" if u.is_underground else "_s")
 			_states[t][key] = int(_states[t].get(key, 0)) + 1
@@ -181,9 +199,9 @@ func _sample_states(t: int) -> void:
 
 func _sample() -> Dictionary:
 	var out: Dictionary = { "sec": int(GameManager.match_time - _t0), "sides": [] }
-	for t in [0, 1]:
+	for t in _sides:
 		var units: Dictionary = {}
-		for u: Unit in get_tree().get_nodes_in_group("player" if t == 0 else "enemy"):
+		for u: Unit in get_tree().get_nodes_in_group(GameManager.team_key(t)):
 			if u._state != Unit.State.DEAD:
 				units[u.data.unit_name] = int(units.get(u.data.unit_name, 0)) + 1
 		out.sides.append({ "units": units, "gold": EconomyManager.get_coin(t), "timber": EconomyManager.get_timber(t),
@@ -201,7 +219,7 @@ func _built_counts(t: int) -> Dictionary:
 
 
 func _on_game_over(winner: GameManager.Team) -> void:
-	_finish("friendly" if winner == GameManager.Team.PLAYER else "enemy", false)
+	_finish(["friendly", "enemy", "third"][winner], false)
 
 
 func _finish(winner: String, timeout: bool) -> void:
@@ -217,17 +235,33 @@ func _finish(winner: String, timeout: bool) -> void:
 		"career": career,
 		"seed": _seed, "winner": winner, "timeout": timeout,
 		"sec": int(GameManager.match_time - _t0), "level": GameManager.war_level,
-		"hp": [_hp(0), _hp(1)], "phase_hp": _phase_hp,
-		"factions": [FactionManager.player_faction_id, FactionManager.enemy_faction_id],
-		"openers": [GameManager.friendly_opener, GameManager.ai_opener],
-		"lost": [MatchStats.get_units_lost(0), MatchStats.get_units_lost(1)],
-		"peak": _peak, "mined": [EconomyManager.get_coin_mined(0), EconomyManager.get_coin_mined(1)],
-		"timber": [EconomyManager.get_timber_cut(0), EconomyManager.get_timber_cut(1)],
-		"built": [_built_counts(0), _built_counts(1)], "first": _first,
+		"hp": _per_side(_hp), "phase_hp": _phase_hp,
+		"factions": _per_side(func(t: int) -> String: return FactionManager.get_faction(t).faction_id),
+		"openers": _per_side(func(t: int) -> String: return GameManager.openers[t]),
+		"lost": _per_side(MatchStats.get_units_lost),
+		"peak": _peak, "mined": _per_side(EconomyManager.get_coin_mined),
+		"timber": _per_side(EconomyManager.get_timber_cut),
+		"built": _per_side(_built_counts), "first": _first,
 		"timeline": _samples,
+		"out": _out,
+		"fought": _fought if _round else [],
+		"crater_left": _crater_left(),
+		"slots": (GridWorld.layout as RoundMap).mine_slots if _round else [],
 		"wall_ms": Time.get_ticks_msec() - _began,
 	}))
 	_teardown.call_deferred()
+
+
+func _crater_left() -> int:
+	var left: int = 0
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	for rock in GridWorld.layout.surface_gold():
+		left += grid.get_cell(rock).coin_remaining
+	return left
+
+
+func _per_side(what: Callable) -> Array:
+	return _sides.map(what)
 
 
 func _teardown() -> void:
@@ -250,7 +284,7 @@ func _hp(team: int) -> int:
 
 func _fighters(team: int) -> int:
 	var n := 0
-	for u in get_tree().get_nodes_in_group("player" if team == 0 else "enemy"):
+	for u in get_tree().get_nodes_in_group(GameManager.team_key(team)):
 		if u.data.is_fighter:
 			n += 1
 	return n

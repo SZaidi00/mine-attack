@@ -97,6 +97,18 @@ func test_flame_burst_sets_nearby_trees_alight() -> void:
 	assert_eq(_detail.fire.state_of(cell), "burning", "a dragon flame burst ignites the grove it lands on")
 
 
+func test_low_quality_fires_burn_without_a_light() -> void:
+	var fire: TreeFire3D = _detail.fire
+	ArtStyle3D.quality = ArtStyle3D.Quality.POTATO
+	fire._fx_pool.append(fire._build_fx())
+	fire.add_child(fire._fx_pool.back())
+	assert_false(fire._fx_pool.back().has_meta("light"))
+	fire.ignite_at(_detail.slot_base(_detail.tree_slots[_first_tree_cell()][0]).origin, 0.3)
+	fire.advance(0.1)
+	ArtStyle3D.quality = _saved_quality
+	assert_eq(get_errors().size(), 0, "no error for the missing light")
+
+
 func test_burn_chars_then_regrows_after_a_minute() -> void:
 	var cell := _first_tree_cell()
 	var at := _detail.slot_base(_detail.tree_slots[cell][0]).origin

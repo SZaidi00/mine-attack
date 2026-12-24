@@ -15,7 +15,7 @@ func get_vision_radius() -> int:
 		return 0
 	if unit.data.is_miner:
 		return Constants.VISION_MINER_UNDERGROUND if unit.is_underground else Constants.VISION_MINER_SURFACE
-	match unit.data.unit_name.to_lower():
+	match unit.data.id:
 		"swordsman":
 			return Constants.VISION_SWORDSMAN
 		"archer":
@@ -52,17 +52,14 @@ func _team_can_see(world_pos: Vector2) -> bool:
 ## Longbow (Revamp Phase 6): archers blind-fire into fog — their targeting
 ## skips the visibility gate.
 func _has_blind_fire() -> bool:
-	return unit.data.unit_name.to_lower() == "archer" and ResearchManager.has_branch(unit.team, "longbow")
-
-
-func _team_dir() -> int:
-	return -1 if unit.team == GameManager.Team.PLAYER else 1
+	return unit.data.id == "archer" and ResearchManager.has_branch(unit.team, "longbow")
 
 
 func _is_enemy_underground(world_pos: Vector2) -> bool:
 	if world_pos.y <= GridWorld.CELL_SIZE:
 		return false
-	return world_pos.x * _team_dir() < 0
+	var mine: int = GridWorld.layout.mine_owner(unit._grid.world_to_grid(world_pos))
+	return mine != unit.team and mine != MapDefinition.NOBODY
 
 
 ## Midfield rule: true when world_pos is across the central line, on the
@@ -71,7 +68,7 @@ func _is_enemy_underground(world_pos: Vector2) -> bool:
 ## stance, so idle units can't be lured across the whole map one chase at a
 ## time.
 func _is_enemy_half(world_pos: Vector2) -> bool:
-	return world_pos.x * _team_dir() < 0
+	return GridWorld.is_foreign_ground(unit.team, world_pos)
 
 
 ## Effective defend-leash radius: normally UNIT_DEFEND_LEASH_RANGE, but while
@@ -112,10 +109,13 @@ func _find_auto_attack_target():
 		var best_dist: float = limit * limit
 		var my_pos: Vector2 = unit.get_combat_position()
 		var blind_fire: bool = _has_blind_fire()
-		for u in Unit.roster(unit.get_tree()):
-			if u.team == unit.team or u._state == Unit.State.DEAD:
+		for u in Unit.foes(unit.get_tree(), unit.team):
+			if u._state == Unit.State.DEAD:
 				continue
 			if u.is_underground != unit.is_underground:
+				continue
+			# Sideways alone too far: no need for the exact distance.
+			if absf(u.global_position.x - my_pos.x) > limit:
 				continue
 			var d: float = my_pos.distance_squared_to(u.get_combat_position())
 			if d > best_dist:
@@ -163,9 +163,8 @@ func _find_auto_attack_target():
 	if unit.is_underground:
 		var best: Unit = null
 		var best_dist: float = unit.data.sight_range * unit.data.sight_range
-		var team_dir: int = _team_dir()
-		for u in Unit.roster(unit.get_tree()):
-			if u.team == unit.team or u._state == Unit.State.DEAD:
+		for u in Unit.foes(unit.get_tree(), unit.team):
+			if u._state == Unit.State.DEAD:
 				continue
 			if not u.data.is_miner and not u.data.is_engineer:
 				continue
@@ -174,8 +173,7 @@ func _find_auto_attack_target():
 			# Fog of War: cannot auto-attack what the team cannot see.
 			if not _team_can_see(u.global_position):
 				continue
-			var grid_x: int = unit._grid.world_to_grid(u.global_position).x
-			if grid_x * team_dir < 2:
+			if GridWorld.layout.mine_owner(unit._grid.world_to_grid(u.global_position)) != unit.team:
 				continue
 			var d: float = unit.combat_distance_squared_to(u)
 			if d <= best_dist:
@@ -195,20 +193,22 @@ func _find_crawler_target() -> Unit:
 		return null
 	var best: Unit = null
 	var best_dist: float = unit.data.sight_range * unit.data.sight_range
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
 		if not u.is_underground:
+			continue
+		# The cheap question first: nearly everyone is too far away.
+		var d: float = unit.combat_distance_squared_to(u)
+		if d > best_dist:
 			continue
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot auto-attack what the team cannot see.
 		if not _team_can_see(u.global_position):
 			continue
-		var d: float = unit.combat_distance_squared_to(u)
-		if d <= best_dist:
-			best_dist = d
-			best = u
+		best_dist = d
+		best = u
 	return best
 
 
@@ -220,20 +220,22 @@ func _find_rally_target() -> Unit:
 		return null
 	var best: Unit = null
 	var best_dist: float = unit.data.sight_range * unit.data.sight_range
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
 		if u.is_underground:
+			continue
+		# The cheap question first: nearly everyone is too far away.
+		var d: float = unit.combat_distance_squared_to(u)
+		if d > best_dist:
 			continue
 		if not unit._combat.can_damage_unit(u):
 			continue
 		# Fog of War: cannot hunt what the team cannot see.
 		if not _team_can_see(u.global_position):
 			continue
-		var d: float = unit.combat_distance_squared_to(u)
-		if d <= best_dist:
-			best_dist = d
-			best = u
+		best_dist = d
+		best = u
 	return best
 
 
@@ -282,10 +284,11 @@ func _pick_splash_target(max_dist: float) -> Unit:
 	var best_score: float = -INF
 	var best_d2: float = INF
 	var max_d2: float = max_dist * max_dist
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	var my_x: float = unit.global_position.x
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if u._state == Unit.State.DEAD:
 			continue
-		if not u.data.is_fighter:
+		if not u.data.is_fighter or absf(u.global_position.x - my_x) > max_dist:
 			continue
 		var d2: float = unit.combat_distance_squared_to(u)
 		if d2 > max_d2:
@@ -298,16 +301,7 @@ func _pick_splash_target(max_dist: float) -> Unit:
 		# Midfield rule: no auto-engaging surface targets on the enemy half.
 		if not u.is_underground and _is_enemy_half(u.global_position):
 			continue
-		var score: float = 1.0
-		var aoe_d2: float = unit.data.aoe_radius * unit.data.aoe_radius
-		var u_pos: Vector2 = u.global_position
-		for other in Unit.roster(unit.get_tree()):
-			if other == u or other.team == unit.team or other._state == Unit.State.DEAD:
-				continue
-			if other.is_underground != u.is_underground:
-				continue
-			if other.global_position.distance_squared_to(u_pos) <= aoe_d2:
-				score += 1.0
+		var score: float = UnitCrowd.targets_around(u, unit.team, unit.data.aoe_radius)
 		if score > best_score or (score == best_score and d2 < best_d2):
 			best_score = score
 			best_d2 = d2
@@ -321,8 +315,9 @@ func _pick_splash_target(max_dist: float) -> Unit:
 func _nearest_melee_threat(max_dist: float) -> Unit:
 	var best: Unit = null
 	var best_d2: float = max_dist * max_dist
-	for u in Unit.roster(unit.get_tree()):
-		if u.team == unit.team or u._state == Unit.State.DEAD:
+	var my_x: float = unit.global_position.x
+	for u in Unit.foes(unit.get_tree(), unit.team):
+		if absf(u.global_position.x - my_x) > max_dist or u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter or u.data.attack_range > 35.0:
 			continue

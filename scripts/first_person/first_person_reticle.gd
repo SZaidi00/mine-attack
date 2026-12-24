@@ -118,9 +118,15 @@ func _places(b: AvatarController) -> Array:
 		for camp in LumberCamp.of_team(director.get_tree(), GameManager.Team.PLAYER):
 			if camp.is_built():
 				out.append(["Lumber camp", camp.global_position, Tokens.COLOR_TEXT_GOLD])
-	var foe := director.keep(GameManager.Team.ENEMY)
-	if foe != null:
-		out.append(["Enemy keep", foe.global_position, Tokens.COLOR_ENEMY.lightened(0.25)])
+	for rival in GameManager.enemies_of(GameManager.Team.PLAYER):
+		var foe := director.keep(rival)
+		if foe != null:
+			out.append(["%s keep" % Tokens.rival_name(rival), foe.global_position, Tokens.team_color(rival).lightened(0.25)])
+	var crater: Array[Vector2i] = GridWorld.layout.surface_gold()
+	if b.is_miner() and not crater.is_empty():
+		var rock: Vector2i = b.unit._grid.nearest_surface_gold(b.unit._grid.world_to_grid(b.unit.global_position))
+		if rock != AvatarController.NO_CELL:
+			out.append(["Crater gold", b.unit._grid.grid_to_world(rock), Tokens.COLOR_TEXT_GOLD])
 	var front := director.front_point()
 	if front != Vector2.INF:
 		out.append(["Front", front, Tokens.COLOR_LAVA_WARNING])

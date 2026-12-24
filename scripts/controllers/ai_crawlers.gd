@@ -70,14 +70,13 @@ func _run_crawlers() -> void:
 ## lost mining time.
 func _detect_threats() -> Array:
 	var threats: Array = []
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if not _is_combat_threat(unit):
 			continue
-		if ai._grid.world_to_grid(unit.global_position).x * team_dir < -1:
+		var mine: int = GridWorld.layout.mine_owner(ai._grid.world_to_grid(unit.global_position))
+		if mine != ai.team and mine != MapDefinition.NOBODY:
 			continue  # the enemy's own side — their business
 		if not ai._grid.is_visible_to(ai.team, unit.global_position):
 			continue
@@ -194,7 +193,7 @@ func _release_shelter() -> void:
 func _manage_raid() -> void:
 	if GameManager.get_ai_smarts() < 2:
 		return
-	if ai._grid.get_wall_hp() > 0:
+	if ai._grid.is_mine_sealed(ai.team):
 		if not _raiders.is_empty():
 			_disband_raid(true)  # the corridor sealed (shouldn't happen) — go home
 		return
@@ -253,8 +252,7 @@ func _hunt_order(raider: Unit) -> void:
 func _nearest_visible_enemy_miner(pos: Vector2) -> Unit:
 	var best: Unit = null
 	var best_d2: float = INF
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_miner or unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if not ai._grid.is_visible_to(ai.team, unit.global_position):
@@ -270,8 +268,7 @@ func _nearest_visible_enemy_miner(pos: Vector2) -> Unit:
 ## live vision only (fog-honest: unknown numbers don't scare the raid off).
 func _visible_enemy_crawlers() -> int:
 	var n: int = 0
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_crawler or unit._state == Unit.State.DEAD or not unit.is_underground:
 			continue
 		if ai._grid.is_visible_to(ai.team, unit.global_position):

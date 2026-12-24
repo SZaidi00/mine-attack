@@ -80,7 +80,7 @@ func _process(delta: float) -> void:
 		_crumble(delta)
 
 
-## Both commanders draw the same stipend (the enemy's difficulty edge applies
+## Every commander draws the same stipend (the enemies' difficulty edge applies
 ## on top), in whole coins once a second.
 func _pay_war_chests(delta: float) -> void:
 	_chest_accum += delta
@@ -90,7 +90,8 @@ func _pay_war_chests(delta: float) -> void:
 	var pay: float = float(Constants.FP_WAR_CHEST_PER_SEC[GameManager.war_level])
 	EconomyManager.add_coin(GameManager.Team.PLAYER, roundi(pay))
 	_edge_accum += pay * float(Constants.FP_ENEMY_INCOME_EDGE[GameManager.difficulty])
-	EconomyManager.add_coin(GameManager.Team.ENEMY, int(_edge_accum))
+	for enemy in GameManager.enemies_of(GameManager.Team.PLAYER):
+		EconomyManager.add_coin(enemy, int(_edge_accum))
 	_edge_accum -= int(_edge_accum)
 
 

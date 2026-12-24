@@ -31,11 +31,7 @@ func _wants_camp() -> bool:
 		return false
 	if _wood_in_reach(camps) >= _Constants.ENEMY_CAMP_LOW_WOOD:
 		return false
-	return ai._grid.forest.wood_on_side(_side()) > _wood_in_reach(camps)
-
-
-func _side() -> int:
-	return 1 if ai.team == GameManager.Team.ENEMY else -1
+	return ai._grid.forest.wood_on_side(ai.team) > _wood_in_reach(camps)
 
 
 func _wood_in_reach(camps: Array[LumberCamp]) -> int:
@@ -71,9 +67,10 @@ func _pick_camp_cell() -> Vector2i:
 	var camps: Array[LumberCamp] = LumberCamp.of_team(ai.get_tree(), ai.team)
 	var best: Vector2i = NO_CELL
 	var best_score: float = 0.0
+	var outward: Vector2 = GridWorld.layout.home_direction(ai.team)
 	var tried: Dictionary = {}
 	for tree: Vector2i in forest.trees:
-		if signi(tree.x) != _side() or not forest.is_exposed(tree):
+		if GridWorld.layout.ground_owner(tree) != ai.team or not forest.is_exposed(tree):
 			continue
 		for offset: Vector2i in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)]:
 			var cell: Vector2i = tree + offset
@@ -93,7 +90,7 @@ func _pick_camp_cell() -> Vector2i:
 			var score: float = minf(wood, _Constants.ENEMY_CAMP_WOOD_CAP) \
 				- Vector2(cell - home).length() * _Constants.ENEMY_CAMP_DISTANCE_COST
 			# Closer to midfield than home: easy prey for raiders.
-			score -= maxf(0.0, absf(home.x) - absf(cell.x)) * _Constants.ENEMY_CAMP_EXPOSURE_COST
+			score -= maxf(0.0, outward.dot(home - cell)) * _Constants.ENEMY_CAMP_EXPOSURE_COST
 			if wood > 0 and (best == NO_CELL or score > best_score):
 				best_score = score
 				best = cell

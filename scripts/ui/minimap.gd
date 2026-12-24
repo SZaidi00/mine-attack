@@ -14,6 +14,12 @@ extends Control
 const UIThemeTokens = preload("res://scripts/ui/ui_theme_tokens.gd")
 
 const _REDRAW_INTERVAL: float = 0.25
+## Repainting the terrain texture is spread over the frames between redraws.
+const _BAKE_BUDGET_USEC: int = 1000
+## Every row is repainted in full once per this many redraws, for changes nobody
+## reports (felled trees, refilled ore).
+const _SWEEP_REDRAWS: int = 8
+const _ROUND_HEIGHT: float = 170.0
 
 const _DIRT_BY_LAYER: Dictionary = {
 	1: GameManager.COLOR_DIRT_1,
@@ -43,25 +49,39 @@ var _rows: int = 0
 var _grid: Node2D = null
 var _camera: Camera2D = null
 var _terrain_texture: ImageTexture = null
+## The terrain texture's pixels, and the fog state each of them was painted with.
+var _pixels := PackedByteArray()
+var _painted_fog := PackedByteArray()
+var _fog := PackedByteArray()
+var _palette: Dictionary = {}  # base color -> its three fogged pixel values
+var _patterned: Dictionary = {}  # colorblind: cells that carry a mark
+var _pending_rows: Dictionary = {}  # row -> true to repaint every cell of it
+var _sweep_row: int = 0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(220, 64)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_cols = GridWorld.X_MAX - GridWorld.X_MIN + 1
 	_y_top = GridWorld.SURFACE_TOP
-	_rows = GridWorld.Y_MAX - _y_top + 1
+	_rows = GridWorld.LAST_ROW - _y_top + 1
+	# The long narrow valley gets a flat strip, the round map its true shape.
+	if _cols < 2 * _rows:
+		custom_minimum_size = Vector2(_ROUND_HEIGHT * _cols / _rows, _ROUND_HEIGHT)
+		offset_left = offset_right - custom_minimum_size.x
+		offset_bottom = offset_top + custom_minimum_size.y
 	_grid = get_node_or_null("/root/Main/World/GridWorld")
 	_camera = get_node_or_null("/root/Main/Camera2D")
 	var timer := Timer.new()
 	timer.wait_time = _REDRAW_INTERVAL
 	timer.autostart = true
-	timer.timeout.connect(queue_redraw)
+	timer.timeout.connect(_on_redraw_timer)
 	add_child(timer)
 	resized.connect(queue_redraw)
 	if SettingsManager.has_signal("setting_changed"):
-		SettingsManager.setting_changed.connect(func(_what: StringName) -> void: queue_redraw())
+		SettingsManager.setting_changed.connect(_on_setting_changed)
+	if _grid != null:
+		_grid.cell_destroyed.connect(func(cell: Vector2i) -> void: _pending_rows[cell.y - _y_top] = true)
 	queue_redraw()
 
 
@@ -86,7 +106,7 @@ func map_to_world(map_pos: Vector2) -> Vector2:
 	var x_min: float = GridWorld.X_MIN * Constants.TILE_SIZE
 	var x_max: float = (GridWorld.X_MAX + 1) * Constants.TILE_SIZE
 	var y_min: float = _y_top * Constants.TILE_SIZE
-	var y_max: float = (GridWorld.Y_MAX + 1) * Constants.TILE_SIZE
+	var y_max: float = (GridWorld.LAST_ROW + 1) * Constants.TILE_SIZE
 	return Vector2(clampf(world.x, x_min, x_max), clampf(world.y, y_min, y_max))
 
 
@@ -126,45 +146,97 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), UIThemeTokens.COLOR_RECESSED_BORDER, false, 1.0)
 
 
-## Terrain and fog are baked into a one-pixel-per-cell texture: a redraw used
-## to issue ~6000 draw_rect calls and stalled the frame four times a second.
+## Terrain and fog are baked into a one-pixel-per-cell texture, and only the
+## cells whose fog changed are repainted: a full repaint four times a second was
+## a visible hitch on the round map.
 func _draw_terrain() -> void:
-	var colorblind: bool = SettingsManager.get_colorblind()
-	var fog: PackedByteArray = _grid.fog_states_rect(GameManager.Team.PLAYER,
-		Vector2i(GridWorld.X_MIN, _y_top), Vector2i(_cols, _rows))
-	var pixels := PackedByteArray()
-	pixels.resize(_cols * _rows * 4)
-	var patterned: Array[Vector2i] = []
-	var palette: Dictionary = {}  # base color -> its three fogged pixel values
-	for y in range(_rows):
-		for x in range(_cols):
-			var cell: GridWorld.Cell = _grid._cells.get(Vector2i(x + GridWorld.X_MIN, y + _y_top))
-			if cell == null or cell.type == GridWorld.CellType.EMPTY:
-				continue
-			var index := y * _cols + x
-			if fog[index] == 0:
-				# Unexplored: a flat unknown tone — no faint ore/terrain hints.
-				pixels.encode_u32(index * 4, _unknown_abgr)
-				continue
-			var base := _cell_color(cell, colorblind)
-			if _grid.forest.trees.has(Vector2i(x + GridWorld.X_MIN, y + _y_top)):
-				base = _COLOR_FOREST
-			if not palette.has(base):
-				palette[base] = _FOG_TINTS.map(func(tint: Color) -> int: return base.blend(tint).to_abgr32())
-			pixels.encode_u32(index * 4, palette[base][fog[index]])
-			if colorblind and fog[index] != 0 and cell.type in _PATTERNED_TYPES:
-				patterned.append(Vector2i(x, y))
-	var image := Image.create_from_data(_cols, _rows, false, Image.FORMAT_RGBA8, pixels)
+	if _pixels.is_empty():
+		_bake_everything()
+	var image := Image.create_from_data(_cols, _rows, false, Image.FORMAT_RGBA8, _pixels)
 	if _terrain_texture == null:
 		_terrain_texture = ImageTexture.create_from_image(image)
 	else:
 		_terrain_texture.update(image)
 	draw_texture_rect(_terrain_texture, Rect2(Vector2.ZERO, size), false)
 	var cell_size := Vector2(size.x / _cols, size.y / _rows)
-	for at in patterned:
+	for at: Vector2i in _patterned:
 		var cell: GridWorld.Cell = _grid._cells[at + Vector2i(GridWorld.X_MIN, _y_top)]
-		var strength := 1.0 if fog[at.y * _cols + at.x] == 2 else 1.0 - _FOG_TINTS[1].a
+		var strength := 1.0 if _painted_fog[at.y * _cols + at.x] == 2 else 1.0 - _FOG_TINTS[1].a
 		_draw_pattern(Rect2(Vector2(at) * cell_size, cell_size), cell.type, strength)
+
+
+func _on_redraw_timer() -> void:
+	queue_redraw()
+	if _pixels.is_empty() or not is_visible_in_tree():
+		return
+	_read_fog()
+	for y in range(_rows):
+		if not _pending_rows.has(y) and _fog.slice(y * _cols, (y + 1) * _cols) != _painted_fog.slice(y * _cols, (y + 1) * _cols):
+			_pending_rows[y] = false
+	for _i in range(ceili(float(_rows) / _SWEEP_REDRAWS)):
+		_pending_rows[_sweep_row] = true
+		_sweep_row = (_sweep_row + 1) % _rows
+
+
+func _on_setting_changed(_what: StringName) -> void:
+	_pixels.clear()  # colors may differ now
+	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if _pending_rows.is_empty() or _pixels.is_empty():
+		return
+	var started: int = Time.get_ticks_usec()
+	for y: int in _pending_rows.keys():
+		_bake_row(y, _pending_rows[y])
+		_pending_rows.erase(y)
+		if Time.get_ticks_usec() - started >= _BAKE_BUDGET_USEC:
+			return
+
+
+func _read_fog() -> void:
+	_fog = _grid.fog_states_rect(GameManager.Team.PLAYER, Vector2i(GridWorld.X_MIN, _y_top), Vector2i(_cols, _rows))
+
+
+func _bake_everything() -> void:
+	_read_fog()
+	_pixels.resize(_cols * _rows * 4)
+	_pixels.fill(0)
+	_painted_fog = _fog.duplicate()
+	_palette.clear()
+	_patterned.clear()
+	_pending_rows.clear()
+	for y in range(_rows):
+		_bake_row(y, true)
+
+
+func _bake_row(y: int, every_cell: bool) -> void:
+	var colorblind: bool = SettingsManager.get_colorblind()
+	for x in range(_cols):
+		var index: int = y * _cols + x
+		var fog: int = _fog[index]
+		if not every_cell and fog == _painted_fog[index]:
+			continue
+		_painted_fog[index] = fog
+		var pos := Vector2i(x + GridWorld.X_MIN, y + _y_top)
+		var cell: GridWorld.Cell = _grid._cells.get(pos)
+		if colorblind:
+			_patterned.erase(Vector2i(x, y))
+		if cell == null or cell.type == GridWorld.CellType.EMPTY:
+			_pixels.encode_u32(index * 4, 0)
+			continue
+		if fog == 0:
+			# Unexplored: a flat unknown tone — no faint ore/terrain hints.
+			_pixels.encode_u32(index * 4, _unknown_abgr)
+			continue
+		var base := _cell_color(cell, colorblind)
+		if _grid.forest.trees.has(pos):
+			base = _COLOR_FOREST
+		if not _palette.has(base):
+			_palette[base] = _FOG_TINTS.map(func(tint: Color) -> int: return base.blend(tint).to_abgr32())
+		_pixels.encode_u32(index * 4, _palette[base][fog])
+		if colorblind and cell.type in _PATTERNED_TYPES:
+			_patterned[Vector2i(x, y)] = true
 
 
 func _cell_color(cell: GridWorld.Cell, colorblind: bool) -> Color:
@@ -245,7 +317,7 @@ func _player_fog_at(world_pos: Vector2) -> int:
 
 
 func _draw_dot(map_pos: Vector2, team: Variant, radius: float) -> void:
-	var color: Color = UIThemeTokens.COLOR_PLAYER if team == GameManager.Team.PLAYER else UIThemeTokens.COLOR_ENEMY
+	var color: Color = UIThemeTokens.team_color(team)
 	draw_rect(Rect2(map_pos - Vector2.ONE * radius * 0.5, Vector2.ONE * radius), color, true)
 
 
@@ -272,7 +344,7 @@ static func clip_to_layer(footprint: PackedVector2Array, underground: bool) -> P
 		return footprint
 	var ts := float(GridWorld.CELL_SIZE)
 	var band_top: float = ts if underground else GridWorld.SURFACE_TOP * ts
-	var band_bottom: float = (GridWorld.Y_MAX + 1) * ts if underground else ts
+	var band_bottom: float = (GridWorld.LAST_ROW + 1) * ts if underground else ts
 	var tl := footprint[0]
 	var tr := footprint[1]
 	var br := footprint[2]

@@ -23,7 +23,7 @@ func _process_mine(delta: float) -> void:
 		# Already mined; idle or find next ore.
 		unit._set_state(Unit.State.IDLE, "cell mined")
 		return
-	if unit.carried_coin >= unit.data.carry_capacity and not unit.trapped:
+	if unit.carried_coin >= unit.bag_size() and not unit.trapped:
 		unit._commands.deposit_coin()
 		return
 	if unit.get_effective_miner_level() < cell.miner_level_required:
@@ -56,7 +56,7 @@ func _process_mine(delta: float) -> void:
 		var hp_before: int = cell.hp
 		var coin: int = unit._grid.damage_cell(unit._target_cell, dmg, unit.get_effective_miner_level())
 		if coin == 0 and unit._grid.get_cell(unit._target_cell) == cell and cell.hp == hp_before \
-				and not unit._grid._central_wall_cells.has(unit._target_cell):
+				and not unit._grid.is_central_wall(unit._target_cell):
 			# The swing did nothing (cell turned undiggable under us: a
 			# non-central wall seal, cave-in rubble, lava): give it up and
 			# re-seek instead of chipping at it forever.
@@ -67,7 +67,7 @@ func _process_mine(delta: float) -> void:
 		if coin > 0:
 			# Efficiency (Industrial): ore yields bonus gold per swing.
 			coin = unit._abilities.apply_miner_ore_yield(coin)
-			unit.carried_coin = min(unit.data.carry_capacity, unit.carried_coin + coin)
+			unit.carried_coin = min(unit.bag_size(), unit.carried_coin + coin)
 			unit.queue_redraw()
 
 
@@ -77,13 +77,15 @@ func _handle_idle_miner() -> void:
 	# digging only happens inside the mine — and those without one wait, while
 	# underground miners resume a pending mine
 	# command or look for the next cell to dig.
-	if unit.carried_coin >= unit.data.carry_capacity or (unit._deposit_requested and unit.carried_coin > 0):
+	if unit.carried_coin >= unit.bag_size() or (unit._deposit_requested and unit.carried_coin > 0):
 		unit._commands.deposit_coin()
 	elif _seek_nearby_coin_pickup():
 		pass
 	elif not unit.is_underground:
 		if unit.job == Unit.Job.MINE and unit.carried_timber > 0:
 			unit._lumber.deliver()  # a former logger hands its wood in first
+		elif unit.job == Unit.Job.MINE and unit.works_surface_gold:
+			_work_surface_gold()
 		elif unit.job == Unit.Job.MINE:
 			unit._commands.climb_down_ladder()
 	elif unit._pending_mine_cell != Vector2i(-9999, -9999):
@@ -96,10 +98,23 @@ func _handle_idle_miner() -> void:
 		_find_and_mine()
 
 
+## The next rock in the crater; when there is none left, back to the mine.
+func _work_surface_gold() -> void:
+	var rock: Vector2i = unit._pending_mine_cell
+	if rock == NO_CELL:
+		rock = unit._grid.nearest_surface_gold(unit._grid.world_to_grid(unit.global_position), unit.get_instance_id())
+	if rock != NO_CELL and not is_cell_blacklisted(rock):
+		unit._commands.mine_cell(rock)
+	elif unit.carried_coin > 0:
+		unit._commands.deposit_coin()
+	else:
+		unit._commands.climb_down_ladder()
+
+
 func _find_and_mine() -> void:
 	# If the bag is nearly full, cash in before starting a big ore tile that
 	# would waste most of its value.
-	if unit.carried_coin > 0 and (unit.data.carry_capacity - unit.carried_coin) < 5:
+	if unit.carried_coin > 0 and (unit.bag_size() - unit.carried_coin) < 5:
 		unit._commands.deposit_coin()
 		return
 
@@ -160,7 +175,7 @@ func _idle_near_mine_entry() -> void:
 func _seek_nearby_coin_pickup() -> bool:
 	if unit.data == null or not unit.data.is_miner:
 		return false
-	if unit.carried_coin >= unit.data.carry_capacity:
+	if unit.carried_coin >= unit.bag_size():
 		return false
 
 	var best: Node2D = null
@@ -221,10 +236,6 @@ func is_cell_blacklisted(grid_pos: Vector2i) -> bool:
 func _survey() -> Dictionary:
 	var grid: GridWorld = unit._grid
 	var center: Vector2i = grid.world_to_grid(unit.global_position)
-	var team_dir: int = unit._vision._team_dir()
-	var wall_intact: bool = grid.get_wall_hp() > 0
-	var x_lo: int = GridWorld.X_MIN if team_dir == -1 or not wall_intact else 2
-	var x_hi: int = GridWorld.X_MAX if team_dir == 1 or not wall_intact else -2
 	var level: int = unit.get_effective_miner_level()
 	var id: int = unit.get_instance_id()
 
@@ -236,7 +247,7 @@ func _survey() -> Dictionary:
 		# 0, +1, -1, +2, -2, ... columns from the miner.
 		var dx: int = (step + 1) / 2 if step % 2 == 1 else -step / 2
 		var x: int = center.x + dx
-		if x < x_lo or x > x_hi:
+		if x < GridWorld.X_MIN or x > GridWorld.X_MAX or not grid.can_dig_to(unit.team, Vector2i(x, 1)):
 			continue
 		var blind_reach: float = blind_dist[-1] if blind.size() == _BLIND_CHOICES else INF
 		if absi(dx) > gold_dist and absi(dx) > blind_reach:

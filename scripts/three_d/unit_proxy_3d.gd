@@ -56,6 +56,7 @@ var _last_max_hp := -1
 var _distress: Label3D = null
 var _distress_time: float = 0.0
 var _last_bar_shown := false
+var _unposed_time: float = 0.0
 var _last_camera_yaw := 0.0
 const _GROUND_RESAMPLE_DIST: float = 8.0  # px; 1/4 cell keeps snap error tiny
 ## R3: cached shell terrain for dune ground-snap (null in standalone 2D and
@@ -175,8 +176,10 @@ func _build_hp_bar() -> void:
 ## visibility read, and visible proxies re-sample the dune field / rewrite
 ## the HP bar only on real changes — at army scale the no-op fast path is
 ## the common case. `delta` defaults so existing two-arg test callers keep
-## working (animation just advances a standstill tick).
-func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 0.016) -> void:
+## working (animation just advances a standstill tick). `pose` false moves the
+## body but leaves limbs and facing for a later call, which catches up on the
+## time skipped.
+func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 0.016, pose: bool = true) -> void:
 	if dead or unit == null or not is_instance_valid(unit):
 		return
 	# The first-person player is looking out of this body.
@@ -201,7 +204,10 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 	var altitude: float = float(unit.call("get_flight_altitude")) * WORLD_SCALE
 	# The model's feet sit at local y=0; flying units lift the whole rig.
 	_model.position.y = altitude
-	_model.sync_animation(unit, delta, pos)
+	_unposed_time += delta
+	if pose:
+		_model.sync_animation(unit, _unposed_time, pos)
+		_unposed_time = 0.0
 	if camera_yaw != _last_camera_yaw:
 		_last_camera_yaw = camera_yaw
 		_hp_bar.rotation.y = camera_yaw

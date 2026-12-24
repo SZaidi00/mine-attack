@@ -37,6 +37,7 @@ var _endless_pick: bool = false
 var _first_person_pick: bool = false
 var _faction_title: Label
 var _faction_hint: Label
+var _three_sides_check: CheckBox
 var _time: float = 0.0
 
 
@@ -401,6 +402,12 @@ func _build_faction_select() -> void:
 	reroll.pressed.connect(func(): _seed_edit.text = str(randi()))
 	seed_row.add_child(reroll)
 	_build_map_theme_picker(seed_row)
+	_three_sides_check = CheckBox.new()
+	_three_sides_check.name = "ThreeSidesCheck"
+	_three_sides_check.text = "Three factions"
+	_three_sides_check.tooltip_text = "All three factions at war on a round map with gold in its crater"
+	_three_sides_check.toggled.connect(func(_on: bool): _update_faction_hint())
+	seed_row.add_child(_three_sides_check)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 16)
@@ -578,19 +585,35 @@ func _choose_mode(endless: bool, first_person: bool = false) -> void:
 		_faction_title.text = "ENDLESS MODE — CHOOSE YOUR FACTION" if endless else "CHOOSE YOUR FACTION"
 		if first_person:
 			_faction_title.text = "FIRST PERSON — CHOOSE YOUR SIDE"
-	if _faction_hint != null:
-		if first_person:
-			_faction_hint.text = "Two AI commanders run the war. You are one miner in it: dig gold, buy a class, and tip the balance"
-		elif endless:
-			var key := str(_difficulty_option.selected)
-			var best: float = SettingsManager.get_endless_best(key)
-			var text := "5 quiet minutes to build up, then the enemy attacks without end. How long can you last?"
-			if best > 0.0:
-				text += "   Best: %d:%02d (wave %d)" % [int(best) / 60, int(best) % 60, SettingsManager.get_endless_best_wave(key)]
-			_faction_hint.text = text
-		else:
-			_faction_hint.text = "The enemy's faction is hidden — scout their base to identify it"
+	if _three_sides_check != null:
+		# The round map exists in 3D only, and endless mode is built for one enemy.
+		_three_sides_check.visible = not endless and _play_scene_path().ends_with("main_3d.tscn")
+	_update_faction_hint()
 	_show_faction_select()
+
+
+func _wants_three_sides() -> bool:
+	return _three_sides_check != null and _three_sides_check.visible and _three_sides_check.button_pressed
+
+
+func _update_faction_hint() -> void:
+	if _faction_hint == null:
+		return
+	if _first_person_pick:
+		_faction_hint.text = "%s AI commanders run the war. You are one miner in it: dig gold, buy a class, and tip the balance" \
+				% ("Three" if _wants_three_sides() else "Two")
+	elif _endless_pick:
+		var key := str(_difficulty_option.selected)
+		var best: float = SettingsManager.get_endless_best(key)
+		var text := "5 quiet minutes to build up, then the enemy attacks without end. How long can you last?"
+		if best > 0.0:
+			text += "   Best: %d:%02d (wave %d)" % [int(best) / 60, int(best) % 60, SettingsManager.get_endless_best_wave(key)]
+		_faction_hint.text = text
+	elif _wants_three_sides():
+		_faction_hint.text = "You against the two other factions, and they against each other. The last keep standing wins. Brute earns %d%% more gold here" \
+				% roundi((Constants.ROUND_FACTION_INCOME["brute"] - 1.0) * 100.0)
+	else:
+		_faction_hint.text = "The enemy's faction is hidden — scout their base to identify it"
 
 
 ## Android Back (quit_on_go_back is off): close the open overlay or step
@@ -626,6 +649,9 @@ func _on_play() -> void:
 	GameManager.set_adaptive_difficulty(_adaptive_check.button_pressed)
 	GameManager.set_endless_mode(_endless_pick)
 	GameManager.set_first_person_mode(_first_person_pick)
+	# First of all: a different number of sides starts every manager's books
+	# afresh, factions and openers included.
+	GameManager.set_world_profile_request(_play_world_profile())
 	_commit_map_seed()
 	FactionManager.set_player_faction(_selected_faction_id)
 	FactionManager.pick_random_enemy_faction()
@@ -633,10 +659,9 @@ func _on_play() -> void:
 	# The Play target comes from the persisted Mode setting: "3d" enters the
 	# main_3d shell, which mounts the untouched main.tscn sim itself; "2d"
 	# loads main.tscn directly (the legacy 2D presentation). The matching
-	# world profile rides along as launch intent: main.gd's _enter_tree
+	# world profile (requested above) is the launch intent: main.gd's _enter_tree
 	# resolves the MapDefinition (wide authored board vs. the 81x1 legacy
 	# resource) and applies it before the grid initializes.
-	GameManager.set_world_profile_request(_play_world_profile())
 	# Each side's HQ and mine entrance land somewhere new every match.
 	GameManager.set_random_layout_request(true)
 	GameManager.set_map_theme_request(SettingsManager.get_map_theme())
@@ -648,6 +673,8 @@ func _on_play() -> void:
 ## the wide authored board for "3d". main.gd's _enter_tree resolves the
 ## matching MapDefinition from this launch intent.
 func _play_world_profile() -> String:
+	if _wants_three_sides():
+		return "round"
 	return "legacy" if SettingsManager.get_play_mode() == "2d" and not _first_person_pick else "wide"
 
 

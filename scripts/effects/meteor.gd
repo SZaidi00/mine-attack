@@ -120,11 +120,7 @@ func _spawn_burn_patch() -> void:
 
 
 func _is_protected_structure(node: Node) -> bool:
-	if node.is_in_group("mine_entries"):
-		return true
-	if node.name == "PlayerBuilding" or node.name == "EnemyBuilding":
-		return true
-	return false
+	return node.is_in_group("mine_entries") or node.is_in_group("buildings")
 
 
 func _draw() -> void:

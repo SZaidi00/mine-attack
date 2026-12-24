@@ -1,6 +1,8 @@
 extends Node
 
-enum Team { PLAYER, ENEMY }
+## PLAYER is always the side the human is on. Which sides are in the match is
+## `teams`; never assume there are exactly two.
+enum Team { PLAYER, ENEMY, THIRD }
 enum Difficulty { EASY, NORMAL, HARD, NIGHTMARE, GODLY }
 
 # AI difficulty modifiers, keyed by Difficulty. Fair-play rule (EASY through
@@ -67,6 +69,7 @@ const _AI_OPENER_WEIGHTS: Dictionary = {
 
 const COLOR_PLAYER: Color = Color("#3B82F6")
 const COLOR_ENEMY: Color = Color("#B91C1C")
+const COLOR_THIRD: Color = Color("7b3fc4")
 const COLOR_ICE: Color = Color("#DCECF5")
 const COLOR_STEEL: Color = Color("#5A6570")
 const COLOR_RUST: Color = Color("#C45C26")
@@ -100,7 +103,11 @@ var _cached_modifiers_key: String = ""
 var game_speed: float = 1.0
 # The AI's opener for the current match (key into AI_OPENERS). "balanced" is
 # the neutral default; real matches reroll it via roll_ai_opener().
-var ai_opener: String = "balanced"
+var ai_opener: String:
+	get: return openers[Team.ENEMY]
+	set(value): openers[Team.ENEMY] = value
+## Every side's opener; ai_opener and friendly_opener name two of them.
+var openers: Dictionary = {Team.PLAYER: "balanced", Team.ENEMY: "balanced", Team.THIRD: "balanced"}
 # Map seed for the next/current match. -1 means "roll a fresh seed when the
 # match scene loads". A user-typed seed sets map_seed_locked so Play Again
 # replays the same map; unlocked matches re-roll per match (see hud.gd).
@@ -108,7 +115,8 @@ var map_seed: int = -1
 var map_seed_locked: bool = false
 # Launch intent for the next scene load, not per-match state: which world
 # profile the sim applies in main.gd's _enter_tree — "wide" (the 141x32
-# authored 3D mountain valley) or "legacy" (the 81x1 main-style 2D board). The main
+# authored 3D mountain valley), "round" (three sides, RoundMap) or "legacy" (the
+# 81x1 main-style 2D board). The main
 # menu's Play flow and the capture driver set it right before changing scene;
 # reset() intentionally preserves it so the suite defaults stay wide.
 var world_profile_request: String = "wide"
@@ -134,7 +142,9 @@ var endless_survived: float = 0.0
 var first_person_mode: bool = false
 # The PLAYER-side commander's opener in first-person mode (ai_opener stays the
 # enemy's); rolled together with it by roll_ai_opener().
-var friendly_opener: String = "balanced"
+var friendly_opener: String:
+	get: return openers[Team.PLAYER]
+	set(value): openers[Team.PLAYER] = value
 # War clock level (0-4, WarClock.Phase), driven by FirstPersonDirector and
 # cleared by reset(). 0 everywhere else, so other modes never escalate.
 var war_level: int = 0
@@ -190,6 +200,76 @@ func hit_stop(scale: float, duration_sec: float) -> void:
 	Engine.time_scale = scale
 
 
+## The sides playing this match, and those already knocked out of it.
+var teams: Array[Team] = [Team.PLAYER, Team.ENEMY]
+var fallen_teams: Array[Team] = []
+var _rivals: Dictionary = {}
+
+
+## Everyone `team` fights: all other sides still standing.
+func enemies_of(team: Team) -> Array[Team]:
+	var out: Array[Team] = []
+	for other in teams:
+		if other != team and not other in fallen_teams:
+			out.append(other)
+	return out
+
+
+## The one opponent an AI marches on and measures itself against. With three
+## sides that is its commander's choice (AIRival).
+func rival_of(team: Team) -> Team:
+	var enemies: Array[Team] = enemies_of(team)
+	if _rivals.get(team, team) in enemies:
+		return _rivals[team]
+	return enemies[0] if not enemies.is_empty() else team
+
+
+func set_rival(team: Team, rival: Team) -> void:
+	_rivals[team] = rival
+
+
+func team_color(team: Team) -> Color:
+	return [COLOR_PLAYER, COLOR_ENEMY, COLOR_THIRD][team]
+
+
+## Whose 2D drawings a side uses. Only two sets exist; every side but the
+## player's looks hostile, and the 3D view recolors the third one.
+func art_side(team: Team) -> Team:
+	return Team.PLAYER if team == Team.PLAYER else Team.ENEMY
+
+
+## Scene-tree group of a side's units, also its key in match logs.
+func team_key(team: Team) -> String:
+	return ["player", "enemy", "third"][team]
+
+
+## All units hostile to `team`, dead ones included.
+func get_enemy_units(team: Team) -> Array[Node]:
+	var out: Array[Node] = []
+	for other in teams:
+		if other != team:
+			out.append_array(get_tree().get_nodes_in_group(team_key(other)))
+	return out
+
+
+## A fresh dictionary holding `value` for every side; containers are copied.
+func per_team(value: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	for team in teams:
+		out[team] = value.duplicate(true) if value is Array or value is Dictionary else value
+	return out
+
+
+## A keep fell: that side is out, and the last one standing wins.
+func eliminate(team: Team) -> void:
+	if not game_active or team in fallen_teams:
+		return
+	fallen_teams.append(team)
+	var standing: Array[Team] = teams.filter(func(t: Team) -> bool: return not t in fallen_teams)
+	if standing.size() == 1:
+		declare_winner(standing[0])
+
+
 func declare_winner(winner: Team) -> void:
 	if not game_active:
 		return
@@ -210,13 +290,17 @@ func declare_winner(winner: Team) -> void:
 func reset_after_scene_switch() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	_reset_match_state()
+	roll_ai_opener()
+
+
+func _reset_match_state() -> void:
 	reset()
 	FactionManager.reset()
 	EconomyManager.reset()
 	ResearchManager.reset()
 	WeatherManager.reset()
 	AIBeliefSystem.reset()
-	roll_ai_opener()
 
 
 ## Rolls the AI's opener for a new match, weighted by the enemy faction's
@@ -224,9 +308,9 @@ func reset_after_scene_switch() -> void:
 ## the main menu's Play flow and after every restart/quit scene switch, so no
 ## two matches play out identically; tests keep the "balanced" default.
 func roll_ai_opener() -> void:
-	ai_opener = _roll_opener_for(Team.ENEMY)
-	if first_person_mode:
-		friendly_opener = _roll_opener_for(Team.PLAYER)
+	for team in teams:
+		if is_ai_team(team):
+			openers[team] = _roll_opener_for(team)
 	DebugLog.log_command("GameManager", "roll_ai_opener", ai_opener)
 
 
@@ -247,7 +331,7 @@ func _roll_opener_for(team: Team) -> String:
 
 ## The opener a team's commander is playing.
 func get_ai_opener(team: Team = Team.ENEMY) -> String:
-	return friendly_opener if team == Team.PLAYER else ai_opener
+	return openers[team]
 
 
 ## The active opener's effect table (see AI_OPENERS).
@@ -255,15 +339,17 @@ func get_ai_opener_data(team: Team = Team.ENEMY) -> Dictionary:
 	return AI_OPENERS.get(get_ai_opener(team), AI_OPENERS["balanced"])
 
 
-## True when an AI commander runs this team: always the enemy, and the
+## True when an AI commander runs this team: always the others, and the
 ## player's own side too in first-person mode. Rate scaling (income, training,
 ## retaliation) keys off this so two commanders fight on equal terms.
 func is_ai_team(team: Team) -> bool:
-	return team == Team.ENEMY or first_person_mode
+	return team != Team.PLAYER or first_person_mode
 
 
 func reset() -> void:
 	game_active = true
+	fallen_teams.clear()
+	_rivals.clear()
 	match_time = 0.0
 	_slowmo_end_msec = -1
 	_hitstop_end_msec = -1
@@ -356,7 +442,13 @@ func set_random_layout_request(on: bool) -> void:
 
 
 func set_world_profile_request(request: String) -> void:
-	world_profile_request = "legacy" if request == "legacy" else "wide"
+	world_profile_request = request if request in ["legacy", "round"] else "wide"
+	var sides: int = teams.size()
+	teams = [Team.PLAYER, Team.ENEMY]
+	if world_profile_request == "round":
+		teams.append(Team.THIRD)
+	if teams.size() != sides:
+		_reset_match_state()  # every manager keeps books per side
 	DebugLog.log_command("GameManager", "set_world_profile_request", world_profile_request)
 
 
@@ -423,7 +515,7 @@ func get_ai_coin_multiplier(team: Team = Team.ENEMY) -> float:
 	var mult: float = get_difficulty_modifiers().coin
 	if first_person_mode:
 		mult *= float(Constants.FP_WAR_INCOME_MULT[war_level])
-		if team == Team.ENEMY:
+		if team != Team.PLAYER:
 			mult *= float(Constants.FP_ENEMY_INCOME_EDGE[difficulty])
 	return mult
 

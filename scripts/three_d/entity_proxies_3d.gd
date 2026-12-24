@@ -12,6 +12,11 @@ extends Node3D
 signal structure_set_changed  # a reconcile spawned/culled structure proxies
 
 const RECONCILE_INTERVAL: float = 0.2
+## With more units than this on screen, each is posed every other frame (limbs,
+## facing, wings). Bodies still move every frame.
+const CROWD_SIZE: int = 100
+## How far outside the view a unit still counts as on screen (world units).
+const SCREEN_MARGIN: float = 1.0
 const STRUCTURE_GROUPS: Array[StringName] = [
 	&"buildings", &"towers", &"lanterns", &"walls", &"traps", &"lumber_camps", &"mine_entries", &"ladders",
 ]
@@ -28,6 +33,8 @@ var _structure_proxies: Array[StructureProxy3D] = []
 var _structure_proxy_ids: Dictionary = {}  # structure instance id -> proxy
 var _reconcile_accum := 0.0
 var _underground_view := false
+var _posed_last_frame: int = 0
+var _pose_turn := false
 
 
 func setup(units_c: Node3D, structures_c: Node3D, grid: GridWorld, effects_c: Node3D, camera: Camera3D) -> void:
@@ -70,11 +77,29 @@ func _process(delta: float) -> void:
 			Probe3D.add("proxy_reconcile", (Time.get_ticks_usec() - reconcile_start) / 1000.0)
 	var camera_yaw: float = _camera.global_rotation.y
 	var probe_start := Time.get_ticks_usec() if Probe3D.enabled else 0
-	for p in _unit_proxies:
-		if not p.dead:
-			p.sync_from_entity(_underground_view, camera_yaw, delta)
+	var frustum: Array[Plane] = _camera.get_frustum()
+	var crowd: bool = _posed_last_frame > CROWD_SIZE
+	_posed_last_frame = 0
+	_pose_turn = not _pose_turn
+	for i in range(_unit_proxies.size()):
+		var p: UnitProxy3D = _unit_proxies[i]
+		if p.dead:
+			continue
+		var pose: bool = _on_screen(frustum, p.global_position)
+		if pose and p.visible:
+			_posed_last_frame += 1
+		if crowd and (i % 2 == 0) != _pose_turn:
+			pose = false
+		p.sync_from_entity(_underground_view, camera_yaw, delta, pose)
 	if Probe3D.enabled:
 		Probe3D.add("unit_sync", (Time.get_ticks_usec() - probe_start) / 1000.0)
+
+
+func _on_screen(frustum: Array[Plane], pos: Vector3) -> bool:
+	for plane in frustum:
+		if plane.distance_to(pos) > SCREEN_MARGIN:
+			return false
+	return true
 
 
 func _reconcile() -> void:

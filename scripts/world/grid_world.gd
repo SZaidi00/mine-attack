@@ -7,6 +7,8 @@ signal cell_destroyed(grid_pos: Vector2i)
 # cell_destroyed alone.
 signal cell_mined(grid_pos: Vector2i)
 signal wall_hp_changed(current: int, maximum: int)
+# A wall between two mines fell; the cell is where it was hit last.
+signal wall_breached(grid_pos: Vector2i)
 # Emitted by the Ore Sonar scan with the newly revealed ore cells (VFX hook).
 signal cells_revealed(cells: Array)
 # Fog-change feed for the 3D projections: bumped by the fog recompute's
@@ -19,7 +21,7 @@ var _player_fog_changed_cells: Dictionary = {}  # Vector2i -> true, drained by c
 # chunk-granular consumer. A diff pass that exceeds it drops the excess cells,
 # sets player_fog_overflow (logged, then drained by Fog3D's full-refresh
 # fallback) — overflow is observability + recovery, never silent staleness.
-const PLAYER_FOG_CHANGE_CAP: int = 512
+const PLAYER_FOG_CHANGE_CAP: int = 2048
 var player_fog_overflow: bool = false
 # Revamp Phase 4 dynamic-terrain events (HUD banners, VFX hooks).
 signal lava_warning_started(seconds: float, layers: int)
@@ -96,7 +98,8 @@ const _LAYER_TILES: Array[Texture2D] = [
 const CELL_SIZE: int = _Constants.TILE_SIZE
 
 # Map bounds in grid coordinates. Y_MIN/Y_MAX/CELL_SIZE are true constants —
-# every world profile shares them. X_MIN/X_MAX/SURFACE_ROWS/SURFACE_TOP are
+# every world profile shares them; Y_MAX is the mines' last row.
+# X_MIN/X_MAX/SURFACE_ROWS/SURFACE_TOP/LAST_ROW are
 # MATCH-SCOPED LIVE VALUES: they default to the wide Constants board but are
 # swapped per match by apply_world_profile() from the active MapDefinition
 # (wide 101x10 for 3D, legacy 81x1 for 2D). Never assign these statics
@@ -107,15 +110,18 @@ static var X_MIN: int = _Constants.GRID_X_MIN
 static var X_MAX: int = _Constants.GRID_X_MAX
 const Y_MIN: int = _Constants.GRID_Y_MIN
 const Y_MAX: int = _Constants.GRID_Y_MAX
+# The board's last row: below Y_MAX when something runs under the mines.
+static var LAST_ROW: int = _Constants.GRID_Y_MAX
 
 # Walkable surface battlefield: SURFACE_ROWS rows stacked above row 0
 # (y in [SURFACE_TOP, Y_MIN]). Underground stays at y >= 1.
 static var SURFACE_ROWS: int = _Constants.SURFACE_ROWS
 static var SURFACE_TOP: int = Y_MIN - _Constants.SURFACE_ROWS + 1
+## The map in play: who owns which ground, where the keeps and shafts are.
+static var layout: MapDefinition = GridMapGeneration.DEFAULT_LAYOUT
 
-# Central wall is a single objective with shared HP. The pool is per-instance
-# (not a const) because the per-seed map profile scales it: map generation
-# sets _wall_max_hp from WALL_HP * profile wall multiplier.
+# A wall between two mines is a single objective with shared HP (MineWall).
+# The per-seed map profile scales the pool.
 const WALL_HP_BASE: float = _Constants.WALL_HP
 
 
@@ -140,6 +146,8 @@ static func apply_world_profile(definition: MapDefinition = null) -> void:
 					+ "falling back to the wide default profile")
 				% [definition.resource_path, definition.grid_x_min, definition.grid_x_max,
 					definition.surface_rows])
+	layout = definition if definition != null else GridMapGeneration.DEFAULT_LAYOUT
+	LAST_ROW = maxi(Y_MAX, layout.last_row)
 	X_MIN = x_min
 	X_MAX = x_max
 	SURFACE_ROWS = rows
@@ -191,9 +199,9 @@ const VISION_LAYER_BOTH: int = 0
 const VISION_LAYER_SURFACE: int = 1
 const VISION_LAYER_UNDERGROUND: int = 2
 
-var _wall_hp: int = int(WALL_HP_BASE)
-var _wall_max_hp: int = int(WALL_HP_BASE)
-var _central_wall_cells: Array[Vector2i] = []
+## The walls between the mines (one in 1v1), and which one a cell is part of.
+var mine_walls: Array[MineWall] = []
+var _wall_at: Dictionary = {}
 ## Mountain-valley outline (ValleyMask): surface cells along the back and
 ## sides of the band that are mountain — WALL cells nobody can walk, build on
 ## or mine, drawn by Backdrop3D as the foot of the surrounding range.
@@ -380,25 +388,81 @@ func is_wall(grid_pos: Vector2i) -> bool:
 
 
 func is_central_wall(grid_pos: Vector2i) -> bool:
-	return _central_wall_cells.has(grid_pos)
+	return _wall_at.has(grid_pos)
 
 
 func get_wall_cells() -> Array[Vector2i]:
-	return _central_wall_cells.duplicate()
+	var out: Array[Vector2i] = []
+	out.assign(_wall_at.keys())
+	return out
 
 
+## The wall a cell is part of, or null.
+func get_mine_wall(grid_pos: Vector2i) -> MineWall:
+	return _wall_at.get(grid_pos)
+
+
+## True while the side's mine is walled off from every other one.
+func is_mine_sealed(team: int) -> bool:
+	for wall in mine_walls:
+		if team in wall.teams and not wall.stands():
+			return false
+	return true
+
+
+## Whether tunnels can lead from the side's own mine to this cell's.
+func can_dig_to(team: int, grid_pos: Vector2i) -> bool:
+	var owner: int = layout.mine_owner(grid_pos)
+	return owner == team or (not is_mine_sealed(team) and are_mines_joined(team, owner))
+
+
+## Whether fallen walls join two mines, directly or through a third one.
+func are_mines_joined(a: int, b: int) -> bool:
+	var reached: Array[int] = [a]
+	var grew := true
+	while grew and not b in reached:
+		grew = false
+		for wall in mine_walls:
+			if wall.stands() or (wall.teams[0] in reached) == (wall.teams[1] in reached):
+				continue
+			reached.append(wall.teams[1] if wall.teams[0] in reached else wall.teams[0])
+			grew = true
+	return b in reached or b == MapDefinition.NOBODY
+
+
+## The nearest gold rock on the surface this unit may start on, or the NO_CELL
+## of UnitMining. `unit_id` 0 also counts rocks others are working on.
+func nearest_surface_gold(from: Vector2i, unit_id: int = 0) -> Vector2i:
+	var best := UnitMining.NO_CELL
+	var best_d: float = INF
+	for pos in layout.surface_gold():
+		if _cells[pos].type != CellType.ORE or (unit_id != 0 and not is_cell_claimable(pos, unit_id)):
+			continue
+		var d: float = from.distance_squared_to(pos)
+		if d < best_d:
+			best_d = d
+			best = pos
+	return best
+
+
+## True when a world position is on another side's ground.
+static func is_foreign_ground(team: int, world_pos: Vector2) -> bool:
+	return layout.ground_owner(Vector2i((world_pos / CELL_SIZE).floor())) != team
+
+
+## The central wall of 1v1 (elsewhere: the first wall).
 func get_wall_hp() -> int:
-	return _wall_hp
+	return mine_walls[0].hp if not mine_walls.is_empty() else 0
 
 
 func get_wall_max_hp() -> int:
-	return _wall_max_hp
+	return mine_walls[0].max_hp if not mine_walls.is_empty() else 0
 
 
-func get_wall_hp_ratio() -> float:
-	if _wall_max_hp <= 0:
-		return 0.0
-	return float(_wall_hp) / float(_wall_max_hp)
+## What is left of the wall a cell is part of, 0..1.
+func get_wall_hp_ratio(grid_pos: Vector2i) -> float:
+	var wall: MineWall = _wall_at.get(grid_pos)
+	return float(wall.hp) / wall.max_hp if wall != null else 0.0
 
 
 func get_layer_at(grid_pos: Vector2i) -> int:

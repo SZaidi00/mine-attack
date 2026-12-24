@@ -306,7 +306,7 @@ func _apply_lava_tide() -> void:
 		for y in range(col_top, grid.Y_MAX + 1):
 			var pos: Vector2i = Vector2i(x, y)
 			var cell: GridWorld.Cell = grid._cells.get(pos)
-			if cell != null and cell.is_wall:
+			if (cell != null and cell.is_wall) or GridWorld.layout.is_ring_tunnel(pos):
 				continue
 			if cell == null or cell.type != GridWorld.CellType.LAVA:
 				# Preserve existing gold deposits so unmined ore survives the flood.
@@ -426,10 +426,11 @@ func is_cave_in_rock(grid_pos: Vector2i) -> bool:
 
 
 func _pick_cave_in_center() -> Vector2i:
-	# Anywhere underground, clear of the central wall columns and borders.
+	# Anywhere underground, clear of the walls between the mines.
 	for _attempt in range(20):
 		var x: int = randi_range(grid.X_MIN + 2, grid.X_MAX - 2)
-		if absi(x) <= 2:
+		if [x - 1, x, x + 1].any(func(column: int) -> bool:
+				return GridWorld.layout.mine_owner(Vector2i(column, 1)) == MapDefinition.NOBODY):
 			continue
 		return Vector2i(x, randi_range(2, grid.Y_MAX - 1))
 	return Vector2i(-20, 10)
@@ -438,9 +439,7 @@ func _pick_cave_in_center() -> Vector2i:
 ## Weather Alert (Revamp Phase 6+): seconds of heads-up before a random cave-in.
 ## Zero when neither team has researched the tech.
 func _get_cavein_warning_time() -> float:
-	var bonus: float = maxf(0.0, maxf(
-		ResearchManager.get_stat_bonus(GameManager.Team.PLAYER, "weather_warning_bonus"),
-		ResearchManager.get_stat_bonus(GameManager.Team.ENEMY, "weather_warning_bonus")))
+	var bonus: float = ResearchManager.best_stat_bonus(GameManager.teams, "weather_warning_bonus")
 	if bonus <= 0.0:
 		return 0.0
 	return _Constants.WEATHER_ALERT_CAVEIN_WARNING

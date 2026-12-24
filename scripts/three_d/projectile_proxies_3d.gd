@@ -182,7 +182,7 @@ func _sync_tracer(tracer: MeshInstance3D, proj: Node2D) -> void:
 			(halo.material_override as StandardMaterial3D).albedo_color = Color(color.r * 2.2, color.g * 2.2, color.b * 2.2, 0.85)
 			if trail != null:
 				((trail.process_material as ParticleProcessMaterial)).color_ramp = _orb_ramp(color)
-			var light: OmniLight3D = tracer.get_meta("light", null)
+			var light: OmniLight3D = tracer.get_meta("light") if tracer.has_meta("light") else null
 			if light != null:
 				light.light_color = color
 	tracer.set_meta("last_target", target)

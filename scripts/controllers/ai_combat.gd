@@ -104,8 +104,7 @@ func _wave_hunt_target(unit: Unit) -> Unit:
 		return null
 	var best: Unit = null
 	var best_d2: float = _Constants.ENEMY_WAVE_HUNT_RANGE * _Constants.ENEMY_WAVE_HUNT_RANGE
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for other in ai.get_tree().get_nodes_in_group(other_team_name):
+	for other in GameManager.get_enemy_units(ai.team):
 		if not other.data.is_fighter and not other.data.is_engineer or other._state == Unit.State.DEAD or other.is_underground:
 			continue
 		if not unit.can_damage_unit(other):
@@ -132,7 +131,7 @@ func _wave_structure_assignments(free_count: int) -> Dictionary:
 	for group: StringName in Structure.GROUPS:
 		var found: Array = []
 		for s in ai.get_tree().get_nodes_in_group(group):
-			if s.get("team") == ai.team or not s.is_built():
+			if s.get("team") != GameManager.rival_of(ai.team) or not s.is_built():
 				continue
 			if not ai._grid.is_remembered_by(ai.team, s.global_position):
 				continue
@@ -180,7 +179,7 @@ func _defend_building() -> void:
 func _attempt_wall_breach() -> void:
 	if ai._grid == null:
 		return
-	if ai._grid.get_wall_hp() <= 0:
+	if not ai._grid.is_mine_sealed(ai.team):
 		return
 	var coin: int = EconomyManager.get_coin(ai.team)
 	if coin <= 1000:
@@ -220,8 +219,7 @@ func _attempt_wall_breach() -> void:
 func _nearest_enemy_unit(pos: Vector2, max_dist: float) -> Unit:
 	var best: Unit = null
 	var best_d: float = max_dist * max_dist
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if unit._state == Unit.State.DEAD:
 			continue
 		if unit.is_underground:
@@ -240,8 +238,7 @@ func _nearest_enemy_unit(pos: Vector2, max_dist: float) -> Unit:
 func _nearest_enemy_fighter(pos: Vector2, max_dist: float) -> Unit:
 	var best: Unit = null
 	var best_d: float = max_dist * max_dist
-	var other_team_name: String = "player" if ai.team == GameManager.Team.ENEMY else "enemy"
-	for unit in ai.get_tree().get_nodes_in_group(other_team_name):
+	for unit in GameManager.get_enemy_units(ai.team):
 		if not unit.data.is_fighter or unit._state == Unit.State.DEAD:
 			continue
 		var d: float = unit.global_position.distance_squared_to(pos)
@@ -260,10 +257,10 @@ func _get_building() -> Node2D:
 
 func _get_enemy_building() -> Node2D:
 	for b in ai.get_tree().get_nodes_in_group("buildings"):
-		if b.get("team") != ai.team:
+		if b.get("team") == GameManager.rival_of(ai.team) and b.get("team") != ai.team:
 			return b
 	return null
 
 
 func team_name() -> String:
-	return "player" if ai.team == GameManager.Team.PLAYER else "enemy"
+	return GameManager.team_key(ai.team)

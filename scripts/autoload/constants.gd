@@ -976,11 +976,58 @@ const LAYER_TILE_HP: Dictionary = {
 	5: 100, 6: 100, 7: 100
 }
 
+# ─── AI: WHICH RIVAL TO FIGHT (three sides, AIRival) ───
+const RIVAL_COMMIT_SEC: float = 60.0       # a choice stands at least this long
+const RIVAL_SWITCH_MARGIN: float = 0.15    # the other one must score this much higher
+const RIVAL_WEIGHT_STRENGTH: float = 1.0   # share of the fighters seen
+const RIVAL_WEIGHT_WEAK_KEEP: float = 0.8  # share of the keep's hit points gone
+const RIVAL_WEIGHT_REVENGE: float = 0.5    # share of the damage we took lately
+const RIVAL_WEIGHT_DOGPILE: float = 0.6    # share of the other rival's army at its gates
+const RIVAL_LEADER_SHARE: float = 0.65     # this strong: no mercy, dogpile or not
+const RIVAL_STRENGTH_FADE: float = 0.99    # per second without a look at the army
+const RIVAL_SIEGE_MIN_UNITS: int = 3
+const RIVAL_GRUDGE_SEC: float = 60.0       # damage counts for revenge about this long
+
+# Crater gold: part of the crew goes for it once the mine is manned, and comes
+# home when enemy fighters were seen near it.
+const ENEMY_CRATER_CREW_SHARE: float = 0.34
+const ENEMY_CRATER_MIN_CREW: int = 4
+const ENEMY_CRATER_DANGER_CELLS: float = 14.0
+
 # ─── MAP / GRID ───
 const GRID_X_MIN: int = -70
 const GRID_X_MAX: int = 70
 const GRID_Y_MIN: int = 0
 const GRID_Y_MAX: int = 21
+
+# ─── ROUND MAP (three sides, RoundMap) ───
+# A round valley with three keeps in a triangle around a crater. Distances are
+# in cells; walks are measured along the path a unit really takes.
+const ROUND_X_MAX: int = 66            # the board spans -66..66
+const ROUND_ROWS: int = 104            # surface rows
+const ROUND_BOTTOM: int = 24           # mines down to row 21, then rock, then the ring tunnel
+const ROUND_RIM: float = 46.0          # valley radius
+const ROUND_RIM_WOBBLE: float = 2.4    # how far the mountains push in or out
+const ROUND_KEEP_WALK: float = 66.0    # keep to keep
+const ROUND_MINE_WALK := Vector2(8.0, 13.0)  # keep to own mine, rolled per map
+const ROUND_GROVE_WALK: float = 8.0    # keep to the first tree of the home grove
+const ROUND_MAX_SPREAD: float = 0.04   # longest walk may exceed the shortest by this
+const ROUND_HOME_TREES: int = 14
+const ROUND_BORDER_TREES: int = 40     # one forest between each pair of keeps
+const ROUND_CRATER_TREES: int = 3      # per side
+## Gold rocks in the crater, per side. They run out. The gold lies loose, so a
+## bag holds several times what it does in the mine: that is what makes the
+## long walk pay.
+const ROUND_CRATER_GOLD: int = 3
+const ROUND_CRATER_GOLD_COIN: int = 180
+const ROUND_CRATER_GOLD_HP: int = 240
+const ROUND_CRATER_GOLD_BAGS: int = 3
+## Three-faction matches only: gold delivered at the keep, times this. They last
+## long enough for Brute's thin economy to lose them.
+const ROUND_FACTION_INCOME: Dictionary = { "brute": 1.2 }
+const ROUND_CRATER_RADIUS: float = 7.0
+const ROUND_WALL_THICKNESS: int = 3
+const ROUND_TUNNEL_WIDTH: int = 2
 
 # Walkable surface battlefield: SURFACE_ROWS rows of open ground stacked above
 # row 0 (y in [GRID_Y_MIN - SURFACE_ROWS + 1, GRID_Y_MIN]). Underground stays

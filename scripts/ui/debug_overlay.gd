@@ -83,7 +83,7 @@ func _on_draw_control_draw() -> void:
 
 		# Cargo label for miners.
 		if unit.data.is_miner:
-			var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.data.carry_capacity]
+			var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.bag_size()]
 			if unit.carried_timber > 0:
 				cargo_text += " +%d wood" % unit.carried_timber
 			_draw_control.draw_string(font, screen_pos + Vector2(0, 48), cargo_text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color.GOLD)
@@ -176,8 +176,6 @@ func _add_button(parent: GridContainer, text: String, callback: Callable) -> voi
 
 
 func _update_stats() -> void:
-	var player_count: int = get_tree().get_nodes_in_group("player").size()
-	var enemy_count: int = get_tree().get_nodes_in_group("enemy").size()
 	var ai: AIController = get_node_or_null("/root/Main/AIController")
 
 	var text: String = ""
@@ -195,9 +193,10 @@ func _update_stats() -> void:
 		for label in labels:
 			text += "%s: %.3f\n" % [label, probe_avgs[label]]
 	text += "Time: %.1f\n" % GameManager.match_time
-	text += "Units: P=%d E=%d\n" % [player_count, enemy_count]
-	text += "Coin: P=%d E=%d\n" % [EconomyManager.get_coin(GameManager.Team.PLAYER), EconomyManager.get_coin(GameManager.Team.ENEMY)]
-	text += "Miner Lv: P=%d E=%d\n" % [EconomyManager.get_miner_level(GameManager.Team.PLAYER), EconomyManager.get_miner_level(GameManager.Team.ENEMY)]
+	for team in GameManager.teams:
+		var key: String = GameManager.team_key(team)
+		text += "%s: units %d · coin %d · miner lv %d\n" % [key.capitalize(), get_tree().get_nodes_in_group(key).size(),
+			EconomyManager.get_coin(team), EconomyManager.get_miner_level(team)]
 	text += "Game active: %s\n" % str(GameManager.game_active)
 	text += "Difficulty: %s\n" % GameManager.Difficulty.keys()[GameManager.difficulty].capitalize()
 	if _grid.map_seed >= 0:
@@ -231,7 +230,7 @@ func _get_unit_target_world(unit: Unit) -> Vector2:
 
 
 func _team_color(team: GameManager.Team) -> Color:
-	return GameManager.COLOR_PLAYER if team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	return GameManager.team_color(team)
 
 
 func _is_on_screen(screen_pos: Vector2) -> bool:

@@ -97,7 +97,6 @@ var _storm_readout: StormReadout
 var _shake: float = 0.0
 ## Stable for the frame so multi-step camera corrections do not chase new jitter.
 var _frame_shake_offset := Vector3.ZERO
-var _breach_played: bool = false
 ## FirstPersonView while that mode runs, else null. It drives the camera
 ## itself whenever drives_camera() says so.
 var first_person: Node = null
@@ -252,7 +251,7 @@ func _ready() -> void:
 	grid.cave_in_occurred.connect(_on_cave_in_occurred)
 	grid.cave_in_tremor.connect(_on_cave_in_tremor)
 	grid.lava_risen.connect(_on_lava_risen)
-	grid.cell_destroyed.connect(_on_cell_destroyed)
+	grid.wall_breached.connect(_on_wall_breached)
 	# Phase 5 volcano presence: a low rumble on the eruption warning, a hard
 	# jolt when the meteors start falling (the same signals the HUD banners
 	# use; add_shake honors the reduced-motion setting). WeatherManager
@@ -380,13 +379,7 @@ func _on_cave_in_tremor(_seconds: float) -> void:
 	add_shake(0.3)
 
 
-func _on_cell_destroyed(center: Vector2i) -> void:
-	if _breach_played:
-		return
-	var grid := _sim.get_node("World/GridWorld") as GridWorld
-	if grid.get_wall_hp() > 0:
-		return
-	_breach_played = true
+func _on_wall_breached(center: Vector2i) -> void:
 	(_effects as Effects3D).play_wall_breach(center)
 	add_shake(0.45)
 
@@ -484,7 +477,7 @@ func _clamp_focus() -> void:
 		(GridWorld.X_MAX + 3) * GridWorld.CELL_SIZE) * WORLD_SCALE
 	var z_range := Vector2(
 		(GridWorld.SURFACE_TOP - 4) * GridWorld.CELL_SIZE,
-		(GridWorld.Y_MAX + 4) * GridWorld.CELL_SIZE) * WORLD_SCALE
+		(GridWorld.LAST_ROW + 4) * GridWorld.CELL_SIZE) * WORLD_SCALE
 	_focus.x = clampf(_focus.x, x_range.x, x_range.y)
 	_focus.z = clampf(_focus.z, z_range.x, z_range.y)
 

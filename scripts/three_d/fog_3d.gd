@@ -361,7 +361,7 @@ func _rebuild() -> void:
 
 ## Cells covered by the state texture: the board plus a one-cell skirt.
 func _state_size() -> Vector2i:
-	return Vector2i(GridWorld.X_MAX - GridWorld.X_MIN + 3, GridWorld.Y_MAX - GridWorld.SURFACE_TOP + 3)
+	return Vector2i(GridWorld.X_MAX - GridWorld.X_MIN + 3, GridWorld.LAST_ROW - GridWorld.SURFACE_TOP + 3)
 
 
 ## Flat quad over the active layer's rows (skirt columns included).
@@ -371,7 +371,7 @@ func _layer_quad() -> ArrayMesh:
 	var x0 := (GridWorld.X_MIN - 1) * cell_world
 	var x1 := (GridWorld.X_MAX + 2) * cell_world
 	var z0 := (GridWorld.Y_MIN + 1 if _underground_view else GridWorld.SURFACE_TOP) * cell_world
-	var z1 := ((GridWorld.Y_MAX if _underground_view else GridWorld.Y_MIN) + 1) * cell_world
+	var z1 := ((GridWorld.LAST_ROW if _underground_view else GridWorld.Y_MIN) + 1) * cell_world
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([

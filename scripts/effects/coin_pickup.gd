@@ -51,7 +51,7 @@ func _on_area_entered(area: Area2D) -> void:
 	var data = body.get("data")
 	if data == null or not data.is_miner:
 		return
-	var capacity: int = data.carry_capacity
+	var capacity: int = body.call("bag_size")
 	var carried: int = body.get("carried_coin")
 	var space: int = capacity - carried
 	if space <= 0:

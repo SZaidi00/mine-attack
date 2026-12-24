@@ -283,4 +283,4 @@ func _filter_fighters(units: Array) -> Array:
 
 
 func _filter_dragons(units: Array) -> Array:
-	return units.filter(func(u): return u.data != null and u.data.unit_name.to_lower() == "dragon")
+	return units.filter(func(u): return u.data != null and u.data.id == "dragon")

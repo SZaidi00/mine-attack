@@ -53,7 +53,7 @@ func _get_unit_texture() -> Texture2D:
 		var idx: int = clampi(unit.data.miner_level - 1, 0, 2)
 		if textures.size() > idx and textures[idx] != null:
 			return textures[idx]
-		return _MINER_TEXTURES[unit.team][idx]
+		return _MINER_TEXTURES[GameManager.art_side(unit.team)][idx]
 
 	if textures.size() > 0 and textures[0] != null:
 		return textures[0]
@@ -61,7 +61,7 @@ func _get_unit_texture() -> Texture2D:
 
 
 func draw() -> void:
-	var color: Color = GameManager.COLOR_PLAYER if unit.team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	var color: Color = GameManager.team_color(unit.team)
 	var sprite_texture: Texture2D = _get_unit_texture()
 	var scale_factor: float = unit.data.draw_scale if unit.data != null and unit.data.draw_scale > 0.0 else 1.0
 	var altitude: float = unit.get_flight_altitude()
@@ -163,7 +163,7 @@ func draw() -> void:
 			unit.draw_texture_rect_region(fill_texture, fill_rect, src_rect)
 		# Colorblind mode: the green/orange fill is hue-only, so enemy bars get
 		# a white frame as a second, shape-based cue.
-		if SettingsManager.get_colorblind() and unit.team == GameManager.Team.ENEMY:
+		if SettingsManager.get_colorblind() and unit.team != GameManager.Team.PLAYER:
 			unit.draw_rect(bar_rect, Color.WHITE, false, 1.0)
 
 	if unit.trapped:
@@ -171,7 +171,7 @@ func draw() -> void:
 	# Cargo readout above miners: carried / capacity, shown while hauling and
 	# whenever the miner is hovered or selected.
 	if unit.data.is_miner and (unit.carried_coin > 0 or unit.carried_timber > 0 or unit.selected or unit.hovered):
-		var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.data.carry_capacity]
+		var cargo_text: String = "%d/%d" % [unit.carried_coin, unit.bag_size()]
 		if unit.job == Unit.Job.TIMBER:
 			cargo_text = "%d/%d" % [unit.carried_timber, unit._lumber.capacity()]
 		var font: Font = ThemeDB.fallback_font

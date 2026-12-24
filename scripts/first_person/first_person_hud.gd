@@ -32,6 +32,7 @@ var _phase_label: Label
 var _phase_time: Label
 var _our_keep: ProgressBar
 var _their_keep: ProgressBar
+var _third_keep: ProgressBar
 var _prompt: Label
 var _target_label: Label
 var _goal_label: Label
@@ -176,6 +177,17 @@ func _build_top() -> void:
 	_phase_label.custom_minimum_size.x = 150
 	_their_keep = _bar(row, 170, 10, Tokens.COLOR_ENEMY)
 	_label(row, 15, Tokens.COLOR_TEXT_PRIMARY).text = "Their keep"
+	if GameManager.Team.THIRD in GameManager.teams:
+		# Two bars above each other, told apart by color.
+		var both := VBoxContainer.new()
+		both.add_theme_constant_override("separation", 4)
+		both.alignment = BoxContainer.ALIGNMENT_CENTER
+		both.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(both)
+		row.move_child(both, _their_keep.get_index())
+		_their_keep.reparent(both)
+		_third_keep = _bar(both, 170, 10, Tokens.team_color(GameManager.Team.THIRD))
+		(row.get_child(-1) as Label).text = "Their keeps"
 	_phase_time = _label(top, 14, Tokens.COLOR_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	_radio_box = VBoxContainer.new()
 	_radio_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -184,7 +196,10 @@ func _build_top() -> void:
 	var map_box := _corner_box(Control.PRESET_TOP_RIGHT, Vector2(-24, 24))
 	var minimap: Control = _MINIMAP_SCENE.instantiate()
 	map_box.add_child(minimap)  # its _ready sets the RTS size
-	minimap.custom_minimum_size = Vector2(340, 124)
+	if GameManager.teams.size() > 2:
+		minimap.custom_minimum_size *= 1.35  # the round map keeps its true shape
+	else:
+		minimap.custom_minimum_size = Vector2(340, 124)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var you := FirstPersonReticle.MapPin.new()
 	you.setup(director, minimap)
@@ -356,11 +371,11 @@ func _update_vitals(b: AvatarController) -> void:
 	_stamina_bar.modulate.a = 0.25 if b.stamina >= Constants.FP_STAMINA_SEC else 0.9
 	_pack_bar.get_parent().visible = b.is_miner()
 	if b.is_miner():
-		_pack_bar.value = float(b.pack_load()) / maxf(1.0, float(unit.data.carry_capacity))
+		_pack_bar.value = float(b.pack_load()) / maxf(1.0, float(b.pack_size()))
 		var load_text: String = "%d gold" % unit.carried_coin
 		if unit.carried_timber > 0:
 			load_text = "%d wood" % unit.carried_timber if unit.carried_coin == 0 else "%d gold, %d wood" % [unit.carried_coin, unit.carried_timber]
-		_pack_label.text = "%s / %d" % [load_text, unit.data.carry_capacity]
+		_pack_label.text = "%s / %d" % [load_text, b.pack_size()]
 	var ready: String = "ready" if b.alt_cooldown <= 0.0 else "%.0fs" % ceilf(b.alt_cooldown)
 	if float(b.stats.alt_cooldown) <= 0.0:
 		ready = "hold"
@@ -382,8 +397,10 @@ func _update_war() -> void:
 	_phase_label.text = WarClock.phase_name(GameManager.war_level)
 	var left: float = director.war.time_to_next()
 	_phase_time.text = "%s in %d:%02d" % [WarClock.phase_name(GameManager.war_level + 1), int(left) / 60, int(left) % 60] \
-		if left > 0.0 else "Both keeps are crumbling"
-	for pair: Array in [[GameManager.Team.PLAYER, _our_keep], [GameManager.Team.ENEMY, _their_keep]]:
+		if left > 0.0 else "All keeps are crumbling" if _third_keep != null else "Both keeps are crumbling"
+	for pair: Array in [[GameManager.Team.PLAYER, _our_keep], [GameManager.Team.ENEMY, _their_keep], [GameManager.Team.THIRD, _third_keep]]:
+		if pair[1] == null:
+			continue
 		var building := director.keep(pair[0])
 		(pair[1] as ProgressBar).value = 0.0 if building == null else \
 			clampf(float(building.get("_hp")) / maxf(1.0, float(building.get("max_hp"))), 0.0, 1.0)
@@ -451,11 +468,13 @@ func goal_text() -> String:
 			return "Follow the front marker and fight. Kills pay coin"
 		return ""
 	var unit := b.unit
-	var full: bool = b.pack_load() >= unit.data.carry_capacity
+	var full: bool = b.pack_load() >= b.pack_size()
 	if unit.is_underground:
 		if full:
 			return "Pack full. Climb out and take it to the keep"
 		return "Hold left mouse on the rock. Gold shines" if director.mined == 0 and unit.carried_coin < 10 else ""
+	if unit.works_surface_gold and not full:
+		return ""
 	if unit.carried_coin > 0:
 		return "Carry the gold to your keep"
 	if unit.carried_timber > 0:
@@ -463,7 +482,11 @@ func goal_text() -> String:
 	var cheapest: String = cheapest_unowned()
 	if cheapest != "" and director.purse >= FirstPersonDirector.class_price(cheapest):
 		return "You can afford the %s. Press E at your keep" % Constants.FP_CLASSES[cheapest].name
-	return "Go to the mine and climb down" if director.mined == 0 else ""
+	if director.mined > 0:
+		return ""
+	if not GridWorld.layout.surface_gold().is_empty():
+		return "Dig in the mine, or fetch big loads from the crater"
+	return "Go to the mine and climb down"
 
 
 func cheapest_unowned() -> String:

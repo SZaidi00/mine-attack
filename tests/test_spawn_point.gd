@@ -59,7 +59,7 @@ func _queue_fast(unit_id: String) -> Array:
 	# boot) must never be mistaken for the unit this test queued.
 	_building.unit_spawned.connect(func(u: Node2D) -> void:
 		var data = u.get("data")
-		if data != null and data.unit_name.to_lower() == unit_id:
+		if data != null and data.id == unit_id:
 			spawned.append(u))
 	assert_true(_building.call("queue_unit", unit_id))
 	# Test shortcut: collapse the train time so the suite stays fast; queue

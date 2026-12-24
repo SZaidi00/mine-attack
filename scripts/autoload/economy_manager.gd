@@ -9,49 +9,27 @@ signal miner_level_changed(team: GameManager.Team)
 signal fighter_level_changed(team: GameManager.Team, unit_id: String)
 signal stats_changed(team: GameManager.Team)
 
-var _coin: Dictionary = {
-	GameManager.Team.PLAYER: _Constants.STARTING_COIN,
-	GameManager.Team.ENEMY: _Constants.STARTING_COIN,
-}
+var _coin: Dictionary = GameManager.per_team(_Constants.STARTING_COIN)
 
-var _timber: Dictionary = _both(_Constants.STARTING_TIMBER)
-var _timber_cut: Dictionary = _both(0)
+var _timber: Dictionary = GameManager.per_team(_Constants.STARTING_TIMBER)
+var _timber_cut: Dictionary = GameManager.per_team(0)
 
-var _population: Dictionary = {
-	GameManager.Team.PLAYER: 0,
-	GameManager.Team.ENEMY: 0,
-}
+var _population: Dictionary = GameManager.per_team(0)
 
-var _miner_level: Dictionary = {
-	GameManager.Team.PLAYER: 1,
-	GameManager.Team.ENEMY: 1,
-}
+var _miner_level: Dictionary = GameManager.per_team(1)
 
 var _fighter_levels: Dictionary = _fresh_fighter_levels()
-
-
-static func _both(amount: int) -> Dictionary:
-	return {GameManager.Team.PLAYER: amount, GameManager.Team.ENEMY: amount}
 
 
 func _fresh_fighter_levels() -> Dictionary:
 	var per_team: Dictionary = {}
 	for unit_id in _Constants.FIGHTER_UPGRADES:
 		per_team[unit_id] = 1
-	return {
-		GameManager.Team.PLAYER: per_team.duplicate(),
-		GameManager.Team.ENEMY: per_team.duplicate(),
-	}
+	return GameManager.per_team(per_team)
 
-var _units_trained: Dictionary = {
-	GameManager.Team.PLAYER: 0,
-	GameManager.Team.ENEMY: 0,
-}
+var _units_trained: Dictionary = GameManager.per_team(0)
 
-var _coin_mined: Dictionary = {
-	GameManager.Team.PLAYER: 0,
-	GameManager.Team.ENEMY: 0,
-}
+var _coin_mined: Dictionary = GameManager.per_team(0)
 
 # Welfare trickle accumulator (game-time seconds since the last payout).
 var _welfare_elapsed: float = 0.0
@@ -69,7 +47,7 @@ func _process(delta: float) -> void:
 	_welfare_elapsed += delta
 	if _welfare_elapsed >= _Constants.WELFARE_INTERVAL:
 		_welfare_elapsed = 0.0
-		for team: GameManager.Team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+		for team in GameManager.teams:
 			if _count_live_miners(team) > 0:
 				continue
 			if get_coin(team) >= FactionManager.get_unit_cost(team, "miner"):
@@ -78,14 +56,14 @@ func _process(delta: float) -> void:
 			if GameManager.is_ai_team(team):
 				# Rates, never rules: same difficulty scaling as deposit income.
 				amount = roundi(amount * GameManager.get_ai_coin_multiplier(team))
-			DebugLog.log_command("EconomyManager", "welfare", "team=%s amount=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", amount])
+			DebugLog.log_command("EconomyManager", "welfare", "team=%s amount=%d" % [GameManager.team_key(team).to_upper(), amount])
 			add_coin(team, amount)
 	# Baseline income: both teams trickle from match start, no eligibility
 	# gates — the early game always moves. Same difficulty scaling as welfare.
 	_baseline_elapsed += delta
 	if _baseline_elapsed >= _Constants.BASELINE_INCOME_INTERVAL:
 		_baseline_elapsed = 0.0
-		for team: GameManager.Team in [GameManager.Team.PLAYER, GameManager.Team.ENEMY]:
+		for team in GameManager.teams:
 			var amount: int = _Constants.BASELINE_INCOME_COIN
 			if GameManager.is_ai_team(team):
 				amount = roundi(amount * GameManager.get_ai_coin_multiplier(team))
@@ -93,9 +71,8 @@ func _process(delta: float) -> void:
 
 
 func _count_live_miners(team: GameManager.Team) -> int:
-	var group: String = "player" if team == GameManager.Team.PLAYER else "enemy"
 	var n: int = 0
-	for unit in get_tree().get_nodes_in_group(group):
+	for unit in get_tree().get_nodes_in_group(GameManager.team_key(team)):
 		var data = unit.get("data")
 		if data != null and data.is_miner and unit.get("_state") != Unit.State.DEAD:
 			n += 1
@@ -108,41 +85,24 @@ func _ready() -> void:
 
 func reset() -> void:
 	# Faction starting bonuses (Revamp Phase 2); neutral when no faction is set.
-	_coin = {
-		GameManager.Team.PLAYER: FactionManager.get_starting_coin(GameManager.Team.PLAYER),
-		GameManager.Team.ENEMY: FactionManager.get_starting_coin(GameManager.Team.ENEMY),
-	}
-	_timber = _both(_Constants.STARTING_TIMBER)
-	_timber_cut = _both(0)
-	_population = {
-		GameManager.Team.PLAYER: 0,
-		GameManager.Team.ENEMY: 0,
-	}
-	_miner_level = {
-		GameManager.Team.PLAYER: 1,
-		GameManager.Team.ENEMY: 1,
-	}
+	_coin = GameManager.per_team(0)
+	for team in GameManager.teams:
+		_coin[team] = FactionManager.get_starting_coin(team)
+	_timber = GameManager.per_team(_Constants.STARTING_TIMBER)
+	_timber_cut = GameManager.per_team(0)
+	_population = GameManager.per_team(0)
+	_miner_level = GameManager.per_team(1)
 	_fighter_levels = _fresh_fighter_levels()
-	_units_trained = {
-		GameManager.Team.PLAYER: 0,
-		GameManager.Team.ENEMY: 0,
-	}
-	_coin_mined = {
-		GameManager.Team.PLAYER: 0,
-		GameManager.Team.ENEMY: 0,
-	}
+	_units_trained = GameManager.per_team(0)
+	_coin_mined = GameManager.per_team(0)
 	_welfare_elapsed = 0.0
 	_baseline_elapsed = 0.0
-	coin_changed.emit(GameManager.Team.PLAYER)
-	coin_changed.emit(GameManager.Team.ENEMY)
-	timber_changed.emit(GameManager.Team.PLAYER)
-	timber_changed.emit(GameManager.Team.ENEMY)
-	population_changed.emit(GameManager.Team.PLAYER)
-	population_changed.emit(GameManager.Team.ENEMY)
-	miner_level_changed.emit(GameManager.Team.PLAYER)
-	miner_level_changed.emit(GameManager.Team.ENEMY)
-	stats_changed.emit(GameManager.Team.PLAYER)
-	stats_changed.emit(GameManager.Team.ENEMY)
+	for team in GameManager.teams:
+		coin_changed.emit(team)
+		timber_changed.emit(team)
+		population_changed.emit(team)
+		miner_level_changed.emit(team)
+		stats_changed.emit(team)
 
 
 func add_coin(team: GameManager.Team, amount: int) -> void:
@@ -226,7 +186,7 @@ func upgrade_miner(team: GameManager.Team) -> bool:
 	if not spend_coin(team, cost):
 		return false
 	_miner_level[team] = next_level
-	DebugLog.log_command("EconomyManager", "upgrade_miner", "team=%s level=%d cost=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", next_level, cost])
+	DebugLog.log_command("EconomyManager", "upgrade_miner", "team=%s level=%d cost=%d" % [GameManager.team_key(team).to_upper(), next_level, cost])
 	miner_level_changed.emit(team)
 	return true
 
@@ -249,7 +209,7 @@ func upgrade_fighter(team: GameManager.Team, unit_id: String) -> bool:
 	if not spend_coin(team, cost):
 		return false
 	_fighter_levels[team][unit_id] += 1
-	DebugLog.log_command("EconomyManager", "upgrade_fighter", "team=%s %s level=%d cost=%d" % ["PLAYER" if team == GameManager.Team.PLAYER else "ENEMY", unit_id, _fighter_levels[team][unit_id], cost])
+	DebugLog.log_command("EconomyManager", "upgrade_fighter", "team=%s %s level=%d cost=%d" % [GameManager.team_key(team).to_upper(), unit_id, _fighter_levels[team][unit_id], cost])
 	fighter_level_changed.emit(team, unit_id)
 	return true
 

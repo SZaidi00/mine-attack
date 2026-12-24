@@ -36,7 +36,7 @@ func try_blink() -> void:
 		return
 	var away: Vector2 = unit.global_position - threat.global_position
 	if away.length_squared() < 0.001:
-		away = Vector2.LEFT if unit.team == GameManager.Team.PLAYER else Vector2.RIGHT
+		away = GridWorld.layout.home_direction(unit.team)
 	away = away.normalized()
 	for dist: float in [96.0, 64.0, 32.0]:
 		var dest: Vector2 = unit.global_position + away * dist
@@ -56,10 +56,10 @@ func try_blink() -> void:
 ## cooldown so volleys can't chain into each other.
 func trigger_volley(target_pos: Vector2) -> void:
 	unit._volley_timer = 12.0
-	for u in unit.get_tree().get_nodes_in_group("units"):
-		if u == unit or u.team != unit.team or u._state == Unit.State.DEAD:
+	for u: Unit in Unit.allies(unit.get_tree(), unit.team):
+		if u == unit or u._state == Unit.State.DEAD:
 			continue
-		if u.data == null or u.data.unit_name.to_lower() != "archer":
+		if u.data == null or u.data.id != "archer":
 			continue
 		if u.is_underground != unit.is_underground:
 			continue
@@ -75,13 +75,15 @@ func trigger_volley(target_pos: Vector2) -> void:
 func update_swarm() -> void:
 	var nearby: int = 1
 	var radius_sq: float = 192.0 * 192.0
-	for u in unit.get_tree().get_nodes_in_group("units"):
-		if u == unit or u.team != unit.team or u._state == Unit.State.DEAD:
+	for u: Unit in Unit.allies(unit.get_tree(), unit.team):
+		if u == unit or u._state == Unit.State.DEAD:
 			continue
-		if u.data == null or u.data.unit_name.to_lower() != "swordsman":
+		if u.data == null or u.data.id != "swordsman":
 			continue
 		if unit.global_position.distance_squared_to(u.global_position) <= radius_sq:
 			nearby += 1
+			if nearby >= 3:
+				break
 	var active: bool = nearby >= 3
 	if active != unit._swarm_active:
 		unit._swarm_active = active
@@ -96,7 +98,7 @@ func miner_reveal_scan() -> void:
 
 ## Berserk (Brute): a wounded swordsman attacks 40% faster.
 func apply_berserk_cdr(cooldown: float) -> float:
-	if unit._faction != null and unit._faction.swordsman_berserk and unit.data.unit_name.to_lower() == "swordsman" \
+	if unit._faction != null and unit._faction.swordsman_berserk and unit.data.id == "swordsman" \
 			and unit.hp * 10 < unit.data.max_hp * 3:
 		return cooldown / 1.4
 	return cooldown
@@ -104,7 +106,7 @@ func apply_berserk_cdr(cooldown: float) -> float:
 
 ## Rune Blade (Arcane): the first hit of each engagement deals +50%.
 func apply_rune_blade(hit_damage: int) -> int:
-	if unit._faction != null and unit._faction.swordsman_rune_blade and unit.data.unit_name.to_lower() == "swordsman" \
+	if unit._faction != null and unit._faction.swordsman_rune_blade and unit.data.id == "swordsman" \
 			and not unit._has_hit_this_engagement:
 		return roundi(hit_damage * 1.5)
 	return hit_damage
@@ -120,7 +122,7 @@ func consume_mana_burn() -> float:
 ## Arcane Shot (Arcane archer): every 8s an arrow pierces through the first
 ## target and strikes a second enemy behind it.
 func apply_arcane_shot_to_projectile(proj: Node2D) -> void:
-	if unit._faction != null and unit._faction.archer_arcane_shot and unit.data.unit_name.to_lower() == "archer" \
+	if unit._faction != null and unit._faction.archer_arcane_shot and unit.data.id == "archer" \
 			and not unit._combat._uses_fireball() and unit._arcane_shot_timer <= 0.0:
 		unit._arcane_shot_timer = 8.0
 		proj.set("pierce", true)
@@ -128,7 +130,7 @@ func apply_arcane_shot_to_projectile(proj: Node2D) -> void:
 
 ## Volley trigger check + execution from _process_attack.
 func try_volley(target_pos: Vector2) -> void:
-	if unit._faction != null and unit._faction.archer_volley and unit.data.unit_name.to_lower() == "archer" \
+	if unit._faction != null and unit._faction.archer_volley and unit.data.id == "archer" \
 			and unit._volley_timer <= 0.0:
 		trigger_volley(target_pos)
 
@@ -145,7 +147,7 @@ func on_take_damage_fight_back(attacker: Node2D) -> void:
 ## Supply Drop (Industrial): a dragon kill generates coin for its team.
 func on_kill_supply_drop(attacker: Node2D) -> void:
 	if is_instance_valid(attacker) and attacker is Unit and attacker.data != null \
-			and attacker.data.unit_name.to_lower() == "dragon":
+			and attacker.data.id == "dragon":
 		var attacker_faction: FactionData = FactionManager.get_faction(attacker.team)
 		if attacker_faction != null and attacker_faction.dragon_supply_drop:
 			EconomyManager.add_coin(attacker.team, 10)

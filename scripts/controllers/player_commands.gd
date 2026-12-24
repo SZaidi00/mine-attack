@@ -414,7 +414,7 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 		return
 	elif not pc._grid.is_surface_row(grid_pos.y):
 		# Underground: a rock on the own side (or the wall) is a work order.
-		if cell == null or grid_pos.x > 1 or not (GridMining._is_diggable_type(cell.type) or pc._grid.is_central_wall(grid_pos)):
+		if cell == null or not pc._grid.can_dig_to(GameManager.Team.PLAYER, grid_pos) and not pc._grid.is_central_wall(grid_pos) or not (GridMining._is_diggable_type(cell.type) or pc._grid.is_central_wall(grid_pos)):
 			_reject_command("rally_point", "nothing to dig there", world_pos)
 			return
 		building.call("set_miner_rally_mine", grid_pos)
@@ -423,6 +423,8 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 			_reject_needs_camp(world_pos)
 			return
 		building.call("set_miner_rally_timber", tree)
+	elif cell != null and cell.type == GridWorld.CellType.ORE:
+		building.call("set_miner_rally_mine", grid_pos)
 	elif not pc._grid.is_walkable(grid_pos):
 		_reject_command("rally_point", "blocked ground", world_pos)
 		return
@@ -544,7 +546,7 @@ func _apply_crawler_stance(stance: String) -> void:
 		return
 	match stance:
 		"attack":
-			if pc._grid.get_wall_hp() > 0:
+			if pc._grid.is_mine_sealed(GameManager.Team.PLAYER):
 				return  # no route into the enemy mine yet — keep guarding
 			var enemy_entry: Node2D = _enemy_mine_entry()
 			if enemy_entry == null:
@@ -587,7 +589,7 @@ func set_raise_mode(mode: String) -> void:
 		if not is_instance_valid(u):
 			continue
 		var data = u.get("data")
-		if data != null and data.unit_name.to_lower() == "wizard" and not data.is_undead:
+		if data != null and data.id == "wizard" and not data.is_undead:
 			wizards.append(u)
 	if wizards.is_empty():
 		DebugLog.log_reject("PlayerController", "set_raise_mode", "no wizards selected")

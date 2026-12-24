@@ -212,7 +212,7 @@ func _update_fx(cell: Vector2i, burn: Dictionary) -> void:
 		fx.position = base.origin
 	var fire: GPUParticles3D = fx.get_meta("fire")
 	var smoke: GPUParticles3D = fx.get_meta("smoke")
-	var light: OmniLight3D = fx.get_meta("light", null)
+	var light: OmniLight3D = fx.get_meta("light") if fx.has_meta("light") else null  # none on low quality
 	fire.emitting = age < BURN_TIME
 	smoke.emitting = age < SMOKE_TIME - 2.0
 	if light != null:

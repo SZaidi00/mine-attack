@@ -113,7 +113,7 @@ func take_snapshot() -> void:
 			var team_v: Variant = s.get("team")
 			_marks.append({
 				"cell": cell,
-				"team": GameManager.Team.ENEMY if team_v == GameManager.Team.ENEMY else GameManager.Team.PLAYER,
+				"team": int(team_v) if team_v != null else int(GameManager.Team.PLAYER),
 			})
 
 

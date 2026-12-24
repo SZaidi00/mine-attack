@@ -1,7 +1,7 @@
 class_name UnitIdle
 extends RefCounted
 
-## Seconds an idle fighter waits after an empty auto-attack scan.
+## Seconds an idle fighter or crawler waits after an empty auto-attack scan.
 const IDLE_SCAN_INTERVAL := 0.1
 
 var unit: Unit
@@ -26,7 +26,7 @@ func _handle_idle_fighter() -> void:
 	if unit._idle_scan_cooldown <= 0.0:
 		target = unit._vision._find_auto_attack_target()
 		if target == null:
-			unit._idle_scan_cooldown = IDLE_SCAN_INTERVAL * (1.0 + 0.5 * float(unit.get_instance_id() % 7) / 7.0)
+			_wait_before_next_scan()
 	if target != null:
 		# Auto-engagement, not an explicit order: remember that (the defend
 		# leash cuts auto-chases short) and keep the hold-post flag that
@@ -44,6 +44,11 @@ func _handle_idle_fighter() -> void:
 		_patrol_underground()
 		return
 	_return_to_post_if_needed()
+
+
+## Not the same wait for everyone, so an army does not look around in one frame.
+func _wait_before_next_scan() -> void:
+	unit._idle_scan_cooldown = IDLE_SCAN_INTERVAL * (1.0 + 0.5 * float(unit.get_instance_id() % 7) / 7.0)
 
 
 ## Idle on the surface with nothing to fight: drift back to the standing point
@@ -131,7 +136,11 @@ func _handle_idle_crawler() -> void:
 	if not unit.is_underground:
 		unit._commands.climb_down_ladder()
 		return
-	var target: Unit = unit._vision._find_crawler_target()
+	var target: Unit = null
+	if unit._idle_scan_cooldown <= 0.0:
+		target = unit._vision._find_crawler_target()
+		if target == null:
+			_wait_before_next_scan()
 	if target != null:
 		# Auto-engagement, not an explicit order (same bookkeeping as fighters):
 		# keep the hold-post flag so a guard returns after the kill.
@@ -171,7 +180,7 @@ func _patrol_underground() -> void:
 	var target: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
 	# Clamp within the mine bounds.
 	target.x = clamp(target.x, (GridWorld.X_MIN + 1) * GridWorld.CELL_SIZE, (GridWorld.X_MAX - 1) * GridWorld.CELL_SIZE)
-	target.y = clamp(target.y, GridWorld.CELL_SIZE, GridWorld.Y_MAX * GridWorld.CELL_SIZE)
+	target.y = clamp(target.y, GridWorld.CELL_SIZE, GridWorld.LAST_ROW * GridWorld.CELL_SIZE)
 	unit._commands.move_to(target)
 
 

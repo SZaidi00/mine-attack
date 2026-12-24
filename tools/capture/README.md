@@ -112,6 +112,7 @@ the sim), and the pilot poses the 3D camera rig instead of the 2D camera:
   the reveal override.
 - `surface` — surface view, rig focused on midfield at default dolly.
 - `zoomout` — rig focused on map center at max dolly (whole board).
+- `overview` — the whole surface from above, fog off (made for `--round`).
 - `custom:X:Y:Z` — rig focus at world (X, Y) (2D px × 0.01) with dolly Z
   (3.0–16.0 on the surface, 3.0–10.0 underground). Example:
   `60:custom:-800:-100:6`.

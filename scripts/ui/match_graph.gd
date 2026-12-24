@@ -28,11 +28,11 @@ func _draw() -> void:
 		return
 	var gap: float = 8.0
 	var chart_h: float = (size.y - gap) / 2.0
-	_draw_chart(Rect2(Vector2.ZERO, Vector2(size.x, chart_h)), "player_coin", "enemy_coin", "COIN")
-	_draw_chart(Rect2(Vector2(0, chart_h + gap), Vector2(size.x, chart_h)), "player_pop", "enemy_pop", "POPULATION")
+	_draw_chart(Rect2(Vector2.ZERO, Vector2(size.x, chart_h)), "coin", "COIN")
+	_draw_chart(Rect2(Vector2(0, chart_h + gap), Vector2(size.x, chart_h)), "pop", "POPULATION")
 
 
-func _draw_chart(rect: Rect2, player_key: String, enemy_key: String, title: String) -> void:
+func _draw_chart(rect: Rect2, what: String, title: String) -> void:
 	var font: Font = ThemeDB.fallback_font
 	draw_rect(rect, UIThemeTokens.COLOR_RECESSED_BG, true)
 	draw_rect(rect, UIThemeTokens.COLOR_RECESSED_BORDER, false, 1.0)
@@ -40,8 +40,8 @@ func _draw_chart(rect: Rect2, player_key: String, enemy_key: String, title: Stri
 	var t_max: float = maxf(1.0, float(timeline[-1].get("t", 1)))
 	var v_max: float = 1.0
 	for sample: Dictionary in timeline:
-		v_max = maxf(v_max, float(sample.get(player_key, 0)))
-		v_max = maxf(v_max, float(sample.get(enemy_key, 0)))
+		for team in GameManager.teams:
+			v_max = maxf(v_max, float(sample.get("%s_%s" % [GameManager.team_key(team), what], 0)))
 
 	var plot := Rect2(
 		rect.position + Vector2(_PAD_LEFT, _PAD_TOP),
@@ -51,18 +51,21 @@ func _draw_chart(rect: Rect2, player_key: String, enemy_key: String, title: Stri
 	# Title, legend, and the value axis' max label.
 	draw_string(font, rect.position + Vector2(6, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE, UIThemeTokens.COLOR_TEXT_DIM)
 	var legend_y: float = rect.position.y + 14
-	var you_w: float = font.get_string_size("You", HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE).x
-	var enemy_w: float = font.get_string_size("Enemy", HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE).x
-	draw_string(font, Vector2(rect.end.x - _PAD_RIGHT - enemy_w, legend_y), "Enemy", HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE, UIThemeTokens.COLOR_ENEMY)
-	draw_string(font, Vector2(rect.end.x - _PAD_RIGHT - enemy_w - you_w - 10, legend_y), "You", HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE, UIThemeTokens.COLOR_PLAYER)
+	var right: float = rect.end.x - _PAD_RIGHT
+	for i in range(GameManager.teams.size() - 1, -1, -1):
+		var team: GameManager.Team = GameManager.teams[i]
+		var side: String = "You" if team == GameManager.Team.PLAYER else UIThemeTokens.rival_name(team)
+		right -= font.get_string_size(side, HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE).x
+		draw_string(font, Vector2(right, legend_y), side, HORIZONTAL_ALIGNMENT_LEFT, -1, _FONT_SIZE, UIThemeTokens.team_text_color(team))
+		right -= 10.0
 	draw_string(font, Vector2(rect.position.x + 4, plot.position.y + 4), _format_value(v_max), HORIZONTAL_ALIGNMENT_LEFT, _PAD_LEFT - 6, _FONT_SIZE - 1, UIThemeTokens.COLOR_TEXT_DIM)
 
 	# Baseline (y=0) grid line.
 	var baseline_y: float = plot.end.y
 	draw_line(Vector2(plot.position.x, baseline_y), Vector2(plot.end.x, baseline_y), UIThemeTokens.COLOR_PANEL_BORDER, 1.0)
 
-	_draw_series(plot, player_key, t_max, v_max, UIThemeTokens.COLOR_PLAYER)
-	_draw_series(plot, enemy_key, t_max, v_max, UIThemeTokens.COLOR_ENEMY)
+	for team in GameManager.teams:
+		_draw_series(plot, "%s_%s" % [GameManager.team_key(team), what], t_max, v_max, UIThemeTokens.team_text_color(team))
 
 
 func _draw_series(plot: Rect2, key: String, t_max: float, v_max: float, color: Color) -> void:

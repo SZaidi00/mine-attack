@@ -71,21 +71,7 @@ func _enemy_view_pos() -> Vector2:
 
 func test_beliefs_start_empty() -> void:
 	assert_eq(AIBeliefSystem.get_believed_enemy_army(ENEMY), {}, "no units believed before any vision sweep")
-	assert_eq(AIBeliefSystem.get_believed_cell(ENEMY, Vector2i(10, 5)), -1, "unseen cell is unknown (-1)")
 	assert_eq(AIBeliefSystem.get_believed_faction(ENEMY), "unknown", "faction starts unknown")
-
-
-func test_visible_cells_are_recorded() -> void:
-	var pos := Vector2i(-9999, -9999)
-	for x in range(2, 30):
-		if _grid.get_cell(Vector2i(x, 3)) != null:
-			pos = Vector2i(x, 3)
-			break
-	assert_ne(pos, Vector2i(-9999, -9999), "map must have a solid cell on the enemy side")
-	_grid.set_reveal_all(ENEMY, true)
-	AIBeliefSystem.update_belief_from_vision(ENEMY)
-	assert_eq(AIBeliefSystem.get_believed_cell(ENEMY, pos), _grid.get_cell(pos).type,
-		"a visible cell's type is copied into the belief map")
 
 
 func test_seen_enemy_units_are_believed() -> void:

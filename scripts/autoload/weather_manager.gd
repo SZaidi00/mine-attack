@@ -179,7 +179,7 @@ func get_vision_multiplier() -> float:
 func get_unit_vision_multiplier(unit: Unit) -> float:
 	if not is_snowstorm_active():
 		return 1.0
-	if unit.data.unit_name.to_lower() == "dragon" \
+	if unit.data.id == "dragon" \
 			and (ResearchManager.has_branch(unit.team, "tempest_wings") or ResearchManager.has_branch(unit.team, "storm_dragon")):
 		return 1.0
 	var mult: float = _Constants.SNOWSTORM_VISION_MULT + ResearchManager.get_stat_bonus(unit.team, "vision_in_storm_mult")
@@ -199,7 +199,7 @@ func get_lantern_vision_multiplier(team: GameManager.Team) -> float:
 ## True when the unit is immune to snowstorm movement, vision, and exposure
 ## penalties (Tempest Wings / Storm Dragon dragons).
 func is_unit_weather_immune(unit: Unit) -> bool:
-	if unit.data.unit_name.to_lower() != "dragon":
+	if unit.data.id != "dragon":
 		return false
 	return ResearchManager.has_branch(unit.team, "tempest_wings") or ResearchManager.has_branch(unit.team, "storm_dragon")
 
@@ -259,18 +259,15 @@ func _start_snowstorm_warning() -> void:
 	if _warning_left > 0.0 or _storm_left > 0.0:
 		return
 	# Weather Alert extends the warning for both teams (global forecast).
-	var bonus: float = maxf(0.0, maxf(
-		ResearchManager.get_stat_bonus(GameManager.Team.PLAYER, "weather_warning_bonus"),
-		ResearchManager.get_stat_bonus(GameManager.Team.ENEMY, "weather_warning_bonus")))
+	var bonus: float = ResearchManager.best_stat_bonus(GameManager.teams, "weather_warning_bonus")
 	_warning_left = _Constants.SNOWSTORM_WARNING_TIME + bonus
 	DebugLog.log_command("WeatherManager", "snowstorm_warning", "warning=%.0fs" % _warning_left)
 	AudioManager.play("alarm", Vector2.INF, -6.0)
 	weather_warning_started.emit(_warning_left)
 	# Pathfinder: auto-recall friendly miners to the mine entry at warning time.
-	if ResearchManager.has_branch(GameManager.Team.PLAYER, "pathfinder"):
-		_recall_miners_to_shelter(GameManager.Team.PLAYER)
-	if ResearchManager.has_branch(GameManager.Team.ENEMY, "pathfinder"):
-		_recall_miners_to_shelter(GameManager.Team.ENEMY)
+	for team in GameManager.teams:
+		if ResearchManager.has_branch(team, "pathfinder"):
+			_recall_miners_to_shelter(team)
 
 
 func _start_snowstorm() -> void:
@@ -280,9 +277,7 @@ func _start_snowstorm() -> void:
 	# A snowstorm extinguishes any existing volcano fires.
 	_extinguish_volcano_fires()
 	# Stormcaller extends the storm duration if either team has it.
-	var duration_bonus: float = maxf(0.0, maxf(
-		ResearchManager.get_stat_bonus(GameManager.Team.PLAYER, "storm_duration_bonus"),
-		ResearchManager.get_stat_bonus(GameManager.Team.ENEMY, "storm_duration_bonus")))
+	var duration_bonus: float = ResearchManager.best_stat_bonus(GameManager.teams, "storm_duration_bonus")
 	_storm_left = _Constants.SNOWSTORM_DURATION + duration_bonus
 	_tick_left = 0.0
 	_ice_crack_left = 1.0
@@ -379,9 +374,7 @@ func _spawn_meteor() -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid == null:
 		return
-	var x_cell: int = randi_range(GridWorld.X_MIN, GridWorld.X_MAX)
-	var y_cell: int = randi_range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN)
-	var target_pos: Vector2 = grid.grid_to_world(Vector2i(x_cell, y_cell))
+	var target_pos: Vector2 = grid.grid_to_world(GridWorld.layout.random_surface_cell())
 	# A share of the rain homes in on built surface structures (either team).
 	if randf() < _Constants.VOLCANO_STRUCTURE_AIM_CHANCE:
 		var aimed: Node2D = _random_meteor_structure()
@@ -428,8 +421,7 @@ func _apply_exposure_damage(step: float) -> void:
 		_set_frosted(unit, true)
 		var damage_per_sec: float = _Constants.SNOWSTORM_DAMAGE_PER_SEC * GameManager.get_snowstorm_damage_multiplier()
 		# Stormcaller on the *opposing* team makes this unit suffer more.
-		var enemy_team: GameManager.Team = GameManager.Team.ENEMY if unit.team == GameManager.Team.PLAYER else GameManager.Team.PLAYER
-		damage_per_sec *= (1.0 + ResearchManager.get_stat_bonus(enemy_team, "storm_exposure_enemy_mult"))
+		damage_per_sec *= (1.0 + ResearchManager.best_stat_bonus(GameManager.enemies_of(unit.team), "storm_exposure_enemy_mult"))
 		# Survival research reduces environmental/snowstorm damage for the owning team.
 		var reduction: float = ResearchManager.get_stat_bonus(unit.team, "environmental_damage_reduction") \
 			+ ResearchManager.get_stat_bonus(unit.team, "snowstorm_damage_reduction")

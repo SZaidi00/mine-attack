@@ -77,10 +77,12 @@ func pincer_waypoint(i: int, marchers: int, target: Node2D) -> Vector2:
 	if home == null:
 		return Vector2.INF
 	var t_cell: Vector2i = ai._grid.world_to_grid(target.global_position)
-	var toward_home: int = int(signf(home.global_position.x - target.global_position.x))
+	var way: Vector2 = GridWorld.layout.march_direction(ai.team, target.team)
+	var flank: Vector2 = -way.orthogonal() if way.x > 0.0 else way.orthogonal()
 	var lane: int = -1 if i % 2 == 0 else 1
-	var y: int = clampi(t_cell.y + lane * _Constants.ELITE_PINCER_LANE_ROWS, GridWorld.SURFACE_TOP, 0)
-	var cell := Vector2i(t_cell.x + toward_home * _Constants.ELITE_PINCER_STANDOFF_COLS, y)
+	var cell := t_cell + Vector2i((flank * lane * _Constants.ELITE_PINCER_LANE_ROWS
+		- way * _Constants.ELITE_PINCER_STANDOFF_COLS).round())
+	cell.y = clampi(cell.y, GridWorld.SURFACE_TOP, 0)
 	cell = ai._grid.nearest_walkable_cell(cell, 4)
 	if not ai._grid.is_walkable(cell):
 		return Vector2.INF

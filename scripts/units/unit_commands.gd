@@ -143,7 +143,13 @@ func mine_cell(grid_pos: Vector2i) -> void:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "mine_cell", "not a miner")
 		return
 	unit.job = Unit.Job.MINE
-	if not unit.is_underground:
+	var on_surface: bool = grid_pos.y <= GridWorld.Y_MIN
+	unit.works_surface_gold = on_surface
+	if on_surface and unit.is_underground:
+		climb_up_ladder()
+		unit._pending_mine_cell = grid_pos
+		return
+	if not on_surface and not unit.is_underground:
 		# Digging is only allowed from inside the mine. Ride the ladder down
 		# first; _handle_idle_miner re-issues this cell once underground.
 		# (Set after climb_down_ladder because it clears targets.)
@@ -197,6 +203,7 @@ func deposit_coin() -> void:
 func enter_mine() -> void:
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "enter_mine")
 	unit.job = Unit.Job.MINE
+	unit.works_surface_gold = false
 	unit._clear_target()
 	unit._set_state(Unit.State.ENTER_MINE, "enter_mine command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()
@@ -249,6 +256,7 @@ func climb_up_ladder() -> void:
 func climb_down_ladder() -> void:
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "climb_down_ladder")
 	unit.job = Unit.Job.MINE
+	unit.works_surface_gold = false
 	unit._clear_target()
 	unit._set_state(Unit.State.CLIMB_DOWN, "climb_down_ladder command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()
@@ -454,7 +462,6 @@ func _process_climb_up(delta: float) -> void:
 		return
 
 	var ladder_bottom: Vector2 = entry.call("get_ladder_bottom") + unit._movement_offset * 0.5
-	var ladder_top: Vector2 = entry.call("get_ladder_top")
 
 	# Phase 1: path to the bottom of the ladder. Once the path completes,
 	# transition to the climb even if separation nudged us slightly past the
@@ -482,7 +489,7 @@ func _process_climb_up(delta: float) -> void:
 	# Phase 2: climb straight up, sliding horizontally onto the ladder column
 	# first instead of snapping.
 	unit._path.clear()
-	var dest: Vector2 = ladder_top
+	var dest: Vector2 = entry.call("get_climb_top")
 	var to_dest: Vector2 = dest - unit.global_position
 	if to_dest.length() <= 8.0:
 		entry.call("exit_mine_climb", unit)
@@ -514,6 +521,9 @@ func _process_climb_down(delta: float) -> void:
 	# top skips phase 1 entirely — otherwise descending in phase 2 would grow
 	# the distance to the ladder top and re-trigger phase 1 (ping-pong).
 	var on_column: bool = absf(unit.global_position.x - ladder_top.x) <= 8.0 and unit.global_position.y >= ladder_top.y - 4.0
+	var remote: bool = entry.call("has_remote_shaft")
+	if remote:
+		on_column = unit.is_underground
 	var arrival_threshold: float = GridWorld.CELL_SIZE * 0.35
 	var path_completed: bool = not unit._path.is_empty() and unit._path_index >= unit._path.size()
 	if not on_column and not path_completed and unit.global_position.distance_to(ladder_top) > arrival_threshold:
@@ -528,6 +538,9 @@ func _process_climb_down(delta: float) -> void:
 	# Phase 2: climb straight down, sliding horizontally onto the ladder column
 	# first instead of snapping.
 	unit._path.clear()
+	if remote and not unit.is_underground:
+		entry.call("step_into_shaft", unit)
+		unit._refresh_visibility()
 	var dest: Vector2 = ladder_bottom
 	var to_dest: Vector2 = dest - unit.global_position
 	if to_dest.length() <= 8.0:

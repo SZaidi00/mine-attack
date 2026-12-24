@@ -90,6 +90,8 @@ var _exhausted_retry_timer: float = 0.0
 # is only allowed from inside the mine, so the miner rides the ladder down
 # first and _handle_idle_miner re-issues this cell once underground.
 var _pending_mine_cell: Vector2i = Vector2i(-9999, -9999)
+## Sent to the gold on the surface: stays with it until it runs out.
+var works_surface_gold: bool = false
 # Phase 3.4: small per-unit offset applied to deposit and mine-entry targets
 # so multiple miners do not stack into a single sprite on the surface parade.
 var _movement_offset: Vector2 = Vector2.ZERO
@@ -98,6 +100,7 @@ var _movement_offset: Vector2 = Vector2.ZERO
 var _rally_active: bool = false
 var _rally_point: Vector2 = Vector2.ZERO
 var _rally_scan_timer: float = 0.0
+static var _made: int = 0
 # Attack-move (Q + click): move toward the point while engaging any enemy in
 # auto-attack range — surface or underground. Cancelled by _clear_target, so
 # any explicit order ends the attack-move.
@@ -164,6 +167,13 @@ var _reveal_timer: float = 0.0
 # Swarm (Industrial): throttled proximity check around the captured base speed.
 var _swarm_timer: float = 0.0
 var _base_speed: float = 0.0
+# What _apply_research_bonuses last worked from; it only runs again when one
+# of these changes.
+var _bonuses_stale: bool = true
+var _bonus_stamp: int = 0
+var _bonus_swarm: bool = false
+var _bonus_base_hp: int = 0
+var _bonus_miner_level: int = 0
 var _swarm_active: bool = false
 # Guerrilla (Revamp Phase 6): throttled lone-unit check; while active the
 # unit moves faster (read by UnitNavigation).
@@ -192,6 +202,8 @@ var _idle_scan_cooldown: float = 0.0
 # Callers iterate it read-only and still filter on DEAD/team as before.
 static var _roster: Array = []
 static var _roster_dirty: bool = true
+static var _foes: Dictionary = {}  # Team -> Array, rebuilt with the roster
+static var _allies: Dictionary = {}
 # Arcane Shot (Arcane archer): piercing-arrow cooldown (8s).
 var _arcane_shot_timer: float = 0.0
 # Volley (Industrial archer): group-fire cooldown (12s).
@@ -245,7 +257,26 @@ static func roster(tree: SceneTree) -> Array:
 			return []
 		_roster = tree.get_nodes_in_group("units")
 		_roster_dirty = false
+		_foes.clear()
+		_allies.clear()
 	return _roster
+
+
+## The roster without `side`'s own units (shared, read-only). Attackers scan
+## this constantly, and half or more of the roster is never a target.
+static func foes(tree: SceneTree, side: GameManager.Team) -> Array:
+	var all: Array = roster(tree)
+	if not _foes.has(side):
+		_foes[side] = all.filter(func(u: Unit) -> bool: return u.team != side)
+	return _foes[side]
+
+
+## Only `side`'s own units (shared, read-only).
+static func allies(tree: SceneTree, side: GameManager.Team) -> Array:
+	var all: Array = roster(tree)
+	if not _allies.has(side):
+		_allies[side] = all.filter(func(u: Unit) -> bool: return u.team == side)
+	return _allies[side]
 
 
 static func mark_roster_dirty() -> void:
@@ -257,6 +288,9 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	# An army ordered in one go must not look for targets in one frame.
+	_made += 1
+	_rally_scan_timer = 0.25 * float(_made % 16) / 16.0
 	if data == null:
 		data = preload("res://scripts/resources/units/swordsman.tres")
 	# Undead are factionless by design: no faction abilities or stat bonuses
@@ -268,7 +302,7 @@ func _ready() -> void:
 		_faction = FactionManager.get_faction(team)
 		# AI necromancers raise troops by default; the player toggles per
 		# selection via the HUD (inert until the Necromancy research completes).
-		if GameManager.is_ai_team(team) and data.unit_name.to_lower() == "wizard":
+		if GameManager.is_ai_team(team) and data.id == "wizard":
 			_raise_mode = "troops"
 	if not avatar:
 		if data.is_miner:
@@ -399,7 +433,8 @@ func _process(delta: float) -> void:
 	if _guerrilla_timer <= 0.0:
 		_guerrilla_timer = 0.25
 		_update_guerrilla()
-	_sync_flight_visuals()
+	if data.flight_altitude > 0.0:
+		_sync_flight_visuals()
 	# Queued waypoints (Shift): an idle unit with pending orders pops the next
 	# one BEFORE any idle handler (mining seek, idle auto-engage, return-to-
 	# post, the necromancy corpse claim) can grab the tick — idle initiative
@@ -441,12 +476,12 @@ func _process(delta: float) -> void:
 	elif data.is_fighter:
 		_apply_fighter_upgrade()
 		# Swarm (Industrial): swordsmen move faster in groups of 3+.
-		if _faction != null and _faction.swordsman_swarm and data.unit_name.to_lower() == "swordsman":
+		if _faction != null and _faction.swordsman_swarm and data.id == "swordsman":
 			_swarm_timer -= delta
 			if _swarm_timer <= 0.0:
 				_swarm_timer = 0.25
 				_abilities.update_swarm()
-		match data.unit_name.to_lower():
+		match data.id:
 			"wizard":
 				# Blink: teleport away from a point-blank melee threat (15s
 				# cooldown, 10s for Arcane).
@@ -463,7 +498,7 @@ func _process(delta: float) -> void:
 			# Necromancy claims the idle tick first when a wizard is raising
 			# (channeling on or moving to a corpse); otherwise the normal idle
 			# rules apply.
-			if not (data.unit_name.to_lower() == "wizard" and _necromancy._handle_idle_necromancer()):
+			if not (data.id == "wizard" and _necromancy._handle_idle_necromancer()):
 				_idle._handle_idle_fighter()
 		elif (_rally_active or _attack_move_active) and _state == State.MOVE:
 			# Attack-move / rally hunt: scan for enemies while travelling.
@@ -533,6 +568,11 @@ func attack_unit(target) -> void:
 
 func attack_building(target: Node2D) -> void:
 	_commands.attack_building(target)
+
+
+## How much gold a miner carries before it goes to bank it.
+func bag_size() -> int:
+	return data.carry_capacity * (Constants.ROUND_CRATER_GOLD_BAGS if works_surface_gold else 1)
 
 
 func mine_cell(grid_pos: Vector2i) -> void:
@@ -824,7 +864,7 @@ func _spawn_coin_pickup(amount: int) -> void:
 func _maybe_spawn_corpse() -> void:
 	if data.is_undead or is_underground:
 		return
-	var unit_id: String = data.unit_name.to_lower()
+	var unit_id: String = data.id
 	var category: String = ""
 	if unit_id == "dragon":
 		category = "dragon"
@@ -887,7 +927,7 @@ func _on_view_mode_changed(mode: PlayerController.ViewMode) -> void:
 
 
 func team_name() -> String:
-	return "player" if team == GameManager.Team.PLAYER else "enemy"
+	return GameManager.team_key(team)
 
 
 func _nearest_friendly_mine_entry() -> Node2D:
@@ -921,17 +961,26 @@ func _nearest_friendly_tower() -> Node2D:
 	return best
 
 
+## The nearest keep that is not ours.
 func _get_enemy_building() -> Node2D:
-	for b in get_tree().get_nodes_in_group("buildings"):
-		if b.get("team") != team:
-			return b
-	return null
+	var best: Node2D = null
+	var best_d: float = INF
+	for b: Node2D in get_tree().get_nodes_in_group("buildings"):
+		var d: float = global_position.distance_squared_to(b.global_position)
+		if b.get("team") != team and d < best_d:
+			best_d = d
+			best = b
+	return best
 
 
 func _add_hover_area() -> void:
 	var area: Area2D = Area2D.new()
 	area.name = "HoverArea"
 	area.input_pickable = true
+	# Coin pickups and the mouse find this area; it never looks for anything
+	# itself, so the physics engine need not compare units with each other.
+	area.monitoring = false
+	area.collision_mask = 0
 	area.mouse_entered.connect(func(): hovered = true; queue_redraw())
 	area.mouse_exited.connect(func(): hovered = false; queue_redraw())
 	var shape: CollisionShape2D = CollisionShape2D.new()
@@ -980,7 +1029,7 @@ func _spawn_reject_popup(at: Vector2) -> void:
 func _apply_fighter_upgrade() -> void:
 	if data.is_undead:
 		return  # undead keep their raising-time stats — no upgrades, ever
-	var unit_id: String = data.unit_name.to_lower()
+	var unit_id: String = data.id
 	if not Constants.FIGHTER_UPGRADES.has(unit_id):
 		return
 	var level: int = EconomyManager.get_fighter_level(team, unit_id)
@@ -998,6 +1047,7 @@ func _apply_fighter_upgrade() -> void:
 	# Keep the research recompute base authoritative (unit_hp_mult rides on top).
 	_base_max_hp = new_max_hp
 	data.damage_per_hit = stats.damage * dmg_mult
+	_bonuses_stale = true
 	if unit_id == "dragon":
 		_base_dragon_damage = data.damage_per_hit
 	else:
@@ -1041,6 +1091,16 @@ func _apply_miner_upgrade() -> void:
 ## authoritative sources (captured base stats / Constants tables), so the
 ## result never compounds and survives upgrades rewriting the same stats.
 func _apply_research_bonuses() -> void:
+	# Same research and same starting numbers as last time: same result.
+	var stamp: int = ResearchManager.levels_stamp(team)
+	if not _bonuses_stale and stamp == _bonus_stamp and _swarm_active == _bonus_swarm \
+			and _base_max_hp == _bonus_base_hp and data.miner_level == _bonus_miner_level:
+		return
+	_bonuses_stale = false
+	_bonus_stamp = stamp
+	_bonus_swarm = _swarm_active
+	_bonus_base_hp = _base_max_hp
+	_bonus_miner_level = data.miner_level
 	if not _research_base_captured:
 		_research_base_captured = true
 		_base_attack_range = data.attack_range
@@ -1053,7 +1113,7 @@ func _apply_research_bonuses() -> void:
 	# delta; a respec shrinking the max clamps current HP instead.
 	if _base_max_hp > 0:
 		var miner_hp_bonus: int = int(ResearchManager.get_stat_bonus(team, "miner_hp")) if data.is_miner else 0
-		var dragon_hp_bonus: float = ResearchManager.get_stat_bonus(team, "dragon_hp_mult") if data.unit_name.to_lower() == "dragon" else 0.0
+		var dragon_hp_bonus: float = ResearchManager.get_stat_bonus(team, "dragon_hp_mult") if data.id == "dragon" else 0.0
 		var new_max_hp: int = roundi(_base_max_hp * (1.0 + ResearchManager.get_stat_bonus(team, "unit_hp_mult") + dragon_hp_bonus) + miner_hp_bonus)
 		if new_max_hp != data.max_hp:
 			var hp_delta: int = new_max_hp - data.max_hp
@@ -1073,7 +1133,7 @@ func _apply_research_bonuses() -> void:
 	elif data.is_fighter:
 		# Rapid Fire: attack-cooldown reduction for all fighters.
 		data.attack_cooldown = _base_attack_cooldown * (1.0 - ResearchManager.get_stat_bonus(team, "fighter_cdr"))
-		match data.unit_name.to_lower():
+		match data.id:
 			"swordsman":
 				# Rapid Fire speed bonus; Swarm (Industrial) composes on top.
 				data.speed = _base_speed * (1.0 + ResearchManager.get_stat_bonus(team, "swordsman_speed")) * (1.15 if _swarm_active else 1.0)
@@ -1106,7 +1166,7 @@ func _apply_faction_bonuses() -> void:
 			data.max_hp += _faction.miner_hp_bonus
 			data.mining_swings_per_sec *= _faction.miner_mining_mult
 		elif data.is_fighter:
-			match data.unit_name.to_lower():
+			match data.id:
 				"swordsman":
 					data.max_hp = roundi(data.max_hp * _faction.swordsman_hp_mult)
 					data.damage_per_hit *= _faction.swordsman_dmg_mult
@@ -1119,11 +1179,12 @@ func _apply_faction_bonuses() -> void:
 				"dragon":
 					data.max_hp = roundi(data.max_hp * _faction.dragon_hp_mult)
 					data.damage_per_hit *= _faction.dragon_dmg_mult
+	_bonuses_stale = true
 	_base_speed = data.speed
 	_base_max_hp = data.max_hp
-	if data.is_fighter and data.unit_name.to_lower() != "dragon":
+	if data.is_fighter and data.id != "dragon":
 		_base_fighter_damage = data.damage_per_hit
-	if data.unit_name.to_lower() == "dragon":
+	if data.id == "dragon":
 		_base_dragon_damage = data.damage_per_hit
 
 
@@ -1135,8 +1196,8 @@ func _update_guerrilla() -> void:
 		return
 	var radius: float = Constants.GUERRILLA_ALLY_RADIUS_CELLS * GridWorld.CELL_SIZE
 	var radius_sq: float = radius * radius
-	for u in get_tree().get_nodes_in_group("units"):
-		if u == self or u.team != team or u._state == State.DEAD:
+	for u: Unit in allies(get_tree(), team):
+		if u == self or u._state == State.DEAD:
 			continue
 		if u.global_position.distance_squared_to(global_position) <= radius_sq:
 			return

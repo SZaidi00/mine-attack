@@ -180,11 +180,11 @@ func nearest_enemy(reach: float) -> Node2D:
 	var best: Node2D = null
 	var best_d := reach
 	var grid: GridWorld = unit._grid
-	for group in [&"enemy", &"buildings"] + Structure.GROUPS:
+	for group in [&"units", &"buildings"] + Structure.GROUPS:
 		for node in unit.get_tree().get_nodes_in_group(group):
 			if not (node is Node2D) or not is_instance_valid(node) or node == unit:
 				continue
-			if node.get("team") != GameManager.Team.ENEMY:
+			if node.get("team") == null or node.get("team") == unit.team:
 				continue
 			if node is Unit:
 				if (node as Unit)._state == Unit.State.DEAD or (node as Unit).is_underground != unit.is_underground:

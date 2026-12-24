@@ -34,6 +34,9 @@ extends Node
 ##                        survey:X:Y:Z - custom framing + reveal-all for the shot
 ##   --stress-units <n> spawn n extra units per team (surface) once the match
 ##                      is up — the 200-unit perf stress for BENCH runs
+##                      (up to 150: 300 on the map, as many as three full sides)
+##   --battle           the stress units march on each other and fight over the
+##                      middle for the whole run; nobody dies, so the load holds
 ##   --mist-surge <0-1> pin the mountain mist streams' storm surge (the 3D
 ##                      snowstorm warning; captures run with weather off, so
 ##                      the streams otherwise stay calm)
@@ -41,6 +44,7 @@ extends Node
 ##                      run (not persisted; default = the saved setting)
 ##   --random-layout    roll the HQ/mine placement from the seed (MapDefinition
 ##                      .randomized) like a real match
+##   --round            three sides on the round map of the seed
 ##   --bench <seconds>  run the match for this long (sim-seconds), then print
 ##                      the Probe3D script-time report and quit. Also prints a
 ##                      "BENCH load:" line (wall ms from the scene change to
@@ -69,7 +73,7 @@ const CapturePilot := preload("res://tools/capture/capture_pilot.gd")
 const DEFAULT_SEED := 12345
 const VALID_FACTIONS: Array[String] = ["arcane", "brute", "industrial"]
 const VALID_POSES: Array[String] = [
-	"start", "surface", "zoomout", "underground", "breach", "caves", "storm", "volcano",
+	"start", "surface", "zoomout", "overview", "underground", "breach", "caves", "storm", "volcano",
 	"units", "units_underground", "unit_actions", "unit_actions_underground", "base", "dunes", "fortress",
 ]
 
@@ -103,11 +107,12 @@ func _change_scene(pilot: Node) -> void:
 
 
 func _apply_game_config(config: Dictionary) -> void:
-	# Capture (and BENCH) are wide-only: pin the world profile before the shell
-	# loads so the sim's _enter_tree applies the authored valley board.
-	GameManager.set_world_profile_request("wide")
+	# Pin the world profile before the shell loads: the sim's _enter_tree
+	# applies the authored valley board, or the round map with --round.
+	GameManager.set_world_profile_request("round" if config.get("round", false) else "wide")
 	# --random-layout: roll the HQ/mine placement from the seed like a real
 	# match; captures and benches keep the fixed authored layout otherwise.
+	GameManager.set_first_person_mode(config.has("first_person"))
 	GameManager.set_random_layout_request(bool(config.get("random_layout", false)))
 	GameManager.set_difficulty(config.difficulty as GameManager.Difficulty)
 	GameManager.set_adaptive_difficulty(false)
@@ -133,6 +138,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"speed": 1.0,
 		"shots": [],
 		"stress_units": 0,
+		"battle": false,
 		"bench": 0.0,
 		"quality": "",
 	}
@@ -175,8 +181,16 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 				i += 1
 				if i < args.size():
 					config.quality = args[i].to_lower()
+			"--battle":
+				config.battle = true
 			"--random-layout":
 				config.random_layout = true
+			"--round":
+				config.round = true
+			"--walk":
+				config.first_person = "walk"
+			"--play":
+				config.first_person = "play"
 			"--mist-surge":
 				i += 1
 				if i < args.size():
@@ -190,7 +204,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		config.faction = "arcane"
 	if config.seed <= 0:
 		config.seed = DEFAULT_SEED
-	config.stress_units = clampi(config.stress_units, 0, 100)
+	config.stress_units = clampi(config.stress_units, 0, 150)
 	config.bench = maxf(config.bench, 0.0)
 	return config
 

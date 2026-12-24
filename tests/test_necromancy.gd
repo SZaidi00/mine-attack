@@ -179,7 +179,7 @@ func test_dragon_mode_needs_a_dragon_corpse() -> void:
 	wiz.call("set_raise_mode", "dragon")
 	await _wait_for_undead(PLAYER, 1)
 	var undead: Array = _undead(PLAYER)
-	assert_eq(undead[0].get("data").unit_name.to_lower(), "dragon", "an undead dragon rises")
+	assert_eq(undead[0].get("data").id, "dragon", "an undead dragon rises")
 	assert_eq(undead[0].get("data").max_hp, maxi(1, roundi(dragon_hp * Constants.NECRO_UNDEAD_HP_MULT)), "half max HP")
 
 

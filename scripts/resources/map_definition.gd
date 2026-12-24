@@ -8,6 +8,9 @@ extends Resource
 @export var grid_x_min: int = -70
 @export var grid_x_max: int = 70
 @export var surface_rows: int = 32
+## Last row of the board. The mines end at GridWorld.Y_MAX; a map may have
+## something underneath.
+@export var last_row: int = 21
 # Mine entries are cell-centered on the surface band (3D) when true;
 # corner-origin on row 0 (the legacy main layout) when false.
 @export var mine_entries_centered: bool = true
@@ -60,6 +63,159 @@ func is_road(cell: Vector2i) -> bool:
 	return false
 
 
+# ─── Whose ground is it, and which way is home ───
+# Everything that used to read "left half" or "right half" asks here, so a map
+# of another shape only has to answer differently (RoundMap).
+
+## Nobody's: the wall between two mines, or ground no side starts on.
+const NOBODY := -1
+
+
+## The sides this map has a keep and a mine for.
+func sides() -> Array[GameManager.Team]:
+	return [GameManager.Team.PLAYER, GameManager.Team.ENEMY]
+
+
+func keep_cell(team: GameManager.Team) -> Vector2i:
+	return player_building_cell if team == GameManager.Team.PLAYER else enemy_building_cell
+
+
+## The mine entrance on the surface.
+func mine_cell(team: GameManager.Team) -> Vector2i:
+	return player_mine_cell if team == GameManager.Team.PLAYER else enemy_mine_cell
+
+
+## The column of the shaft that entrance leads to.
+func shaft_column(team: GameManager.Team) -> int:
+	return mine_cell(team).x
+
+
+## Whose surface a cell is.
+func ground_owner(cell: Vector2i) -> int:
+	return GameManager.Team.PLAYER if cell.x < 0 else GameManager.Team.ENEMY
+
+
+## Whose mine an underground cell belongs to; the central wall is nobody's.
+func mine_owner(cell: Vector2i) -> int:
+	return NOBODY if absi(cell.x) <= 1 else ground_owner(cell)
+
+
+## The walls between the mines: { "teams": [a, b], "columns": [x, ...] }.
+func mine_walls() -> Array[Dictionary]:
+	return [{"teams": [GameManager.Team.PLAYER, GameManager.Team.ENEMY], "columns": [-1, 0, 1]}]
+
+
+## The columns that get the same rock and ore as this one, itself first; []
+## when another column already covers it.
+func twin_columns(x: int) -> Array[int]:
+	return [x]
+
+
+## Columns between a mine column and the nearest wall to another mine.
+func wall_distance(x: int) -> int:
+	return absi(x)
+
+
+## Tunnels that are open from the start.
+func is_ring_tunnel(_cell: Vector2i) -> bool:
+	return false
+
+
+## How the caves of the first side's mine map onto each side's: { "team",
+## "flip" (1 or -1), "shift" }.
+func mine_copies() -> Array[Dictionary]:
+	return [{"team": GameManager.Team.PLAYER, "flip": 1, "shift": 0},
+		{"team": GameManager.Team.ENEMY, "flip": -1, "shift": 0}]
+
+
+## Where caves may lie, as columns of the mine the copies are made from.
+func cave_columns() -> Vector2i:
+	return Vector2i(GridWorld.X_MIN + 2, -Constants.CAVE_WALL_CLEARANCE)
+
+
+## False when a mine's entrance and its shaft lie apart: nobody walks from one
+## to the other, and the two layers do not touch.
+func shafts_under_entrances() -> bool:
+	return true
+
+
+## The cells a player's wall segment on this cell closes. The valley is so
+## narrow that one segment bars it from top to bottom, tunnels included.
+func cells_barred_by_wall(cell: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in range(GridWorld.SURFACE_TOP, GridWorld.LAST_ROW + 1):
+		out.append(Vector2i(cell.x, y))
+	return out
+
+
+## Surface cells that are mountain.
+func mountains_for(map_seed: int) -> Dictionary:
+	return ValleyMask.build(map_seed * 104729 + 7, GridWorld.X_MIN, GridWorld.X_MAX, GridWorld.SURFACE_TOP)
+
+
+## Trees that come with the layout; GridForest grows its own when there are none.
+func planted_trees() -> Array[Vector2i]:
+	return []
+
+
+## Rocks of gold on the surface, there for anyone.
+func surface_gold() -> Array[Vector2i]:
+	return []
+
+
+## Anywhere on the surface a meteor may fall.
+func random_surface_cell() -> Vector2i:
+	return Vector2i(randi_range(grid_x_min, grid_x_max), randi_range(surface_top(), 0))
+
+
+## Own ground, clear of the border.
+func may_build_at(team: GameManager.Team, cell: Vector2i) -> bool:
+	return absi(cell.x) >= 2 and ground_owner(cell) == team
+
+
+## Unit vector from the middle of the map toward a side's home.
+func home_direction(team: GameManager.Team) -> Vector2:
+	return Vector2.LEFT if team == GameManager.Team.PLAYER else Vector2.RIGHT
+
+
+## Where a side's towers and lanterns should rather stand, seen from its keep:
+## towards the middle, where the enemy comes from.
+func guard_direction(team: GameManager.Team) -> Vector2:
+	return -home_direction(team)
+
+
+## Which side of the keep its gate is on: -1 west, 1 east.
+func gate_direction(team: GameManager.Team) -> int:
+	return -int(home_direction(team).x)
+
+
+## A spot on the line a side holds `share` of the way from its keep to the
+## middle of the map; `along` runs from one end of the line (0) to the other.
+func front_line(team: GameManager.Team, share: float, along: float) -> Vector2i:
+	return _across_band(roundi(keep_cell(team).x * (1.0 - share)), along)
+
+
+## Same, `columns` short of the border on the way to `rival`.
+func muster_line(team: GameManager.Team, _rival: GameManager.Team, columns: int, along: float) -> Vector2i:
+	return _across_band(int(home_direction(team).x) * columns, along)
+
+
+func _across_band(column: int, along: float) -> Vector2i:
+	return Vector2i(column, roundi(lerpf(surface_top() + 2, -2, along)))
+
+
+## Unit vector for the march from one side's keep to another's.
+func march_direction(team: GameManager.Team, _rival: GameManager.Team) -> Vector2:
+	return -home_direction(team)
+
+
+## World position a scout flies to in front of a rival's keep, on its own
+## side's side of it. `along` (0..1) spreads scouts over the ground there.
+func lookout(team: GameManager.Team, rival_keep: Vector2, along: float) -> Vector2:
+	return Vector2(rival_keep.x + home_direction(team).x * 80.0, lerpf(
+		(GridWorld.SURFACE_TOP + 0.5) * GridWorld.CELL_SIZE, GridWorld.Y_MIN * GridWorld.CELL_SIZE + 16.0, along))
+
+
 ## Topmost surface row of this profile's band.
 func surface_top() -> int:
 	return 1 - surface_rows
@@ -75,9 +231,7 @@ func randomized(layout_seed: int) -> MapDefinition:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout_seed
 	var player := _roll_side(rng, -1)
-	# Same walk from mine to keep for both: it decides how fast gold comes in.
-	var walk := Vector2(player.base + Vector2i(0, -3)).distance_to(Vector2(player.mine))
-	var enemy := _roll_side(rng, 1, walk)
+	var enemy := _roll_equal_side(rng, player)
 	copy.player_building_cell = player.base
 	copy.player_mine_cell = player.mine
 	copy.enemy_building_cell = enemy.base
@@ -86,33 +240,54 @@ func randomized(layout_seed: int) -> MapDefinition:
 	return copy
 
 
+## The east side for a rolled west side: elsewhere, but with the same walk from
+## mine to keep and the mine on the same row, so the ladder is as long too. Both
+## decide how fast gold comes in.
+func _roll_equal_side(rng: RandomNumberGenerator, west: Dictionary) -> Dictionary:
+	var row: int = west.mine.y
+	var walk := Vector2(west.base + Vector2i(0, -3)).distance_to(Vector2(west.mine))
+	for _attempt in range(256):
+		var base := Vector2i(grid_x_max - rng.randi_range(BASE_EDGE_MIN, BASE_EDGE_MAX), _roll_base_row(rng))
+		var down: float = row - (base.y - 3)
+		if absf(down) > walk:
+			continue
+		var across: float = sqrt(walk * walk - down * down) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var mine := Vector2i(base.x + roundi(across), row)
+		if _is_mine_spot(mine, base, grid_x_max):
+			return {"base": base, "mine": mine}
+	return {"base": Vector2i(-west.base.x, west.base.y), "mine": Vector2i(-west.mine.x, row)}
+
+
+## Footprint rows are base_y-5 .. base_y-1.
+func _roll_base_row(rng: RandomNumberGenerator) -> int:
+	return rng.randi_range(surface_top() + BASE_HEIGHT_CELLS + BASE_TOP_MARGIN, -BASE_ROW_MARGIN + 1)
+
+
+func _is_mine_spot(at: Vector2i, base: Vector2i, edge: int) -> bool:
+	if at.y < surface_top() + BASE_TOP_MARGIN + 1 or at.y > -1:
+		return false
+	if absi(at.x - edge) < MINE_EDGE_MIN or absi(at.x) < MINE_MIDFIELD_MIN:
+		return false
+	# Clear of the HQ footprint (cols base.x-3..base.x+2, rows
+	# base.y-5..base.y-1) plus a two-cell apron.
+	return not (at.x >= base.x - 5 and at.x <= base.x + 4 and at.y >= base.y - 7 and at.y <= base.y + 1)
+
+
 ## Picks one side's HQ cell and mine cell. side: -1 = west (player), 1 = east.
-## `walk` fixes the distance between them (0 = roll that too).
-func _roll_side(rng: RandomNumberGenerator, side: int, walk: float = 0.0) -> Dictionary:
-	var top := surface_top()
+func _roll_side(rng: RandomNumberGenerator, side: int) -> Dictionary:
 	var edge := grid_x_min if side < 0 else grid_x_max
 	var inward := -side
 	var base_x := edge + inward * rng.randi_range(BASE_EDGE_MIN, BASE_EDGE_MAX)
-	# Footprint rows are base_y-5 .. base_y-1.
-	var base_y_lo := top + BASE_HEIGHT_CELLS + BASE_TOP_MARGIN
-	var base_y_hi := -BASE_ROW_MARGIN + 1
-	var base_y := rng.randi_range(base_y_lo, base_y_hi)
+	var base_y := _roll_base_row(rng)
 	var center := Vector2(base_x, base_y - 3)
 	var mine := Vector2i(base_x + inward * 10, base_y - 3)
 	for _attempt in range(256):
 		var angle := rng.randf() * TAU
-		var dist := walk if walk > 0.0 else rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
+		var dist := rng.randf_range(MINE_DIST_MIN, MINE_DIST_MAX)
 		var at := Vector2i((center + Vector2(cos(angle), sin(angle)) * dist).round())
-		if at.y < top + BASE_TOP_MARGIN + 1 or at.y > -1:
-			continue
-		if absi(at.x - edge) < MINE_EDGE_MIN or absi(at.x) < MINE_MIDFIELD_MIN:
-			continue
-		# Clear of the HQ footprint (cols base_x-3..base_x+2, rows
-		# base_y-5..base_y-1) plus a two-cell apron.
-		if at.x >= base_x - 5 and at.x <= base_x + 4 and at.y >= base_y - 7 and at.y <= base_y + 1:
-			continue
-		mine = at
-		break
+		if _is_mine_spot(at, Vector2i(base_x, base_y), edge):
+			mine = at
+			break
 	return {"base": Vector2i(base_x, base_y), "mine": mine}
 
 

@@ -2,6 +2,8 @@ class_name HUDUpdates
 extends RefCounted
 
 var hud: HUD
+## Rival -> [faction icon, name, keep hit points].
+var _rival_readouts: Dictionary = {}
 
 func _init(h: HUD) -> void:
 	hud = h
@@ -19,24 +21,56 @@ func _setup_faction_icons() -> void:
 		else:
 			hud._player_faction_icon.visible = false
 	if hud._enemy_faction_icon:
-		hud._enemy_faction_icon.visible = false
-		if FactionManager.is_faction_identified(GameManager.Team.ENEMY):
-			_on_faction_identified(GameManager.Team.ENEMY)
-		elif not FactionManager.faction_identified.is_connected(_on_faction_identified):
+		if not FactionManager.faction_identified.is_connected(_on_faction_identified):
 			FactionManager.faction_identified.connect(_on_faction_identified)
+		for team in GameManager.enemies_of(GameManager.Team.PLAYER):
+			_on_faction_identified(team)
+
+
+## The round map's third side gets its own copy of the enemy readout. Both are
+## then told apart by the color of the name.
+func build_third_side_readout() -> void:
+	_rival_readouts = {GameManager.Team.ENEMY: [hud._enemy_faction_icon, hud._enemy_faction_label, hud._enemy_hp_label]}
+	if not GameManager.Team.THIRD in GameManager.teams:
+		return
+	var row: Node = hud._enemy_hp_label.get_parent()
+	var copies: Array = []
+	for original: Control in _rival_readouts[GameManager.Team.ENEMY]:
+		var copy: Control = original.duplicate()
+		copy.name = String(original.name).replace("Enemy", "Third")
+		copy.unique_name_in_owner = false
+		copies.append(copy)
+		row.add_child(copy)
+		row.move_child(copy, hud._enemy_hp_label.get_index() + copies.size())
+	copies[2].add_theme_color_override("font_color", UIThemeTokens.team_text_color(GameManager.Team.THIRD))
+	hud._add_icon_before_label(copies[2], hud._ICON_HP)
+	_rival_readouts[GameManager.Team.THIRD] = copies
+
+
+func show_rival_hp(team: GameManager.Team, hp: int) -> void:
+	var label: Label = _rival_readouts[team][2]
+	label.text = "%d" % hp if hp > 0 or GameManager.teams.size() < 3 else "fallen"
 
 
 func _on_faction_identified(team: GameManager.Team) -> void:
-	if team != GameManager.Team.ENEMY or hud._enemy_faction_icon == null:
+	if not _rival_readouts.has(team):
 		return
-	var enemy_faction: FactionData = FactionManager.get_faction(GameManager.Team.ENEMY)
-	if enemy_faction != null and enemy_faction.icon != null:
-		hud._enemy_faction_icon.texture = enemy_faction.icon
-		hud._enemy_faction_icon.visible = true
-	if enemy_faction != null and hud._enemy_faction_label != null:
-		hud._enemy_faction_label.text = "Enemy: %s" % enemy_faction.faction_name
-		hud._enemy_faction_label.add_theme_color_override("font_color", enemy_faction.menu_color)
-		hud._enemy_faction_label.tooltip_text = enemy_faction.description
+	var icon: TextureRect = _rival_readouts[team][0]
+	var label: Label = _rival_readouts[team][1]
+	var two_rivals: bool = GameManager.teams.size() > 2
+	var faction: FactionData = FactionManager.get_faction(team)
+	icon.visible = false
+	if two_rivals:
+		label.text = UIThemeTokens.rival_name(team)
+		label.add_theme_color_override("font_color", UIThemeTokens.team_text_color(team))
+	if faction == null or not FactionManager.is_faction_identified(team):
+		return
+	icon.texture = faction.icon
+	icon.visible = faction.icon != null
+	label.tooltip_text = faction.description
+	if not two_rivals:
+		label.text = "Enemy: %s" % faction.faction_name
+		label.add_theme_color_override("font_color", faction.menu_color)
 
 
 func _sync_speed_buttons() -> void:
@@ -82,7 +116,7 @@ func _sync_raise_button(pc: PlayerController) -> void:
 			if not is_instance_valid(u):
 				continue
 			var data = u.get("data")
-			if data != null and data.unit_name.to_lower() == "wizard" and not data.is_undead:
+			if data != null and data.id == "wizard" and not data.is_undead:
 				visible_now = true
 				mode = u.get("_raise_mode")
 				break
@@ -105,7 +139,7 @@ func _update_selection_label(pc: PlayerController) -> void:
 		if data != null:
 			hud._selection_label.text = "%s — HP %d/%d" % [data.unit_name, unit.get("hp"), data.max_hp]
 			if data.is_miner:
-				hud._selection_label.text += " — Gold %d/%d" % [unit.get("carried_coin"), data.carry_capacity]
+				hud._selection_label.text += " — Gold %d/%d" % [unit.get("carried_coin"), unit.call("bag_size")]
 				if unit.get("job") == Unit.Job.TIMBER or unit.get("carried_timber") > 0:
 					hud._selection_label.text += " — Timber %d/%d" % [unit.get("carried_timber"), unit._lumber.capacity()]
 			return
@@ -224,6 +258,6 @@ func _initialize_hp_labels() -> void:
 	var player_building: Node2D = hud._get_player_building()
 	if player_building:
 		hud._player_hp_label.text = "%d" % player_building.get("_hp")
-	var enemy_building: Node2D = hud._get_enemy_building()
-	if enemy_building:
-		hud._enemy_hp_label.text = "%d" % enemy_building.get("_hp")
+	for keep in hud.get_tree().get_nodes_in_group("buildings"):
+		if keep.get("team") != GameManager.Team.PLAYER:
+			show_rival_hp(keep.get("team"), keep.get("_hp"))

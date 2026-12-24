@@ -180,7 +180,7 @@ func _pick_fighter_to_train(budget: int) -> String:
 	var total: int = 0
 	for unit in ai.get_tree().get_nodes_in_group(ai._combat.team_name()):
 		if unit.data.is_fighter and unit._state != Unit.State.DEAD:
-			var unit_id: String = unit.data.unit_name.to_lower()
+			var unit_id: String = unit.data.id
 			if counts.has(unit_id):
 				counts[unit_id] += 1
 				total += 1

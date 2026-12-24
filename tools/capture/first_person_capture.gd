@@ -3,12 +3,12 @@ extends Node
 ##
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --audio-driver Dummy \
 ##       --fixed-fps 15 --resolution 1920x1080 res://tools/capture/first_person_capture.tscn \
-##       -- --out /tmp/shots --seed 12345 [--only keep,mine,dig]
+##       -- --out /tmp/shots --seed 12345 [--only keep,mine,dig] [--round]
 ##
 ## Each scene stages the avatar through the director's own API, so a shot that
 ## looks wrong is a game problem and not a staging one.
 
-const SCENES: Array[String] = ["keep", "armory", "mine", "dig", "soldier", "archer", "wizard", "dragon", "front", "down", "menu_pause"]
+const SCENES: Array[String] = ["keep", "armory", "mine", "dig", "soldier", "archer", "wizard", "dragon", "front", "down", "menu_pause", "crater"]
 
 var _out: String = "/tmp/shots"
 var _only: PackedStringArray = []
@@ -36,7 +36,7 @@ func _ready() -> void:
 	GameManager.set_first_person_mode(true)
 	GameManager.set_endless_mode(false)
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
-	GameManager.set_world_profile_request("wide")
+	GameManager.set_world_profile_request("round" if "--round" in args else "wide")
 	GameManager.set_random_layout_request(true)
 	GameManager.set_map_seed(pinned)
 	FactionManager.set_player_faction("arcane")
@@ -108,6 +108,22 @@ func _shot_keep() -> void:
 	_look_at(home.global_position, 0.12)
 	await _wait(0.6)
 	await _snap("02_keep")
+
+
+## The gold in the middle of the round map (--round).
+func _shot_crater() -> void:
+	var rocks: Array[Vector2i] = GridWorld.layout.surface_gold()
+	if rocks.is_empty():
+		return
+	var grid: GridWorld = _director.avatar.unit._grid
+	var rock: Vector2 = grid.grid_to_world(rocks[0])
+	_wear("miner", grid.grid_to_world(grid.nearest_walkable_cell(rocks[0], 4)))
+	_look_at(rock, -0.25)
+	await _wait(1.0)
+	for _swing in range(6):
+		_director.avatar.primary()
+		await _wait(0.4)
+	await _snap("20_crater")
 
 
 func _shot_armory() -> void:

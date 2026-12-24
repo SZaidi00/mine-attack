@@ -94,6 +94,8 @@ func find_path(from_world: Vector2, to_world: Vector2, team: int = -1, flying: b
 ## dug tunnels. Without this the global A* happily walks an underground unit up
 ## the shaft and across the surface, bypassing the central wall entirely.
 func find_path_underground(from_world: Vector2, to_world: Vector2, team: int = -1) -> PackedVector2Array:
+	if not GridWorld.layout.shafts_under_entrances():
+		return find_path(from_world, to_world, team)  # nothing leads up there anyway
 	var sealed: Array = []
 	var region: Rect2i = grid._astar.region
 	for x in range(region.position.x, region.end.x):

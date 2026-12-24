@@ -207,7 +207,7 @@ func _half_width() -> float:
 # ─── Drawing helpers ───
 
 func _team_color() -> Color:
-	return GameManager.COLOR_PLAYER if team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	return GameManager.team_color(team)
 
 
 ## Construction progress, or hit points once damaged, `top` px from the center.

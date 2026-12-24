@@ -117,12 +117,8 @@ func _impact() -> void:
 	if source != null and is_instance_valid(source) and source is Unit and source.data != null:
 		source_faction = FactionManager.get_faction(source.team)
 	var hit_units: Array = _victims
-	for unit in get_tree().get_nodes_in_group("units"):
-		if unit.get("team") == team:
-			continue
-		var hit_pos: Vector2 = unit.global_position
-		if unit.has_method("get_combat_position"):
-			hit_pos = unit.get_combat_position()
+	for unit: Unit in Unit.foes(get_tree(), team):
+		var hit_pos: Vector2 = unit.get_combat_position()
 		if hit_pos.distance_to(pos) <= hit_radius:
 			unit.take_damage(damage, source)
 			hit_units.append(unit)
@@ -135,19 +131,17 @@ func _impact() -> void:
 					unit.call("apply_stun", 0.5)
 				# Heavy Bolt (Brute archer): the hit slows movement by 30%.
 				if not is_fireball and source_faction.archer_heavy_bolt \
-						and source.data.unit_name.to_lower() == "archer":
+						and source.data.id == "archer":
 					unit.call("apply_slow", 0.7, 2.0)
 	# Arcane Shot (Arcane archer): a piercing arrow continues through the first
 	# target and strikes the nearest enemy just behind it.
 	if pierce and not is_fireball and not hit_units.is_empty():
 		var best: Node2D = null
 		var best_d2: float = 64.0 * 64.0
-		for unit in get_tree().get_nodes_in_group("units"):
-			if unit in hit_units or unit.get("team") == team:
+		for unit: Unit in Unit.foes(get_tree(), team):
+			if unit in hit_units:
 				continue
-			var second_pos: Vector2 = unit.global_position
-			if unit.has_method("get_combat_position"):
-				second_pos = unit.get_combat_position()
+			var second_pos: Vector2 = unit.get_combat_position()
 			var d2: float = second_pos.distance_squared_to(pos)
 			if d2 <= best_d2:
 				best_d2 = d2
@@ -159,12 +153,8 @@ func _impact() -> void:
 	# a radius around the impact. Splash does not apply source faction debuffs.
 	if splash_radius > 0.0:
 		var splash_damage: int = maxi(1, roundi(damage * splash_damage_pct))
-		for unit in get_tree().get_nodes_in_group("units"):
-			if unit.get("team") == team:
-				continue
-			var hit_pos: Vector2 = unit.global_position
-			if unit.has_method("get_combat_position"):
-				hit_pos = unit.get_combat_position()
+		for unit: Unit in Unit.foes(get_tree(), team):
+			var hit_pos: Vector2 = unit.get_combat_position()
 			if hit_pos.distance_to(pos) <= splash_radius and not unit in hit_units:
 				unit.take_damage(splash_damage, source)
 				hit_units.append(unit)

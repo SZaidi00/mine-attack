@@ -124,7 +124,7 @@ func setup(grid: GridWorld, map_definition: MapDefinition = null) -> void:
 		_chunk_x_starts.append(x0)
 		x0 += CHUNK_COLS
 	var y0: int = GridWorld.SURFACE_TOP - int(posmod(GridWorld.SURFACE_TOP, CHUNK_ROWS))
-	while y0 <= GridWorld.Y_MAX + 1:
+	while y0 <= GridWorld.LAST_ROW + 1:
 		_chunk_y_starts.append(y0)
 		y0 += CHUNK_ROWS
 	for ix in range(_chunk_x_starts.size()):
@@ -563,7 +563,7 @@ func _rebuild_rock_chunk(key: Vector2i, x_start: int, y_start: int) -> void:
 	var glow: SurfaceTool = null
 	for dy in range(CHUNK_ROWS):
 		var y := y_start + dy
-		if y < GridWorld.Y_MIN or y > GridWorld.Y_MAX + 1:
+		if y < GridWorld.Y_MIN or y > GridWorld.LAST_ROW + 1:
 			continue
 		for dx in range(CHUNK_COLS):
 			var pos := Vector2i(x_start + dx, y)
@@ -636,7 +636,7 @@ func _blended_corner_colors() -> PackedColorArray:
 
 func _blend_source_color(at: int) -> Color:
 	var pos := _scan_origin + Vector2i(at % SCAN_STRIDE, at / SCAN_STRIDE)
-	if pos.y < GridWorld.Y_MIN or pos.y > GridWorld.Y_MAX + 1:
+	if pos.y < GridWorld.Y_MIN or pos.y > GridWorld.LAST_ROW + 1:
 		return Color(0, 0, 0, 0)
 	var cell: GridWorld.Cell = _grid._cells.get(pos)
 	if cell == null:
@@ -676,7 +676,7 @@ func _corner_heights(pos: Vector2i) -> Array[float]:
 ## molten lava. Cells hidden by fog always count as solid, so wall geometry
 ## can never give away a tunnel the player has not seen.
 func _is_open(pos: Vector2i) -> bool:
-	if pos.y <= GridWorld.Y_MIN or pos.y > GridWorld.Y_MAX \
+	if pos.y <= GridWorld.Y_MIN or pos.y > GridWorld.LAST_ROW \
 			or pos.x < GridWorld.X_MIN or pos.x > GridWorld.X_MAX:
 		return false
 	var fog := _grid.fog_state_at(GameManager.Team.PLAYER, pos)
@@ -717,7 +717,7 @@ func _scan_chunk(x_start: int, y_start: int) -> void:
 ## so tests can separate tunnel floors from plain absent data.
 func _is_excavated_floor(pos: Vector2i) -> bool:
 	return _underground_view \
-		and pos.y > GridWorld.Y_MIN and pos.y <= GridWorld.Y_MAX \
+		and pos.y > GridWorld.Y_MIN and pos.y <= GridWorld.LAST_ROW \
 		and pos.x >= GridWorld.X_MIN and pos.x <= GridWorld.X_MAX \
 		and not _grid.has_cell(pos)
 
