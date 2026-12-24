@@ -6,9 +6,10 @@
 #
 #   tools/capture/run_bench.sh [OUT_DIR]
 #
-# round_walk and four_walk are the full load tests: three armies of 100, or four
-# of 75 (the unit limits), fight around the crater while a first-person player
-# circles through them. four_walk_100 asks whether four sides could have 100.
+# round_walk and four_walk are the full load tests: three or four armies of 100
+# fight around the crater while a first-person player circles through them.
+# four_walk_75 has the four-sided unit limit (75). About 6 in 10 of these units
+# are fighters: an army of fighters only is heavier than any of these runs.
 # round_play and four_play are the same with you at the controls; they run only
 # when named in RUNS.
 #
@@ -64,10 +65,10 @@ MATRIX=(
 	"round_battle|100|1.0|||--round --battle"
 	"round_walk|100|1.0|||--round --battle --walk"
 	"round_play|100|1.0|||--round --battle --play"
-	"four_battle|75|1.0|||--four --battle"
-	"four_walk|75|1.0|||--four --battle --walk"
-	"four_walk_100|100|1.0|||--four --battle --walk"
-	"four_play|75|1.0|||--four --battle --play"
+	"four_battle|100|1.0|||--four --battle"
+	"four_walk|100|1.0|||--four --battle --walk"
+	"four_walk_75|75|1.0|||--four --battle --walk"
+	"four_play|100|1.0|||--four --battle --play"
 	"stress_potato|100|1.0|potato|"
 	"stress_standard|100|1.0|standard|"
 	"stress_fancy|100|1.0|fancy|"

@@ -109,7 +109,12 @@ func _find_auto_attack_target():
 		var best_dist: float = limit * limit
 		var my_pos: Vector2 = unit.get_combat_position()
 		var blind_fire: bool = _has_blind_fire()
-		for u in Unit.foes(unit.get_tree(), unit.team):
+		# Longbow archers blind-fire into fog and across the line (Revamp
+		# Phase 6); everyone else picks from what their side can see on its
+		# own ground (fog of war, and the midfield rule in _is_enemy_half).
+		var candidates: Array = Unit.foes(unit.get_tree(), unit.team) if blind_fire \
+				else UnitCrowd.exposed(unit.get_tree(), unit.team)
+		for u: Unit in candidates:
 			if u._state == Unit.State.DEAD:
 				continue
 			if u.is_underground != unit.is_underground:
@@ -124,14 +129,7 @@ func _find_auto_attack_target():
 				continue
 			if not unit._combat.can_damage_unit(u):
 				continue
-			# Fog of War: cannot auto-attack what the team cannot see
-			# (Longbow archers blind-fire past this, Revamp Phase 6).
-			if u.concealed or not blind_fire and not _team_can_see(u.global_position):
-				continue
-			# Midfield rule: no auto-engaging surface targets on the
-			# enemy half (see _is_enemy_half). Longbow archers are
-			# exempt: blind-fire exists to shoot across the line.
-			if not u.is_underground and not blind_fire and _is_enemy_half(u.global_position):
+			if u.concealed or not blind_fire and not UnitCrowd.is_exposed(u, unit.team):
 				continue
 			if leashed and unit._post_point.distance_squared_to(u.global_position) > leash_d2:
 				continue
@@ -285,7 +283,7 @@ func _pick_splash_target(max_dist: float) -> Unit:
 	var best_d2: float = INF
 	var max_d2: float = max_dist * max_dist
 	var my_x: float = unit.global_position.x
-	for u in Unit.foes(unit.get_tree(), unit.team):
+	for u: Unit in UnitCrowd.exposed(unit.get_tree(), unit.team):
 		if u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter or absf(u.global_position.x - my_x) > max_dist:
@@ -295,11 +293,8 @@ func _pick_splash_target(max_dist: float) -> Unit:
 			continue
 		if not unit._combat.can_damage_unit(u):
 			continue
-		# Fog of War: cannot target what the team cannot see.
-		if not u.is_seen_by(unit.team):
-			continue
-		# Midfield rule: no auto-engaging surface targets on the enemy half.
-		if not u.is_underground and _is_enemy_half(u.global_position):
+		# Fog of War and the midfield rule: only what the team sees on its side.
+		if not UnitCrowd.is_exposed(u, unit.team):
 			continue
 		var score: float = UnitCrowd.targets_around(u, unit.team, unit.data.aoe_radius)
 		if score > best_score or (score == best_score and d2 < best_d2):
@@ -319,14 +314,10 @@ func _nearest_melee_threat(max_dist: float) -> Unit:
 	var best_d2: float = max_dist * max_dist
 	var my_pos: Vector2 = unit.get_combat_position()
 	# A little wider than the reach: neighbours moved since the frame began.
-	for u: Unit in UnitCrowd.near(unit.get_tree(), my_pos, max_dist + 6.0):
-		if u.team == unit.team:
-			continue
+	for u: Unit in UnitCrowd.near_melee_foes(unit.get_tree(), unit.team, my_pos, max_dist + 6.0):
 		# The cheap question first: most of the crowd is not this close.
-		var d2: float = my_pos.distance_squared_to(u.get_combat_position())
+		var d2: float = my_pos.distance_squared_to(u.global_position)
 		if d2 > best_d2 or u._state == Unit.State.DEAD:
-			continue
-		if not u.data.is_fighter or u.data.attack_range > 35.0:
 			continue
 		if u.is_underground != unit.is_underground:
 			continue

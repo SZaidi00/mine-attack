@@ -163,3 +163,80 @@ func test_melee_threat_is_the_one_a_full_scan_finds() -> void:
 	assert_gt(found, 20, "the crowd was close enough to test anything")
 	for team: int in [PLAYER, ENEMY]:
 		grid.set_reveal_all(team, false)
+
+
+## A crowd around the line between both sides, lit up for both of them.
+func _spawn_front(count: int, kinds: Array[String]) -> void:
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	for team: int in [PLAYER, ENEMY]:
+		grid.set_reveal_all(team, true)
+	for i in range(count):
+		_spawn(i % 2, Vector2(randf_range(-420, 420), randf_range(-500, -60)), kinds[randi() % kinds.size()])
+
+
+func _end_front() -> void:
+	var grid: GridWorld = _main.get_node("World/GridWorld")
+	for team: int in [PLAYER, ENEMY]:
+		grid.set_reveal_all(team, false)
+
+
+func test_auto_target_is_the_one_a_full_scan_finds() -> void:
+	_spawn_front(120, ["swordsman", "archer", "dragon", "miner", "engineer"])
+	var found: int = 0
+	for shooter: Unit in Unit.roster(get_tree()):
+		if shooter.data.id not in ["swordsman", "archer"]:
+			continue
+		var reach: float = maxf(shooter.data.attack_range, shooter.data.sight_range)
+		var best_d2: float = INF
+		for u: Unit in Unit.foes(get_tree(), shooter.team):
+			if not u.data.is_miner and shooter._combat.can_damage_unit(u) and u.is_seen_by(shooter.team) \
+					and not shooter._vision._is_enemy_half(u.global_position):
+				best_d2 = minf(best_d2, shooter.combat_distance_squared_to(u))
+		var target: Variant = shooter._vision._find_auto_attack_target()
+		if best_d2 > reach * reach:
+			assert_false(target is Unit, "nobody to pick")
+		else:
+			found += 1
+			assert_almost_eq(shooter.combat_distance_squared_to(target), best_d2, 0.01)
+	assert_gt(found, 20)
+	_end_front()
+
+
+func test_splash_target_is_the_one_a_full_scan_finds() -> void:
+	_spawn_front(120, ["swordsman", "archer", "wizard", "miner"])
+	var found: int = 0
+	for shooter: Unit in Unit.roster(get_tree()):
+		if shooter.data.id != "wizard":
+			continue
+		var best: Unit = null
+		var best_score: int = 0
+		var best_d2: float = INF
+		for u: Unit in Unit.foes(get_tree(), shooter.team):
+			var d2: float = shooter.combat_distance_squared_to(u)
+			if not u.data.is_fighter or d2 > shooter.data.sight_range * shooter.data.sight_range \
+					or shooter._vision._is_enemy_half(u.global_position):
+				continue
+			var score: int = UnitCrowd.targets_around(u, shooter.team, shooter.data.aoe_radius)
+			if score > best_score or (score == best_score and d2 < best_d2):
+				best_score = score
+				best_d2 = d2
+				best = u
+		assert_eq(shooter._vision._pick_splash_target(shooter.data.sight_range), best)
+		found += int(best != null)
+	assert_gt(found, 10)
+	_end_front()
+
+
+func test_an_old_list_never_gives_a_target_that_got_away() -> void:
+	_spawn_front(120, ["swordsman"])
+	var shooter: Unit = Unit.allies(get_tree(), PLAYER)[0]
+	var shared: Array = UnitCrowd.exposed(get_tree(), PLAYER).duplicate()
+	assert_gt(shared.size(), 0)
+	for u: Unit in shared:
+		u.concealed = true
+	assert_eq(UnitCrowd.exposed(get_tree(), PLAYER).size(), shared.size(), "still the old list")
+	assert_false(shooter._vision._find_auto_attack_target() is Unit, "but nobody on it can be picked")
+	assert_null(shooter._vision._pick_splash_target(9999.0))
+	UnitCrowd._exposed_at[PLAYER] = GameManager.match_time - UnitCrowd.EXPOSED_SEC - 0.01
+	assert_eq(UnitCrowd.exposed(get_tree(), PLAYER).size(), 0, "a moment later the list knows too")
+	_end_front()
