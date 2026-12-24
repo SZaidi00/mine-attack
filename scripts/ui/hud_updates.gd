@@ -23,7 +23,7 @@ func _setup_faction_icons() -> void:
 	if hud._enemy_faction_icon:
 		if not FactionManager.faction_identified.is_connected(_on_faction_identified):
 			FactionManager.faction_identified.connect(_on_faction_identified)
-		for team in GameManager.enemies_of(GameManager.Team.PLAYER):
+		for team in GameManager.teams:
 			_on_faction_identified(team)
 
 
@@ -64,6 +64,8 @@ func _on_faction_identified(team: GameManager.Team) -> void:
 	icon.visible = false
 	if many_rivals:
 		label.text = UIThemeTokens.rival_name(team)
+		if GameManager.are_allied(team, GameManager.Team.PLAYER):
+			label.text += " (ally)"
 		label.add_theme_color_override("font_color", UIThemeTokens.team_text_color(team))
 	if faction == null or not FactionManager.is_faction_identified(team):
 		return

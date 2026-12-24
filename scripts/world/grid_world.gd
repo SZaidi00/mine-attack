@@ -281,7 +281,7 @@ func _ready() -> void:
 	_map_gen._init_astar()
 	forest.generate()
 	_fog._init_vision_maps()
-	if not cell_mined.is_connected(_caves.on_cell_mined):
+	if not GameManager.is_replica and not cell_mined.is_connected(_caves.on_cell_mined):
 		cell_mined.connect(_caves.on_cell_mined)
 	_connect_view_mode()
 	_ambience._spawn_ambient_particles()
@@ -299,8 +299,11 @@ func _process(delta: float) -> void:
 		_fog._prune_unit_ghosts()
 		if Probe3D.enabled:
 			Probe3D.add("sim_fog_recompute", (Time.get_ticks_usec() - probe_start) / 1000.0)
-		_events._process_events(delta)
-		forest.process(delta)
+		if GameManager.is_replica:
+			_events.count_down(delta)
+		else:
+			_events._process_events(delta)
+			forest.process(delta)
 		queue_redraw()
 	var expired: Array[Vector2i] = []
 	for pos in _cell_flash.keys():

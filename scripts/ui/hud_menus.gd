@@ -64,18 +64,22 @@ func _build_pause_menu() -> void:
 	center.add_child(vbox)
 
 	var title: Label = Label.new()
-	title.text = "PAUSED"
+	title.text = "MENU" if Net.in_match() else "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_TITLE)
 	title.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
 	vbox.add_child(title)
 
-	_add_pause_button(vbox, "Resume", func(): hud.get_tree().paused = false)
+	_add_pause_button(vbox, "Resume", func():
+		hud.get_tree().paused = false
+		hud._online_menu_open = false)
 	_add_pause_button(vbox, "Unit guide", func(): _unit_guide.visible = true)
 	_add_pause_button(vbox, "How to play", func(): _tutorial_panel.visible = true)
 	_add_pause_button(vbox, "Settings", _toggle_settings)
-	_add_pause_button(vbox, "Restart", func(): hud._on_pause_restart())
-	_add_pause_button(vbox, "Quit to Menu", func(): hud._quit_to_menu())
+	if not Net.in_match():
+		_add_pause_button(vbox, "Restart", func(): hud._on_pause_restart())
+	_add_pause_button(vbox, "Quit to Menu" if not Net.in_match() else ("End the match for everybody" if Net.hosting else "Leave the match"),
+		func(): hud._quit_to_menu())
 
 	var diff_row: HBoxContainer = HBoxContainer.new()
 	var diff_label: Label = Label.new()
@@ -89,6 +93,7 @@ func _build_pause_menu() -> void:
 	diff_option.item_selected.connect(func(index: int): GameManager.set_difficulty(index))
 	diff_row.add_child(diff_option)
 	vbox.add_child(diff_row)
+	diff_row.visible = not Net.in_match()
 
 	if SettingsManager.is_supported():
 		var res_row: HBoxContainer = HBoxContainer.new()

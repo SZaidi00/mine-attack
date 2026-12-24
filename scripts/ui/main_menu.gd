@@ -14,6 +14,7 @@ var _difficulty_option: OptionButton
 var _adaptive_check: CheckBox
 var _settings_panel: Control
 var _tutorial_panel: Control
+var _online: OnlineLobby
 # Two-step menu — the title column leads into faction select.
 var _main_center: Control
 var _faction_center: CenterContainer
@@ -54,6 +55,17 @@ func _ready() -> void:
 	add_child(_settings_panel)
 	_tutorial_panel = TutorialPanel.create()
 	add_child(_tutorial_panel)
+	_online = OnlineLobby.create()
+	add_child(_online)
+	_online.closed.connect(func() -> void: _main_center.visible = true)
+	# Back from an online match: straight to the room everybody is still in.
+	if Net.in_room():
+		_open_online()
+
+
+func _open_online() -> void:
+	_main_center.visible = false
+	_online.open()
 
 
 func _on_setting_changed(what: StringName) -> void:
@@ -191,6 +203,7 @@ func _build_card() -> void:
 	column.add_child(spacer)
 
 	_add_menu_button(column, "PLAY", func(): _choose_mode(false), true)
+	_add_menu_button(column, "Play Online", _open_online, false)
 	_add_menu_button(column, "Endless Mode", func(): _choose_mode(true), false)
 	# Mouse look and WASD: no touch controls for this one yet.
 	if not PlatformInfo.touch_controls_enabled():
@@ -625,6 +638,12 @@ func _notification(what: int) -> void:
 		return
 	if _settings_panel != null and _settings_panel.visible:
 		_settings_panel.visible = false
+	elif _online != null and _online.visible:
+		if Net.phase != Net.Phase.OFF:
+			Net.leave_room()
+		else:
+			_online.visible = false
+			_main_center.visible = true
 	elif _faction_center != null and _faction_center.visible:
 		_show_main_card()
 	else:

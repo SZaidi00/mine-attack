@@ -249,6 +249,9 @@ var _necromancy: UnitNecromancy
 var _pigeon: UnitPigeon
 ## Only signature units have one (Constants.SIGNATURE_UNITS).
 var signature: UnitSignature = null
+## Only on a guest's machine (GameManager.is_replica): moves this copy the way
+## the host says, instead of everything in _process below.
+var replica: UnitReplica = null
 
 @onready var _grid: GridWorld = get_node("/root/Main/World/GridWorld")
 
@@ -329,6 +332,8 @@ func _ready() -> void:
 	_post_point = global_position
 	_connect_view_mode()
 	queue_redraw()
+	if GameManager.is_replica:
+		return
 	# Spawners (the building) are responsible for issuing the first command.
 	# This avoids double-ordering a miner before its first _process tick.
 	# Deferred safety net: if a surface miner is still idle after spawn, send it in.
@@ -364,6 +369,10 @@ func _process(delta: float) -> void:
 		modulate.a = max(0, _dead_timer)
 		if _dead_timer <= 0:
 			queue_free()
+		return
+
+	if replica != null:
+		replica.process(delta)
 		return
 
 	# Fog of War: enemy units are only drawn while inside the player's vision.

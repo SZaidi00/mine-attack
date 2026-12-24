@@ -240,7 +240,7 @@ func _sync_pause() -> void:
 	var tree := get_tree()
 	if tree == null:
 		return
-	if visible and _pause_while_open and not tree.paused:
+	if visible and _pause_while_open and not tree.paused and not Net.in_match():
 		tree.paused = true
 		_paused_by_panel = true
 	elif (not visible or not _pause_while_open) and _paused_by_panel:

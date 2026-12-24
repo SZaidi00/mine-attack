@@ -202,5 +202,7 @@ func write_log(summary: Dictionary) -> String:
 
 
 func _on_game_over(winner: GameManager.Team) -> void:
+	if GameManager.is_replica:
+		return  # the host's summary is on its way or here already
 	last_summary = build_summary(winner)
 	last_log_path = write_log(last_summary)

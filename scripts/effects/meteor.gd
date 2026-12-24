@@ -72,6 +72,8 @@ func _process(delta: float) -> void:
 
 func _trigger_impact() -> void:
 	AudioManager.play("meteor_impact", global_position, -4.0)
+	if GameManager.is_replica:
+		return
 	_apply_impact_damage()
 	if leave_burn_patch and not WeatherManager.is_snowstorm_active():
 		_spawn_burn_patch()

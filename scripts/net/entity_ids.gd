@@ -6,13 +6,17 @@ extends RefCounted
 ## asked for; a replica gives its copies the number the host used (adopt).
 
 const META := &"net_id"
+## Below this: the keeps, KEEP + number of the side at the host. They are there
+## from the start on every machine.
+const KEEP: int = 1
+const FIRST_FREE: int = 10
 
-static var _next: int = 1
+static var _next: int = FIRST_FREE
 static var _nodes: Dictionary = {}  # id -> instance id
 
 
 static func reset() -> void:
-	_next = 1
+	_next = FIRST_FREE
 	_nodes.clear()
 
 

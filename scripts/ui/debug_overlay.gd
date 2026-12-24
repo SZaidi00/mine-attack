@@ -30,7 +30,7 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("toggle_debug"):
+	if event.is_action_pressed("toggle_debug") and not Net.in_match():  # it can hand out gold
 		_overlay_visible = not _overlay_visible
 		visible = _overlay_visible
 		_panel.visible = _overlay_visible

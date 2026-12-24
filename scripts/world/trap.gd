@@ -35,13 +35,19 @@ func demolish() -> void:
 	queue_free()
 
 
+## The host says it is gone (guests only).
+func show_removed(_seen: bool) -> void:
+	remove_from_group("traps")
+	queue_free()
+
+
 func _process(_delta: float) -> void:
 	# Fog of War: enemy traps stay hidden in unexplored/unseen cells.
 	var grid: Node = get_node_or_null("/root/Main/World/GridWorld")
 	if grid != null:
 		visible = GameManager.are_allied(team, GameManager.Team.PLAYER) \
 			or grid.is_visible_to(GameManager.Team.PLAYER, global_position)
-	if not GameManager.game_active:
+	if not GameManager.game_active or GameManager.is_replica:
 		return
 	for unit in get_tree().get_nodes_in_group("units"):
 		if GameManager.are_allied(unit.team, team) or unit._state == Unit.State.DEAD:

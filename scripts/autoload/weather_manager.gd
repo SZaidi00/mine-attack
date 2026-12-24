@@ -88,6 +88,9 @@ func _process(delta: float) -> void:
 	if not GameManager.game_active:
 		return
 	_clock += delta
+	if GameManager.is_replica:
+		_count_down(delta)
+		return
 
 	# Snowstorm: warning countdown → storm (+ exposure damage) → reschedule.
 	# These run regardless of events_enabled so a forced storm completes.
@@ -130,6 +133,60 @@ func _process(delta: float) -> void:
 			_end_volcano()
 	elif volcano_events_enabled and _clock >= _volcano_next_at:
 		_start_volcano_warning()
+
+
+# ─── Online ───
+
+## The weather in four numbers and the time to the next storm.
+func state() -> Array[float]:
+	return [_warning_left, _storm_left, _volcano_warning_left, _volcano_active_left, maxf(_snow_next_at - _clock, 0.0)]
+
+
+## On a guest's machine: the clocks between two reports from the host, which
+## alone starts and ends things.
+func _count_down(delta: float) -> void:
+	if _warning_left > 0.0:
+		_warning_left = maxf(0.05, _warning_left - delta)
+	if _storm_left > 0.0:
+		_storm_left = maxf(0.05, _storm_left - delta)
+		_ice_crack_left -= delta
+		if _ice_crack_left <= 0.0:
+			_ice_crack_left = randf_range(2.0, 4.0)
+			AudioManager.play("ice_crack", Vector2.INF, -10.0)
+	if _volcano_warning_left > 0.0:
+		_volcano_warning_left = maxf(0.05, _volcano_warning_left - delta)
+	if _volcano_active_left > 0.0:
+		_volcano_active_left = maxf(0.05, _volcano_active_left - delta)
+
+
+## The host's weather: sets the clocks, and starts or ends what has changed the
+## way it happens here, sounds and signals included.
+func show_state(new: Array) -> void:
+	var was: Array[float] = state()
+	_warning_left = new[0]
+	_storm_left = new[1]
+	_volcano_warning_left = new[2]
+	_volcano_active_left = new[3]
+	_snow_next_at = _clock + new[4]
+	if new[0] > 0.0 and was[0] <= 0.0:
+		AudioManager.play("alarm", Vector2.INF, -6.0)
+		weather_warning_started.emit(_warning_left)
+	if new[1] > 0.0 and was[1] <= 0.0:
+		_ice_crack_left = 1.0
+		_start_storm_wind()
+		snowstorm_started.emit()
+	elif new[1] <= 0.0 and was[1] > 0.0:
+		_end_storm_wind()
+		snowstorm_ended.emit()
+	if new[2] > 0.0 and was[2] <= 0.0:
+		AudioManager.play("volcano_warning", Vector2.INF, -6.0)
+		volcano_warning_started.emit(_volcano_warning_left)
+	if new[3] > 0.0 and was[3] <= 0.0:
+		_start_volcano_rumble()
+		volcano_started.emit()
+	elif new[3] <= 0.0 and was[3] > 0.0:
+		_end_volcano_rumble()
+		volcano_ended.emit()
 
 
 # ─── Snowstorm ───

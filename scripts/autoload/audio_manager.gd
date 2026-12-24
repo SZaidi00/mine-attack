@@ -60,6 +60,10 @@ var _cave_depth: float = -1.0
 var _combat_intensity: float = 0.0
 
 
+## A sound at a place in the world, whether or not it is played here.
+signal heard(sound: String, world_pos: Vector2, volume_db: float)
+
+
 func _ready() -> void:
 	# Keep ambience running while the tree is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -148,6 +152,8 @@ func get_hum_target_db() -> float:
 func play(sound: String, world_pos: Vector2 = Vector2.INF, volume_db: float = 0.0) -> void:
 	if not _streams.has(sound):
 		return
+	if world_pos != Vector2.INF:
+		heard.emit(sound, world_pos, volume_db)
 	if not _rate_allows(sound):
 		return
 	volume_db += speed_duck_db()

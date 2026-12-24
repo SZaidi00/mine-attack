@@ -71,6 +71,9 @@ func _process(delta: float) -> void:
 	# Research and cooldowns freeze on pause/game-over, same as training.
 	if not GameManager.game_active:
 		return
+	if GameManager.is_replica:
+		_count_down(delta)
+		return
 	for team in GameManager.teams:
 		# Pull the next queued order when the slot is free.
 		if not is_researching(team) and not _queue[team].is_empty():
@@ -98,6 +101,42 @@ func _process(delta: float) -> void:
 			_sonar_cooldown[team] = maxf(0.0, _sonar_cooldown[team] - delta)
 			if _sonar_cooldown[team] == 0.0:
 				sonar_ready.emit(team)
+
+
+## On a guest's machine: the bars between two reports from the host.
+func _count_down(delta: float) -> void:
+	for team in GameManager.teams:
+		if not _active[team].is_empty():
+			_active[team].remaining = maxf(0.05, _active[team].remaining - delta)
+		_sonar_cooldown[team] = maxf(0.0, _sonar_cooldown[team] - delta)
+
+
+## One side's research, for the guest who plays it and for its allies.
+func side_state(team: GameManager.Team) -> Dictionary:
+	return {"levels": _levels[team].duplicate(), "active": _active[team].duplicate(), "queue": _queue[team].duplicate(true),
+		"locked": _locked[team].duplicate(), "respec": _respec_used[team], "sonar": _sonar_cooldown[team]}
+
+
+func show_side_state(team: GameManager.Team, state: Dictionary) -> void:
+	var done: Array[String] = []
+	for tech_id: String in state.levels:
+		if state.levels[tech_id] > _levels[team].get(tech_id, 0):
+			done.append(tech_id)
+	var started: String = state.active.get("tech_id", "")
+	if started == _active[team].get("tech_id", ""):
+		started = ""
+	_levels[team] = state.levels
+	_active[team] = state.active
+	_queue[team] = state.queue
+	_locked[team] = state.locked
+	_respec_used[team] = state.respec
+	_sonar_cooldown[team] = state.sonar
+	if started != "":
+		research_started.emit(team, started)
+	for tech_id in done:
+		research_completed.emit(team, tech_id)
+	research_changed.emit(team)
+	research_queue_changed.emit(team)
 
 
 func _team_name(team: GameManager.Team) -> String:

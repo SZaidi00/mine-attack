@@ -321,6 +321,9 @@ func toggle_pause() -> void:
 	var hud: HUD = get_node_or_null("/root/Main/UI/HUD")
 	if hud != null and hud.is_research_panel_open():
 		hud.toggle_research_panel()
+	elif Net.in_match():
+		if hud != null:
+			hud.toggle_online_menu()  # nobody can stop everybody's clock
 	else:
 		get_tree().paused = not get_tree().paused
 
@@ -449,6 +452,9 @@ func possession_strike() -> void:
 
 ## V / the HUD "Take Control" button: possess the selected unit, or release.
 func toggle_possession() -> bool:
+	if Net.in_match():
+		notify("Taking control of a unit is not available online")
+		return false
 	var took: bool = possession.toggle(_selected_units.filter(func(u): return is_instance_valid(u)))
 	if took:
 		_select_units([possession.unit])

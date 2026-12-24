@@ -53,6 +53,8 @@ func _process(delta: float) -> void:
 
 
 func _tick_damage() -> void:
+	if GameManager.is_replica:
+		return
 	var base_damage: int = maxi(1, roundi(dps * TICK_INTERVAL))
 	for unit in get_tree().get_nodes_in_group("units"):
 		if unit._state == Unit.State.DEAD:

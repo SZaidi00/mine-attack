@@ -189,8 +189,8 @@ func _process(delta: float) -> void:
 ## tightened by a new one — earliest expiry wins, so spammed Crushes can't
 ## stretch the freeze. Skipped under the reduced-motion accessibility setting.
 func hit_stop(scale: float, duration_sec: float) -> void:
-	if not game_active:
-		return
+	if not game_active or Net.in_match():
+		return  # online the host's clock is everybody's
 	if SettingsManager.get_reduced_motion():
 		return
 	if _slowmo_end_msec >= 0:

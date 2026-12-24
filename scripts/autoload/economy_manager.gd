@@ -38,7 +38,7 @@ var _baseline_elapsed: float = 0.0
 
 
 func _process(delta: float) -> void:
-	if not GameManager.game_active:
+	if not GameManager.game_active or GameManager.is_replica:
 		return
 	# Only during a live match — the main menu has no units, so both teams
 	# would look like wiped economies there.
@@ -79,8 +79,31 @@ func _count_live_miners(team: GameManager.Team) -> int:
 	return n
 
 
-func _ready() -> void:
-	pass
+## One side's books, for the guest who plays it.
+func side_state(team: GameManager.Team) -> Dictionary:
+	return {"coin": _coin[team], "timber": _timber[team], "cut": _timber_cut[team], "pop": _population[team],
+		"miners": _miner_level[team], "fighters": _fighter_levels[team].duplicate(),
+		"trained": _units_trained[team], "mined": _coin_mined[team]}
+
+
+func show_side_state(team: GameManager.Team, state: Dictionary) -> void:
+	_coin[team] = state.coin
+	_timber[team] = state.timber
+	_timber_cut[team] = state.cut
+	_population[team] = state.pop
+	_units_trained[team] = state.trained
+	_coin_mined[team] = state.mined
+	coin_changed.emit(team)
+	timber_changed.emit(team)
+	population_changed.emit(team)
+	stats_changed.emit(team)
+	if _miner_level[team] != state.miners:
+		_miner_level[team] = state.miners
+		miner_level_changed.emit(team)
+	for unit_id: String in state.fighters:
+		if _fighter_levels[team].get(unit_id, 1) != state.fighters[unit_id]:
+			_fighter_levels[team][unit_id] = state.fighters[unit_id]
+			fighter_level_changed.emit(team, unit_id)
 
 
 func reset() -> void:

@@ -97,7 +97,8 @@ func _ready() -> void:
 	if not ResearchManager.research_changed.is_connected(_on_research_changed):
 		ResearchManager.research_changed.connect(_on_research_changed)
 	queue_redraw()
-	call_deferred("_spawn_starting_miners")
+	if not GameManager.is_replica:
+		call_deferred("_spawn_starting_miners")
 
 
 func _exit_tree() -> void:
@@ -233,6 +234,9 @@ func _process(delta: float) -> void:
 			modulate = Color(0.3, 0.3, 0.33, 1.0)
 		else:
 			visible = false
+	if GameManager.is_replica:
+		_count_down_training(delta)
+		return
 	# Who has worked out this side's faction yet (icon next to the HP bar and HUD)?
 	if not _known_to_all_rivals():
 		_identify_accum += delta
@@ -259,6 +263,44 @@ func _process(delta: float) -> void:
 		_spawn_front(current.id, current.data, current.get("cost", FactionManager.get_unit_cost(team, current.id)))
 		_queue.pop_front()
 		queue_changed.emit(_queue)
+
+
+## On a guest's machine: the progress bar between two reports from the host,
+## which alone finishes a unit.
+func _count_down_training(delta: float) -> void:
+	if not GameManager.game_active or _queue.is_empty() or _queue_paused:
+		return
+	var current: Dictionary = _queue[0]
+	if EconomyManager.can_add_population(team, current.data.population):
+		current.remaining = maxf(0.05, current.remaining - delta)
+
+
+## A keep as the host reports it.
+func show_state(hp: int, new_max_hp: int, fallen: bool) -> void:
+	if _destroyed or (hp == _hp and new_max_hp == max_hp and not fallen):
+		return
+	var lost: int = _hp - hp
+	max_hp = new_max_hp
+	_hp = hp
+	hp_changed.emit(_hp, max_hp)
+	queue_redraw()
+	if lost > 0 and _grid != null and _grid.is_visible_to(GameManager.Team.PLAYER, global_position):
+		_spawn_damage_popup(lost)
+	if fallen:
+		_fall()
+
+
+## The own training queue as the host reports it: [[id, cost, left, time], ...].
+func show_queue(entries: Array, paused: bool) -> void:
+	_queue.clear()
+	for entry: Array in entries:
+		if _resources.has(entry[0]):
+			_queue.append({"id": entry[0], "data": _resources[entry[0]], "cost": entry[1],
+				"remaining": entry[2], "train_time": entry[3]})
+	if paused != _queue_paused:
+		_queue_paused = paused
+		queue_paused_changed.emit(paused)
+	queue_changed.emit(_queue)
 
 
 ## Final train cost for a unit from this building: faction pricing plus
@@ -590,7 +632,8 @@ func _fall() -> void:
 	destroyed.emit(team)
 	AudioManager.play("blast", global_position, 2.0)
 	_start_collapse()
-	GameManager.eliminate(team)
+	if not GameManager.is_replica:
+		GameManager.eliminate(team)
 
 
 ## True for a few seconds after the building last took damage — defend-mode

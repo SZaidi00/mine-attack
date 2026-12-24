@@ -45,7 +45,7 @@ func reset() -> void:
 
 
 func _process(delta: float) -> void:
-	if not GameManager.game_active:
+	if not GameManager.game_active or GameManager.is_replica:
 		return
 	# One side per frame: all sweeps together were a visible hitch.
 	if not _due.is_empty():

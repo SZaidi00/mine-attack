@@ -139,6 +139,51 @@ func _process_events(delta: float) -> void:
 		respawn_ore(false)
 
 
+# ─── Online ───
+
+## What a guest needs to show the lava: the phase, its clocks and the wave.
+func state() -> Dictionary:
+	var tops := PackedByteArray()
+	for x in range(grid.X_MIN, grid.X_MAX + 1):
+		tops.append(clampi(_lava_wave_profile.get(x, 0), 0, 255))
+	return {"phase": _lava_state, "warning": _lava_warning_left, "timer": _lava_timer, "layers": _lava_layers,
+		"top": _lava_top_min, "wave": tops if not _lava_wave_profile.is_empty() else PackedByteArray()}
+
+
+func show_state(new: Dictionary) -> void:
+	var was: LavaState = _lava_state
+	_lava_state = new.phase
+	_lava_warning_left = new.warning
+	_lava_timer = new.timer
+	_lava_layers = new.layers
+	_lava_top_min = new.top
+	_lava_wave_profile.clear()
+	for i in range(new.wave.size()):
+		_lava_wave_profile[grid.X_MIN + i] = int(new.wave[i])
+	if _lava_state == was:
+		return
+	if _lava_state == LavaState.WARNING:
+		AudioManager.play("rumble", Vector2.INF, -4.0)
+		_shake(4.0)
+		grid.lava_warning_started.emit(_lava_warning_left, _lava_layers)
+	elif _lava_state == LavaState.IDLE:
+		grid.lava_receded.emit()
+	elif was == LavaState.IDLE or was == LavaState.WARNING:
+		AudioManager.play("rumble", Vector2.INF, 0.0)
+		_shake(8.0)
+		grid.lava_risen.emit(_lava_layers)
+
+
+## On a guest's machine: the clocks between two reports from the host. The
+## flooded cells themselves arrive like any other change of the ground.
+func count_down(delta: float) -> void:
+	match _lava_state:
+		LavaState.WARNING:
+			_lava_warning_left = maxf(0.05, _lava_warning_left - delta)
+		LavaState.CREEPING_UP, LavaState.CREEPING_DOWN:
+			_lava_timer += delta
+
+
 # ─── Lava rising ───
 
 func is_lava_warning() -> bool:

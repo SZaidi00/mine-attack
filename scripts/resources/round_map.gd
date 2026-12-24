@@ -464,6 +464,11 @@ func _draw_roads() -> void:
 			_lanes[cell] = true
 		for cell in _cells(Rect2i(mines[a], Vector2i.ONE).grow(3)):
 			_lanes[cell] = true
+	_look_home()
+
+
+## The camera starts between the first side's keep and its mine.
+func _look_home() -> void:
 	var focus: Vector2 = (Vector2(_center(keeps[0])) + Vector2(mines[0])) * 0.5 + Vector2(0.5, 0.5)
 	camera_start = focus * 32.0
 
@@ -725,3 +730,79 @@ static func footprint(keep: Vector2i) -> Rect2i:
 ## Where units leave the keep and miners hand in their gold.
 func gate_cell(team: GameManager.Team) -> Vector2i:
 	return keeps[team] + Vector2i(3 if gate_direction(team) > 0 else -4, -3)
+
+
+# ─── Online ───
+
+## The same map with its places handed to other sides: the place of side `i`
+## goes to side `to[i]`. Ground, rock and trees stay exactly where they are.
+## Guests use it to see themselves as PLAYER, the host to seat allies together.
+func reseated(to: Array[int]) -> RoundMap:
+	var map := RoundMap.new(teams.size())
+	map.keeps.resize(teams.size())
+	map.mines.resize(teams.size())
+	for side in range(teams.size()):
+		map.keeps[to[side]] = keeps[side]
+		map.mines[to[side]] = mines[side]
+		map.mine_slots[to[side]] = mine_slots[side]
+	map.mountains = mountains
+	map.groves = groves
+	map.crater = crater
+	map.gold = gold
+	map.spread = spread
+	map._roads = _roads
+	map._look_home()
+	return map
+
+
+## Everything needed to rebuild this map elsewhere. It travels as data because
+## the layout is searched with sines and square roots, which two kinds of
+## machine need not round alike; the rock inside the mines is whole numbers
+## from the seed and is the same everywhere.
+func to_data() -> Dictionary:
+	var places := PackedInt32Array()
+	for side in range(teams.size()):
+		places.append_array([keeps[side].x, keeps[side].y, mines[side].x, mines[side].y, mine_slots[side]])
+	var trees: Array[Vector2i] = planted_trees()
+	return {"sides": teams.size(), "places": places, "crater": crater, "gold": _pack(gold),
+		"trees": _pack(trees), "mountains": _pack(mountains.keys()), "roads": _pack(_roads.keys())}
+
+
+## null when the data is not a map.
+static func from_data(data: Dictionary) -> RoundMap:
+	var count: Variant = data.get("sides")
+	var places: Variant = data.get("places")
+	if not count is int or not _Constants.ROUND_BOARDS.has(count) or not places is PackedInt32Array \
+			or places.size() != count * 5 or not data.get("crater") is Vector2i:
+		return null
+	for key: String in ["gold", "trees", "mountains", "roads"]:
+		if not data.get(key) is PackedInt32Array:
+			return null
+	var map := RoundMap.new(count)
+	for side in range(count):
+		map.keeps.append(Vector2i(places[side * 5], places[side * 5 + 1]))
+		map.mines.append(Vector2i(places[side * 5 + 2], places[side * 5 + 3]))
+		map.mine_slots[side] = clampi(places[side * 5 + 4], 0, count - 1)
+	map.crater = data.crater
+	map.gold = _unpack(data.gold)
+	map.groves = {"home": [_unpack(data.trees)]}
+	for cell in _unpack(data.mountains):
+		map.mountains[cell] = true
+	for cell in _unpack(data.roads):
+		map._roads[cell] = true
+	map._look_home()
+	return map
+
+
+static func _pack(cells: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for cell: Vector2i in cells:
+		out.append((cell.x + 32768) << 16 | (cell.y + 32768))
+	return out
+
+
+static func _unpack(cells: PackedInt32Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cell in cells:
+		out.append(Vector2i(((cell >> 16) & 0xFFFF) - 32768, (cell & 0xFFFF) - 32768))
+	return out

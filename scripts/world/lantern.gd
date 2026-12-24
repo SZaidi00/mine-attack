@@ -71,6 +71,15 @@ func upgrade() -> void:
 	queue_redraw()
 
 
+## The host's word on the tier (guests only); show_state follows with the rest.
+func show_tier(new_tier: int) -> void:
+	if new_tier != tier:
+		tier = clampi(new_tier, 1, 3)
+		_apply_tier_stats()
+		_upgrade_pending = true
+		_is_built = false
+
+
 func _apply_tier_stats() -> void:
 	if is_underground_lantern:
 		vision_radius = _Constants.UNDERGROUND_LANTERN_VISION
@@ -89,7 +98,9 @@ func _apply_tier_stats() -> void:
 
 
 func _process(delta: float) -> void:
-	if GameManager.game_active and _construct(delta):
+	if GameManager.is_replica:
+		queue_redraw()
+	elif GameManager.game_active and _construct(delta):
 		queue_redraw()  # keep the glow halo flickering
 
 

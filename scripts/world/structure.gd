@@ -122,8 +122,36 @@ func _construct(delta: float) -> bool:
 
 
 func _process(delta: float) -> void:
-	if GameManager.game_active:
+	if GameManager.game_active and not GameManager.is_replica:
 		_construct(delta)
+
+
+## A structure as the host reports it (guests only). `progress` is the finished
+## part of the construction, 0..1.
+func show_state(new_hp: int, new_max_hp: int, built: bool, progress: float) -> void:
+	if new_hp != hp or new_max_hp != max_hp:
+		hp = new_hp
+		max_hp = new_max_hp
+		hp_changed.emit(hp, max_hp)
+	_build_progress = progress * build_time
+	if built and not _is_built:
+		_is_built = true
+		_on_built()
+		construction_complete.emit(self)
+	elif not built:
+		_is_built = false
+	queue_redraw()
+
+
+## The host says it is gone; `seen` when the guest watched it fall.
+func show_removed(seen: bool) -> void:
+	if seen:
+		_remove()
+		return
+	remove_from_group(_group())
+	_on_removed()
+	destroyed.emit(self)
+	queue_free()
 
 
 func take_damage(amount: int) -> void:

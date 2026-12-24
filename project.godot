@@ -29,6 +29,7 @@ SettingsManager="*res://scripts/autoload/settings_manager.gd"
 WeatherManager="*res://scripts/autoload/weather_manager.gd"
 AIBeliefSystem="*res://scripts/autoload/ai_belief_system.gd"
 MatchStats="*res://scripts/autoload/match_stats.gd"
+Net="*res://scripts/net/net_session.gd"
 
 [display]
 
@@ -38,6 +39,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/stretch/scale=1.333333
 window/handheld/orientation=4
+
+[mineattack]
+
+online/relay_url="ws://127.0.0.1:8377"
 
 [input]
 

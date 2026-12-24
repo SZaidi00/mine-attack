@@ -32,9 +32,6 @@ const BUILD_KINDS: Array[String] = ["lantern", "underground_lantern", "tower", "
 const MAX_UNITS_PER_ORDER: int = 400
 const MAX_QUEUED_ORDERS: int = 32
 
-## Set by the network session on a replica: called with each order instead of
-## carrying it out.
-static var sender: Callable = Callable()
 ## Team -> standing order for fighters that leave its keep.
 static var stances: Dictionary = {}
 
@@ -43,10 +40,7 @@ static var stances: Dictionary = {}
 ## replica: sent; the host has the last word).
 static func give(tree: SceneTree, order: Dictionary) -> bool:
 	if GameManager.is_replica:
-		if sender.is_valid():
-			sender.call(order)
-			return true
-		return false
+		return Net.send_order(order)
 	return execute(tree, GameManager.Team.PLAYER, order)
 
 
@@ -271,6 +265,8 @@ static func _nearest(tree: SceneTree, group: StringName, team: GameManager.Team,
 ## What a fighter fresh from the keep does under its side's stance ("defend"
 ## needs no order: it already holds its spawn post).
 static func apply_stance(unit: Unit, stance: String) -> void:
+	if GameManager.is_replica:
+		return  # the host has seen to it
 	if unit == null or unit.data == null or not unit.data.is_fighter:
 		return  # miners go to the mine and engineers seek repairs regardless
 	match stance:

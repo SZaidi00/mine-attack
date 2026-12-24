@@ -23,7 +23,8 @@ func _enter_tree() -> void:
 	if map_definition == null:
 		map_definition = DEFAULT_MAP
 	if GameManager.world_profile_request == "round":
-		map_definition = RoundMap.roll(_resolve_seed(), GameManager.teams.size())
+		map_definition = GameManager.round_map_request if GameManager.round_map_request != null \
+			else RoundMap.roll(_resolve_seed(), GameManager.teams.size())
 	elif GameManager.random_layout_request and GameManager.world_profile_request != "legacy":
 		# Random HQ / mine placement per side, rolled from the map seed so a
 		# pinned seed replays the same layout.
@@ -37,6 +38,11 @@ func _enter_tree() -> void:
 	# for the legacy main layout).
 	for team in GameManager.teams.slice(2):
 		_add_side(team)
+	# Only sides nobody plays get a commander, and a replica has none at all.
+	if GameManager.is_replica or not GameManager.is_ai_team(GameManager.Team.ENEMY):
+		var commander: Node = $AIController
+		remove_child(commander)
+		commander.queue_free()
 	for team in GameManager.teams:
 		var side: String = SIDE_NAMES[team]
 		_place_layout_node("World/%sBuilding" % side, map_definition.keep_cell(team), false)
@@ -64,10 +70,11 @@ func _add_side(team: GameManager.Team) -> void:
 	entry.name = SIDE_NAMES[team] + "MineEntry"
 	entry.team = team
 	$World.add_child(entry)
-	var commander := AIController.new()
-	commander.name = SIDE_NAMES[team] + "Commander"
-	commander.team = team
-	get_node("AIController").add_sibling.call_deferred(commander)
+	if GameManager.is_ai_team(team) and not GameManager.is_replica:
+		var commander := AIController.new()
+		commander.name = SIDE_NAMES[team] + "Commander"
+		commander.team = team
+		$PlayerController.add_sibling.call_deferred(commander)
 
 
 func _ready() -> void:
@@ -83,6 +90,7 @@ func _ready() -> void:
 		var fp := FirstPersonDirector.new()
 		fp.name = "FirstPersonDirector"
 		add_child(fp)
+	Net.match_scene_ready()
 
 
 func _place_layout_node(node_path: String, cell: Vector2i, centered: bool) -> void:

@@ -209,6 +209,12 @@ func _ready() -> void:
 			keep.hp_changed.connect(_on_building_hp_changed.bind(keep))
 
 	GameManager.game_over.connect(_on_game_over)
+	if Net.in_match():
+		_hide_clock_controls()
+		$GameOverPanel/MarginContainer/VBoxContainer/PlayAgainButton.text = "Back to room"
+		$GameOverPanel/MarginContainer/VBoxContainer/QuitButton.text = "Leave room"
+		for keep in get_tree().get_nodes_in_group("buildings"):
+			keep.destroyed.connect(_on_keep_fell_online)
 	_updates._setup_faction_icons()
 	_menus._build_pause_menu()
 	_menus._build_build_menu()
@@ -426,7 +432,7 @@ func _process(delta: float) -> void:
 	# Keep the pause menu in sync with the tree state (pause is toggled from
 	# PlayerController via Space/Esc) — except when the pause is owned by the
 	# research overlay's "Pause game" toggle, which has its own UI on top.
-	var pause_menu_wanted: bool = get_tree().paused and not _research_panel.owns_pause()
+	var pause_menu_wanted: bool = (get_tree().paused and not _research_panel.owns_pause()) or _online_menu_open
 	if _pause_panel != null and _pause_panel.visible != pause_menu_wanted:
 		_pause_panel.visible = pause_menu_wanted
 
@@ -436,6 +442,21 @@ func _process(delta: float) -> void:
 			_weather_overlay.set_snowstorm_active(false)
 		if WeatherManager.is_volcano_active():
 			_weather_overlay.set_volcano_active(false)
+
+
+## Online the menu opens over the running match.
+var _online_menu_open: bool = false
+
+
+func toggle_online_menu() -> void:
+	_online_menu_open = not _online_menu_open
+
+
+## Speed and pause belong to nobody online.
+func _hide_clock_controls() -> void:
+	_pause_button.visible = false
+	for speed: float in _speed_buttons:
+		(_speed_buttons[speed] as Button).visible = false
 
 
 func _on_pause_restart() -> void:
@@ -457,6 +478,9 @@ func _on_pause_restart() -> void:
 ## consistent "back to menu" flow. Global state is reset so the menu and the
 ## next match start clean.
 func _quit_to_menu() -> void:
+	if Net.in_match():
+		Net.leave_room()
+		return
 	get_tree().paused = false
 	# Defer the scene switch so the button press callback finishes before the
 	# current scene is freed; this avoids crashes on some builds when the UI
@@ -617,6 +641,13 @@ func _on_player_building_damaged(current: int, maximum: int, building: Node2D) -
 		report_threat(building.global_position, "base")
 		AudioManager.combat_pulse(1.0)
 	_player_building_hp = current
+
+
+func _on_keep_fell_online(team: GameManager.Team) -> void:
+	if team == GameManager.Team.PLAYER:
+		show_toast("Your keep has fallen. You can stay and watch", "ONLINE")
+	else:
+		show_toast("%s has lost the keep" % UIThemeTokens.rival_name(team), "ONLINE")
 
 
 func _on_player_building_destroyed(_team: GameManager.Team, building: Node2D) -> void:
@@ -1387,7 +1418,7 @@ func _on_game_over(winner: GameManager.Team) -> void:
 			record.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
 		container.add_child(record)
 		container.move_child(record, 1)
-	elif winner == GameManager.Team.PLAYER:
+	elif GameManager.are_allied(winner, GameManager.Team.PLAYER):
 		label.text = "VICTORY"
 		label.modulate = UIThemeTokens.COLOR_VICTORY
 	else:
@@ -1479,6 +1510,9 @@ func _stat_cell(grid: GridContainer, text: String, align: HorizontalAlignment, c
 
 
 func _play_again() -> void:
+	if Net.in_match():
+		Net.back_to_room()
+		return
 	# Return to the main menu so the player can pick difficulty/faction again.
 	# Global state is reset, but difficulty and faction selections survive
 	# (FactionManager keeps the ids; GameManager keeps the difficulty).

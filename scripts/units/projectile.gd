@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 		return
 	# Revamp Phase 3: walls block projectiles — an enemy wall segment in the
 	# flight path absorbs the shot.
-	for wall in get_tree().get_nodes_in_group("walls") if not is_shell else []:
+	for wall in get_tree().get_nodes_in_group("walls") if not is_shell and not GameManager.is_replica else []:
 		if not GameManager.are_allied(wall.team, team) and wall.is_built() and wall.global_position.distance_to(global_position) <= 14.0:
 			wall.take_damage(damage)
 			queue_free()
@@ -81,7 +81,8 @@ func _process(delta: float) -> void:
 		# Land on the target first: the hit test measures from here, and at low
 		# frame rates the last step is longer than the hit radius.
 		global_position = target_position
-		_impact()
+		if not GameManager.is_replica:
+			_impact()
 		landed.emit(_victims, struck_structure if is_instance_valid(struck_structure) else null, damage)
 		queue_free()
 		return

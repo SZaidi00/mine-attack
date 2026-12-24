@@ -94,7 +94,7 @@ func _apply_research_bonuses() -> void:
 
 
 func _process(delta: float) -> void:
-	if not GameManager.game_active:
+	if not GameManager.game_active or GameManager.is_replica:
 		return
 	if not _construct(delta):
 		return
@@ -194,6 +194,12 @@ func _fire_at(target: Node2D) -> void:
 		proj.set("tint", Color(0.75, 0.55, 1.0))
 	AudioManager.play("bow", global_position, -10.0)
 	get_node("/root/Main/Projectiles").add_child(proj)
+
+
+## The host's word on this guest's own tower: pigeons in training.
+func show_pigeon_queue(count: int) -> void:
+	_pigeon_queue.resize(count)
+	_pigeon_queue.fill(1.0)
 
 
 ## Train a pigeon scout from this tower. Returns true if the order was accepted.
