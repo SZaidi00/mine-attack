@@ -46,7 +46,7 @@ func _init(a: AIController) -> void:
 
 ## 1s tick from AIController._process.
 func _run_crawlers() -> void:
-	if GameManager.get_ai_smarts() < 1:
+	if GameManager.get_ai_smarts(ai.team) < 1:
 		return  # Easy never fields crawlers — nothing to command
 	_prune()
 	var threats: Array = _detect_threats()
@@ -191,7 +191,7 @@ func _release_shelter() -> void:
 ## wall, keep hunters hunting, pull out when visibly outnumbered underground
 ## or while the army defends. One crawler always stays home on guard.
 func _manage_raid() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	if ai._grid.is_mine_sealed(ai.team):
 		if not _raiders.is_empty():

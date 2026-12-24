@@ -207,12 +207,66 @@ var teams: Array[Team] = [Team.PLAYER, Team.ENEMY]
 var fallen_teams: Array[Team] = []
 var _rivals: Dictionary = {}
 
+# ─── Online matches (scripts/net/) ───
+# All empty or default outside of one, which leaves every rule below as it is
+# in single player: one human on the PLAYER side, and everybody for themselves.
 
-## Everyone `team` fights: all other sides still standing.
+## The sides people play. Everything else is run by an AI commander.
+var human_teams: Array[Team] = [Team.PLAYER]
+## Team -> alliance number. Sides that share a number share sight, never fight
+## and win together. Empty: everybody for themselves.
+var alliances: Dictionary = {}
+## Team -> Difficulty of its AI commander; `difficulty` where nothing is set.
+var side_difficulty: Dictionary = {}
+## Team -> name shown for it ("" or missing: the side's color).
+var side_names: Dictionary = {}
+## The layout for the next "round" match, instead of rolling one from the seed.
+## Online: four places whoever plays, handed out by the host.
+var round_map_request: RoundMap = null
+## True on a machine that only shows a match simulated elsewhere (NetReplica):
+## units, keeps, weather and money then follow the host and decide nothing.
+var is_replica: bool = false
+
+
+## True for a side and itself, and for sides in one alliance.
+func are_allied(a: int, b: int) -> bool:
+	return a == b or (not alliances.is_empty() and alliances.has(a) and alliances.get(a) == alliances.get(b, -1))
+
+
+## `team` and everybody allied with it, itself first, fallen sides included.
+func allies_of(team: Team) -> Array[Team]:
+	var out: Array[Team] = [team]
+	if not alliances.is_empty():
+		for other in teams:
+			if other != team and are_allied(team, other):
+				out.append(other)
+	return out
+
+
+## Sets who plays the next match. `count` sides, numbered from 0 (PLAYER).
+func set_online_sides(count: int) -> void:
+	world_profile_request = "round"
+	teams = []
+	for side in range(clampi(count, 2, 4)):
+		teams.append(side as Team)
+	_reset_match_state()
+
+
+## Back to single player.
+func clear_online() -> void:
+	human_teams = [Team.PLAYER]
+	alliances.clear()
+	side_difficulty.clear()
+	side_names.clear()
+	round_map_request = null
+	is_replica = false
+
+
+## Everyone `team` fights: all sides still standing that are not its allies.
 func enemies_of(team: Team) -> Array[Team]:
 	var out: Array[Team] = []
 	for other in teams:
-		if other != team and not other in fallen_teams:
+		if not are_allied(other, team) and not other in fallen_teams:
 			out.append(other)
 	return out
 
@@ -249,7 +303,7 @@ func team_key(team: Team) -> String:
 func get_enemy_units(team: Team) -> Array[Node]:
 	var out: Array[Node] = []
 	for other in teams:
-		if other != team:
+		if not are_allied(other, team):
 			out.append_array(get_tree().get_nodes_in_group(team_key(other)))
 	return out
 
@@ -267,13 +321,14 @@ func per_team(value: Variant) -> Dictionary:
 	return out
 
 
-## A keep fell: that side is out, and the last one standing wins.
+## A keep fell: that side is out, and the last one standing wins. Allies win
+## together; the side named as the winner is one that still stands.
 func eliminate(team: Team) -> void:
 	if not game_active or team in fallen_teams:
 		return
 	fallen_teams.append(team)
 	var standing: Array[Team] = teams.filter(func(t: Team) -> bool: return not t in fallen_teams)
-	if standing.size() == 1:
+	if not standing.is_empty() and standing.all(func(t: Team) -> bool: return are_allied(t, standing[0])):
 		declare_winner(standing[0])
 
 
@@ -346,11 +401,11 @@ func get_ai_opener_data(team: Team = Team.ENEMY) -> Dictionary:
 	return AI_OPENERS.get(get_ai_opener(team), AI_OPENERS["balanced"])
 
 
-## True when an AI commander runs this team: always the others, and the
-## player's own side too in first-person mode. Rate scaling (income, training,
+## True when an AI commander runs this team: every side no person plays, and
+## the player's own side too in first-person mode. Rate scaling (income, training,
 ## retaliation) keys off this so two commanders fight on equal terms.
 func is_ai_team(team: Team) -> bool:
-	return team != Team.PLAYER or first_person_mode
+	return not team in human_teams or first_person_mode
 
 
 func reset() -> void:
@@ -482,7 +537,11 @@ func nudge_difficulty(delta: float) -> void:
 	)
 
 
-func get_difficulty_modifiers() -> Dictionary:
+## `team`: the AI side asked about; without one, the match's own difficulty
+## (weather). Only online matches give sides a difficulty of their own.
+func get_difficulty_modifiers(team: int = -1) -> Dictionary:
+	if side_difficulty.has(team):
+		return DIFFICULTY_MODIFIERS[side_difficulty[team]]
 	if _difficulty_offset == 0.0:
 		return DIFFICULTY_MODIFIERS[difficulty]
 	var key: String = "%d:%.4f" % [difficulty, _difficulty_offset]
@@ -521,7 +580,7 @@ func _interpolate_modifiers(base: Difficulty, offset: float) -> Dictionary:
 ## First-person mode: both commanders share the tier's rate, the enemy with a
 ## per-difficulty edge on top, and the war clock raises both.
 func get_ai_coin_multiplier(team: Team = Team.ENEMY) -> float:
-	var mult: float = get_difficulty_modifiers().coin
+	var mult: float = get_difficulty_modifiers(team).coin
 	if first_person_mode:
 		mult *= float(Constants.FP_WAR_INCOME_MULT[war_level])
 		if team != Team.PLAYER:
@@ -535,35 +594,35 @@ func get_siege_multiplier() -> float:
 
 
 ## AI training duration multiplier (lower = faster training).
-func get_ai_train_time_multiplier() -> float:
-	return get_difficulty_modifiers().train_time
+func get_ai_train_time_multiplier(team: int = Team.ENEMY) -> float:
+	return get_difficulty_modifiers(team).train_time
 
 
 ## AI economy decision-rate multiplier (higher = faster decisions/upgrades).
-func get_ai_upgrade_speed() -> float:
-	return get_difficulty_modifiers().upgrade_speed
+func get_ai_upgrade_speed(team: int = Team.ENEMY) -> float:
+	return get_difficulty_modifiers(team).upgrade_speed
 
 
 ## Aggression thresholds: x = push ratio, y = defend ratio (fighter counts).
-func get_aggression_thresholds() -> Vector2:
-	var mods: Dictionary = get_difficulty_modifiers()
+func get_aggression_thresholds(team: int = Team.ENEMY) -> Vector2:
+	var mods: Dictionary = get_difficulty_modifiers(team)
 	return Vector2(mods.push_ratio, mods.defend_ratio)
 
 
 ## Per-hit chance a damaged AI sieger retaliates (see unit._maybe_retaliate).
-func get_ai_retaliation_chance() -> float:
-	return get_difficulty_modifiers().retaliation
+func get_ai_retaliation_chance(team: int = Team.ENEMY) -> float:
+	return get_difficulty_modifiers(team).retaliation
 
 
 ## AI behavior tier (0-5) gating the smart behaviors in AIController.
-func get_ai_smarts() -> int:
-	return int(get_difficulty_modifiers().smarts)
+func get_ai_smarts(team: int = Team.ENEMY) -> int:
+	return int(get_difficulty_modifiers(team).smarts)
 
 
 ## Attack-tempo multiplier: scales the AI's wave size thresholds and wave
 ## tick (lower = smaller, more frequent waves).
-func get_ai_wave_multiplier() -> float:
-	return get_difficulty_modifiers().wave
+func get_ai_wave_multiplier(team: int = Team.ENEMY) -> float:
+	return get_difficulty_modifiers(team).wave
 
 
 ## Surface movement multiplier during snowstorms (lower on harder difficulties).

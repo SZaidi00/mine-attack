@@ -3,7 +3,6 @@ extends Node
 
 const _Constants = preload("res://scripts/autoload/constants.gd")
 const _REJECT_POPUP: PackedScene = preload("res://scenes/effects/reject_popup.tscn")
-const _LANTERN_SCENE: PackedScene = preload("res://scenes/lantern.tscn")
 
 const PlayerSelection := preload("res://scripts/controllers/player_selection.gd")
 const PlayerCommands := preload("res://scripts/controllers/player_commands.gd")
@@ -116,17 +115,7 @@ func _connect_building_spawns() -> void:
 
 
 func _on_fighter_spawned(unit: Node2D) -> void:
-	var data = unit.get("data")
-	if data == null or not data.is_fighter:
-		return  # Miners auto-enter the mine and engineers auto-seek repairs, regardless of stance.
-	match _current_stance:
-		"attack":
-			var enemy_building: Node2D = _enemy_building()
-			if enemy_building:
-				unit.attack_building(enemy_building)
-		"garrison":
-			unit.garrison_home()
-		# "defend" needs no order: a fresh fighter already holds its spawn post.
+	SideOrders.apply_stance(unit as Unit, _current_stance)
 
 
 ## Screen shake (Phase 8): small rumble on every building hit, a big one when
@@ -156,13 +145,6 @@ func _player_mine_entry() -> Node2D:
 	for entry in get_tree().get_nodes_in_group("mine_entries"):
 		if entry.get("team") == GameManager.Team.PLAYER:
 			return entry
-	return null
-
-
-func _enemy_building() -> Node2D:
-	for b in get_tree().get_nodes_in_group("buildings"):
-		if b.get("team") != GameManager.Team.PLAYER:
-			return b
 	return null
 
 

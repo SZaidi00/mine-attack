@@ -51,7 +51,7 @@ static func targets_around(target: Unit, shooter: int, radius: float) -> int:
 	var count: int = 1
 	var at: Vector2 = target.global_position
 	for other: Unit in near(target.get_tree(), at, radius):
-		if other != target and other.team != shooter and other._state != Unit.State.DEAD \
+		if other != target and not GameManager.are_allied(other.team, shooter) and other._state != Unit.State.DEAD \
 				and other.is_underground == target.is_underground \
 				and other.global_position.distance_squared_to(at) <= radius * radius:
 			count += 1

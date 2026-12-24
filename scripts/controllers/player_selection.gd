@@ -185,7 +185,7 @@ func _enemy_unit_at(world_pos: Vector2) -> Unit:
 	var unit: Unit = _unit_at(world_pos)
 	# Fog of War: hidden enemy units cannot be clicked (their ghost is a
 	# memory, not a target).
-	if unit != null and unit.team != GameManager.Team.PLAYER \
+	if unit != null and not GameManager.are_allied(unit.team, GameManager.Team.PLAYER) \
 			and unit.is_seen_by(GameManager.Team.PLAYER):
 		return unit
 	return null
@@ -195,7 +195,7 @@ func _enemy_unit_at(world_pos: Vector2) -> Unit:
 func _enemy_structure_at(world_pos: Vector2) -> Node2D:
 	for group: StringName in Structure.GROUPS:
 		for structure in pc.get_tree().get_nodes_in_group(group):
-			if structure.team == GameManager.Team.PLAYER:
+			if GameManager.are_allied(structure.team, GameManager.Team.PLAYER):
 				continue
 			if not pc._grid.is_visible_to(GameManager.Team.PLAYER, structure.global_position):
 				continue
@@ -234,7 +234,7 @@ func _building_at(world_pos: Vector2) -> Node2D:
 
 func _enemy_building_at(world_pos: Vector2) -> Node2D:
 	var building: Node2D = _building_at(world_pos)
-	if building != null and building.get("team") != GameManager.Team.PLAYER:
+	if building != null and not GameManager.are_allied(building.get("team"), GameManager.Team.PLAYER):
 		return building
 	return null
 

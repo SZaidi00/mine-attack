@@ -122,7 +122,7 @@ func _ready() -> void:
 	# immediately.
 	_last_wave_launched_at = GameManager.match_time
 	_next_scout_time = GameManager.match_time + _Constants.ENEMY_SCOUT_TIME
-	_next_rescout_time = GameManager.match_time + AIEliteTactics.rescout_interval()
+	_next_rescout_time = GameManager.match_time + AIEliteTactics.rescout_interval(team)
 	# Pre-queued upgrades: re-run the economy the moment money lands or a
 	# miner level completes instead of waiting out the decision tick.
 	EconomyManager.coin_changed.connect(_on_economy_signal)
@@ -159,7 +159,7 @@ func _process(delta: float) -> void:
 
 	_economy_tick += delta
 	# Upgrade speed scales the decision rate (higher difficulty = faster ticks).
-	var economy_interval: float = _Constants.ENEMY_DECISION_INTERVAL / maxf(0.05, GameManager.get_ai_upgrade_speed())
+	var economy_interval: float = _Constants.ENEMY_DECISION_INTERVAL / maxf(0.05, GameManager.get_ai_upgrade_speed(team))
 	if _economy_tick >= economy_interval:
 		_economy_tick = 0.0
 		_economy._run_economy()
@@ -179,7 +179,7 @@ func _process(delta: float) -> void:
 	_attack_tick += delta
 	# Wave tick scales with the difficulty attack tempo (higher difficulty
 	# checks for a launch more often).
-	var wave_interval: float = _Constants.ENEMY_ATTACK_WAVE_INTERVAL * GameManager.get_ai_wave_multiplier()
+	var wave_interval: float = _Constants.ENEMY_ATTACK_WAVE_INTERVAL * GameManager.get_ai_wave_multiplier(team)
 	if _attack_tick >= wave_interval:
 		_attack_tick = 0.0
 		_combat._run_attack_wave()
@@ -205,7 +205,7 @@ func _process(delta: float) -> void:
 		_crawlers._run_crawlers()
 		_crawler_tick = 0.0
 
-	var smarts: int = GameManager.get_ai_smarts()
+	var smarts: int = GameManager.get_ai_smarts(team)
 	if smarts >= 1:
 		_tactics_tick += delta
 		if _tactics_tick >= 1.0:
@@ -222,7 +222,7 @@ func _process(delta: float) -> void:
 			_pickets.run()
 	if smarts >= 2:
 		_harass_tick += delta
-		if _harass_tick >= AIEliteTactics.harass_interval():
+		if _harass_tick >= AIEliteTactics.harass_interval(team):
 			_harass_tick = 0.0
 			_smart._run_harassment()
 		_bait_tick += delta

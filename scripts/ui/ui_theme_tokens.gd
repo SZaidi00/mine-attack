@@ -123,6 +123,8 @@ static func team_text_color(team: int) -> Color:
 ## What the interface calls an opponent. With several: its faction once a
 ## scout has seen it, its color until then.
 static func rival_name(team: int) -> String:
+	if GameManager.side_names.get(team, "") != "":
+		return GameManager.side_names[team]
 	if GameManager.teams.size() < 3:
 		return "Enemy"
 	if FactionManager.is_faction_identified(team) and FactionManager.get_faction(team) != null:

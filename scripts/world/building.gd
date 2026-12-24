@@ -252,7 +252,7 @@ func _process(delta: float) -> void:
 	# AI difficulty scales training speed (rates, never rules); players are 1.0.
 	var train_time_mult: float = 1.0
 	if GameManager.is_ai_team(team):
-		train_time_mult = maxf(0.05, GameManager.get_ai_train_time_multiplier())
+		train_time_mult = maxf(0.05, GameManager.get_ai_train_time_multiplier(team))
 	current.remaining -= delta / train_time_mult
 	if current.remaining <= 0.0:
 		DebugLog.log_command("Building %d" % get_instance_id(), "training_complete", current.id)

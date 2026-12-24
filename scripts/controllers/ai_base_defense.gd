@@ -78,7 +78,7 @@ func threats_near(building: Node2D) -> Array:
 ## tier 1+ scores hp_fraction * 1000 + distance so the defense focuses
 ## wounded enemies first, with distance as the tiebreak.
 func pick_target(defender: Unit, threats: Array) -> Unit:
-	var smart: bool = GameManager.get_ai_smarts() >= 1
+	var smart: bool = GameManager.get_ai_smarts(ai.team) >= 1
 	var best: Unit = null
 	var best_score: float = INF
 	for t in threats:

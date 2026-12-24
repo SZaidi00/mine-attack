@@ -182,7 +182,7 @@ func _current_save_goal(miners: int, level: int) -> int:
 ## budget affords, so the AI trains a combined-arms force per _ARMY_MIX.
 ## Smarts tier 2+ counter-picks the player's composition (_effective_army_mix).
 func _pick_fighter_to_train(budget: int) -> String:
-	var mix: Dictionary = _effective_army_mix() if GameManager.get_ai_smarts() >= 2 else _faction_army_mix()
+	var mix: Dictionary = _effective_army_mix() if GameManager.get_ai_smarts(ai.team) >= 2 else _faction_army_mix()
 	var counts: Dictionary = {}
 	for unit_id in mix:
 		counts[unit_id] = 0
@@ -389,7 +389,7 @@ func _try_train_pigeon(reserve: int) -> void:
 ## engineer needs no orders — idle auto-seek (unit_repair.gd) walks it to the
 ## nearest damaged own-side structure.
 func _try_train_engineer() -> void:
-	var smarts: int = GameManager.get_ai_smarts()
+	var smarts: int = GameManager.get_ai_smarts(ai.team)
 	if smarts < 1:
 		return
 	var cap: int = _Constants.ENEMY_ENGINEER_MAX_COUNT
@@ -476,7 +476,7 @@ func _structure_hp_fraction(structure: Node2D) -> float:
 ## (melee-flavored faction). The guard also waits for a real mining crew —
 ## defending a mine with no miners in it is a waste.
 func _try_train_crawler() -> void:
-	var smarts: int = GameManager.get_ai_smarts()
+	var smarts: int = GameManager.get_ai_smarts(ai.team)
 	if smarts < 1:
 		return
 	var cap: int = 1

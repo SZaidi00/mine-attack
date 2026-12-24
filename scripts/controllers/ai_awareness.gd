@@ -76,7 +76,7 @@ func _run_scouting() -> void:
 
 ## Post-identification intel pass (tier 2+). See _run_scouting for the policy.
 func _run_rescouting() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		ai._scout = null
 		return
 	if _has_own_pigeon():
@@ -99,7 +99,7 @@ func _run_rescouting() -> void:
 	scout.attack_building(target_building)
 	if scout._state == Unit.State.ATTACK:
 		ai._scout = scout
-		ai._next_rescout_time = GameManager.match_time + AIEliteTactics.rescout_interval()
+		ai._next_rescout_time = GameManager.match_time + AIEliteTactics.rescout_interval(ai.team)
 
 
 ## A living own pigeon already refreshes enemy-side intel on its patrol loop
@@ -367,7 +367,7 @@ func _on_volcano_ended() -> void:
 ## override (bypasses the veto, needs ENEMY_TIMING_ATTACK_ARMY fighters), like
 ## the other event-driven attacks. Never fires while defending.
 func _on_snowstorm_started_offense() -> void:
-	if AIEliteTactics.strikes_at_storm_end():
+	if AIEliteTactics.strikes_at_storm_end(ai.team):
 		return  # tier 3+ waits for the storm to clear (see below)
 	_weather_strike()
 
@@ -375,7 +375,7 @@ func _on_snowstorm_started_offense() -> void:
 ## Tier 3+: strike as the snowstorm clears — the enemy is frost-worn and the
 ## AI's own army never marches through the frost at half speed.
 func _on_snowstorm_ended_offense() -> void:
-	if AIEliteTactics.strikes_at_storm_end():
+	if AIEliteTactics.strikes_at_storm_end(ai.team):
 		_weather_strike()
 
 
@@ -386,7 +386,7 @@ func _on_volcano_ended_offense() -> void:
 func _weather_strike() -> void:
 	if not GameManager.game_active:
 		return
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	if ai._aggression_level == "defend":
 		return

@@ -45,7 +45,7 @@ func attack_unit(target) -> void:
 	if target == null:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "attack_unit", "null target")
 		return
-	if target.team == unit.team:
+	if GameManager.are_allied(target.team, unit.team):
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "attack_unit", "friendly target")
 		return
 	if not unit._combat.can_damage_unit(target):

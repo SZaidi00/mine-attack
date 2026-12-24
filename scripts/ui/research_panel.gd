@@ -1094,31 +1094,31 @@ func _on_detail_action_pressed() -> void:
 
 
 func _start_research(tech_id: String) -> void:
-	if ResearchManager.start_research(_TEAM, tech_id):
+	if SideOrders.give(get_tree(), {"op": "research", "do": "start", "tech": tech_id}):
 		AudioManager.play("click")
 	_refresh()
 
 
 func _cancel_research() -> void:
-	if ResearchManager.cancel_research(_TEAM):
+	if SideOrders.give(get_tree(), {"op": "research", "do": "cancel"}):
 		AudioManager.play("click")
 	_refresh()
 
 
 func _cancel_queue_entry(index: int) -> void:
-	if ResearchManager.cancel_research_queue_entry(_TEAM, index):
+	if SideOrders.give(get_tree(), {"op": "research", "do": "cancel_queued", "index": index}):
 		AudioManager.play("click")
 	_refresh()
 
 
 func _respec() -> void:
-	if ResearchManager.respec(_TEAM):
+	if SideOrders.give(get_tree(), {"op": "research", "do": "respec"}):
 		AudioManager.play("click")
 	_refresh()
 
 
 func _scan() -> void:
-	if ResearchManager.scan(_TEAM) >= 0:
+	if SideOrders.give(get_tree(), {"op": "research", "do": "scan"}):
 		AudioManager.play("click")
 
 

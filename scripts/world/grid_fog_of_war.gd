@@ -301,6 +301,13 @@ func _detect_player_fog_changes() -> void:
 ## their full radius.
 func _get_vision_sources(team: GameManager.Team) -> Array:
 	var sources: Array = []
+	# Allies see what the other sees (online teams; otherwise only the side itself).
+	for ally in GameManager.allies_of(team):
+		_add_vision_sources(ally, sources)
+	return sources
+
+
+func _add_vision_sources(team: GameManager.Team, sources: Array) -> void:
 	for unit: Unit in Unit.allies(grid.get_tree(), team):
 		if unit._state == Unit.State.DEAD:
 			continue
@@ -347,7 +354,6 @@ func _get_vision_sources(team: GameManager.Team) -> Array:
 		# Built walls hold a small brazier: a really small surface radius.
 		if wall.team == team and wall.is_built():
 			sources.append([wall.get_cell(), grid._Constants.VISION_WALL, GridWorld.VISION_LAYER_SURFACE])
-	return sources
 
 
 func _reveal_circle(team: GameManager.Team, center: Vector2i, radius: int, layer_mask: int = GridWorld.VISION_LAYER_BOTH) -> void:

@@ -52,8 +52,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 			_reject_command("attack_unit", "target immune to selected units", world_pos)
 			return
 		DebugLog.log_command("PlayerController", "attack_unit", "target=%d fighters=%d" % [enemy_unit.get_instance_id(), capable.size()])
-		for u in capable:
-			_issue_or_queue(u, {"type": "attack_unit", "target": enemy_unit}, shift_queued)
+		_order(capable, {"do": "attack_unit", "target": EntityIds.id_of(enemy_unit)}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#B91C1C"), 0.75 if shift_queued else 1.0)
 		_spawn_attack_telegraph(capable, world_pos)
 		return
@@ -66,8 +65,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 			_reject_command("attack_building", "no fighters selected", world_pos)
 			return
 		DebugLog.log_command("PlayerController", "attack_building", "target=%d fighters=%d" % [enemy_building.get_instance_id(), fighters.size()])
-		for u in fighters:
-			_issue_or_queue(u, {"type": "attack_building", "target": enemy_building}, shift_queued)
+		_order(fighters, {"do": "attack_building", "target": EntityIds.id_of(enemy_building)}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#B91C1C"), 0.75 if shift_queued else 1.0)
 		_spawn_attack_telegraph(fighters, world_pos)
 		return
@@ -80,8 +78,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 			_reject_command("attack_structure", "no fighters selected", world_pos)
 			return
 		DebugLog.log_command("PlayerController", "attack_structure", "target=%d fighters=%d" % [enemy_structure.get_instance_id(), fighters.size()])
-		for u in fighters:
-			_issue_or_queue(u, {"type": "attack_building", "target": enemy_structure}, shift_queued)
+		_order(fighters, {"do": "attack_building", "target": EntityIds.id_of(enemy_structure)}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#B91C1C"), 0.75 if shift_queued else 1.0)
 		_spawn_attack_telegraph(fighters, world_pos)
 		return
@@ -94,16 +91,14 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		var engineers: Array = pc._selection._filter_engineers(pc._selected_units)
 		if not engineers.is_empty():
 			DebugLog.log_command("PlayerController", "repair_structure", "target=%d engineers=%d" % [friendly_structure.get_instance_id(), engineers.size()])
-			for u in engineers:
-				u.repair_structure(friendly_structure)
+			_order(engineers, {"do": "repair", "target": EntityIds.id_of(friendly_structure)})
 			return
 
 	# 3. Central wall clicked with miners selected -> breach.
 	var miners: Array = pc._selection._filter_miners(pc._selected_units)
 	if pc._grid.is_central_wall(grid_pos) and not miners.is_empty():
 		DebugLog.log_command("PlayerController", "breach_wall", "cell=%s miners=%d" % [str(grid_pos), miners.size()])
-		for u in miners:
-			_issue_or_queue(u, {"type": "mine_cell", "cell": grid_pos}, shift_queued)
+		_order(miners, {"do": "mine_cell", "cell": grid_pos}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
 		return
 
@@ -114,8 +109,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 			_reject_needs_camp(world_pos)
 			return
 		DebugLog.log_command("PlayerController", "chop_tree", "cell=%s miners=%d" % [str(tree), miners.size()])
-		for u in miners:
-			_issue_or_queue(u, {"type": "chop_tree", "cell": tree}, shift_queued)
+		_order(miners, {"do": "chop_tree", "cell": tree}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
 		return
 
@@ -124,8 +118,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 	var diggable: bool = cell != null and GridMining._is_diggable_type(cell.type)
 	if diggable and not miners.is_empty():
 		DebugLog.log_command("PlayerController", "mine_cell", "cell=%s miners=%d" % [str(grid_pos), miners.size()])
-		for u in miners:
-			_issue_or_queue(u, {"type": "mine_cell", "cell": grid_pos}, shift_queued)
+		_order(miners, {"do": "mine_cell", "cell": grid_pos}, shift_queued)
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
 		return
 
@@ -133,14 +126,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 	var entry: Node2D = pc._selection._mine_entry_at(world_pos)
 	if entry != null and entry.get("team") == GameManager.Team.PLAYER:
 		DebugLog.log_command("PlayerController", "mine_entry", "entry=%d units=%d" % [entry.get_instance_id(), pc._selected_units.size()])
-		for u in pc._selected_units:
-			if u.data.is_miner and u.carried_coin > 0:
-				u.deposit_coin()
-				u.job = Unit.Job.MINE  # then back down
-			elif u.is_underground:
-				u.exit_mine()
-			else:
-				u.enter_mine()
+		_order(pc._selected_units, {"do": "mine_entry"})
 		return
 
 	# 6. Enemy mine entry clicked -> reject: units can never enter the enemy mine.
@@ -156,35 +142,24 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 	if not shift_queued and fighters.size() >= 3:
 		DebugLog.log_command("PlayerController", "move_to", "pos=%s units=%d formation=%s" % [str(world_pos), pc._selected_units.size(), pc.get_formation_mode()])
 		var destinations: Array = _formation_destinations(fighters, world_pos, pc.get_formation_mode())
-		for i in range(fighters.size()):
-			fighters[i].station_at(destinations[i])
-		for u in pc._selected_units:
-			if not fighters.has(u):
-				u.move_to(world_pos)
+		_order(fighters, {"do": "move", "spots": PackedVector2Array(destinations)})
+		_order(pc._selected_units.filter(func(u: Unit) -> bool: return not fighters.has(u)), {"do": "walk", "at": world_pos})
 	else:
 		DebugLog.log_command("PlayerController", "move_to" + (" (queued)" if shift_queued else ""), "pos=%s units=%d" % [str(world_pos), pc._selected_units.size()])
-		for u in pc._selected_units:
-			_issue_or_queue(u, {"type": "move", "pos": world_pos}, shift_queued)
+		_order(pc._selected_units, {"do": "move", "at": world_pos}, shift_queued)
 	_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#3B82F6"), 0.75 if shift_queued else 1.0)
 
 
-## Dispatch an order dict to one unit, or append it to the unit's waypoint
-## queue when Shift was held (queued orders execute one per IDLE tick).
-func _issue_or_queue(u: Unit, order: Dictionary, shift_queued: bool) -> void:
-	if shift_queued:
-		u.queue_order(order)
+## Gives one order to some of the own units, or appends it to their waypoints
+## when Shift was held (queued orders execute one per IDLE tick).
+func _order(units: Array, order: Dictionary, shift_queued: bool = false) -> void:
+	if units.is_empty():
 		return
-	match String(order["type"]):
-		"move":
-			u.station_at(order["pos"])
-		"attack_unit":
-			u.attack_unit(order["target"])
-		"attack_building":
-			u.attack_building(order["target"])
-		"mine_cell":
-			u.mine_cell(order["cell"])
-		"chop_tree":
-			u.chop_tree(order["cell"])
+	order["op"] = "unit"
+	order["units"] = EntityIds.ids_of(units)
+	if shift_queued:
+		order["queue"] = true
+	SideOrders.give(pc.get_tree(), order)
 
 
 ## Per-fighter destinations for a group move / attack-move order. The
@@ -321,30 +296,15 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 
 
 func train_unit(unit_id: String) -> bool:
-	if unit_id == "pigeon":
-		return train_pigeon()
-	for building in pc.get_tree().get_nodes_in_group("buildings"):
-		if building.get("team") == GameManager.Team.PLAYER:
-			return building.call("queue_unit", unit_id)
-	return false
-
-
-func train_pigeon() -> bool:
-	# Pigeons train from the first available built player tower.
-	for tower in pc.get_tree().get_nodes_in_group("towers"):
-		if tower.get("team") == GameManager.Team.PLAYER and tower.is_built():
-			if tower.call("queue_pigeon"):
-				return true
-	DebugLog.log_reject("PlayerController", "train_pigeon", "no available tower")
-	return false
+	return SideOrders.give(pc.get_tree(), {"op": "train", "id": unit_id})
 
 
 func upgrade_miner() -> void:
-	EconomyManager.upgrade_miner(GameManager.Team.PLAYER)
+	SideOrders.give(pc.get_tree(), {"op": "upgrade", "id": "miner"})
 
 
 func upgrade_fighter(unit_id: String) -> void:
-	EconomyManager.upgrade_fighter(GameManager.Team.PLAYER, unit_id)
+	SideOrders.give(pc.get_tree(), {"op": "upgrade", "id": unit_id})
 
 
 ## Rally placement: army-wide order, so it does not need a selection. Called
@@ -358,8 +318,7 @@ func _set_rally_point(screen_pos: Vector2) -> void:
 		_reject_command("rally", "no fighters", world_pos)
 		return
 	DebugLog.log_command("PlayerController", "rally", "point=%s fighters=%d" % [str(world_pos), fighters.size()])
-	for u in fighters:
-		u.rally_to(world_pos)
+	_order(fighters, {"do": "rally", "at": world_pos})
 
 
 func _handle_rally_input(event: InputEvent) -> void:
@@ -400,15 +359,14 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 		return
 	var entry: Node2D = pc._selection._mine_entry_at(world_pos)
 	if entry == null and pc._selection._building_at(world_pos) == building:
-		building.call("clear_spawn_point")
-		building.call("clear_miner_rally")
+		_rally({"do": "clear"})
 		DebugLog.log_command("PlayerController", "rally_point", "cleared")
 		return
 	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
 	var cell: GridWorld.Cell = pc._grid.get_cell(grid_pos)
 	var tree: Vector2i = pc.workers.tree_target(world_pos)
 	if entry != null and entry.get("team") == GameManager.Team.PLAYER:
-		building.call("set_miner_rally_mine")
+		_rally({"do": "mine"})
 	elif entry != null:
 		_reject_command("rally_point", "cannot enter the enemy mine", world_pos)
 		return
@@ -417,23 +375,28 @@ func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 		if cell == null or not pc._grid.can_dig_to(GameManager.Team.PLAYER, grid_pos) and not pc._grid.is_central_wall(grid_pos) or not (GridMining._is_diggable_type(cell.type) or pc._grid.is_central_wall(grid_pos)):
 			_reject_command("rally_point", "nothing to dig there", world_pos)
 			return
-		building.call("set_miner_rally_mine", grid_pos)
+		_rally({"do": "mine", "cell": grid_pos})
 	elif tree != UnitLumber.NO_CELL:
 		if not pc.workers.has_camp_for(tree):
 			_reject_needs_camp(world_pos)
 			return
-		building.call("set_miner_rally_timber", tree)
+		_rally({"do": "timber", "cell": tree})
 	elif cell != null and cell.type == GridWorld.CellType.ORE:
-		building.call("set_miner_rally_mine", grid_pos)
+		_rally({"do": "mine", "cell": grid_pos})
 	elif not pc._grid.is_walkable(grid_pos):
 		_reject_command("rally_point", "blocked ground", world_pos)
 		return
 	elif for_miners:
-		building.call("set_miner_rally_point", world_pos)
+		_rally({"do": "point", "at": world_pos})
 	else:
-		building.call("set_spawn_point", world_pos)
+		_rally({"do": "army", "at": world_pos})
 	DebugLog.log_command("PlayerController", "rally_point", "point=%s miners=%s" % [str(world_pos), str(for_miners)])
 	_spawn_order_marker(world_pos, Color("#FBBF24"))
+
+
+func _rally(order: Dictionary) -> void:
+	order["op"] = "rally"
+	SideOrders.give(pc.get_tree(), order)
 
 
 func _handle_spawn_point_input(event: InputEvent) -> void:
@@ -464,12 +427,10 @@ func attack_move_order(screen_pos: Vector2) -> void:
 	if fighters.size() >= 3:
 		DebugLog.log_command("PlayerController", "attack_move", "pos=%s fighters=%d formation=%s" % [str(world_pos), fighters.size(), pc.get_formation_mode()])
 		var destinations: Array = _formation_destinations(fighters, world_pos, pc.get_formation_mode())
-		for i in range(fighters.size()):
-			fighters[i].attack_move_to(destinations[i])
+		_order(fighters, {"do": "attack_move", "spots": PackedVector2Array(destinations)})
 	else:
 		DebugLog.log_command("PlayerController", "attack_move", "pos=%s fighters=%d" % [str(world_pos), fighters.size()])
-		for u in fighters:
-			u.attack_move_to(world_pos)
+		_order(fighters, {"do": "attack_move", "at": world_pos})
 	_spawn_order_marker(world_pos, Color("#B91C1C"))
 	_spawn_attack_telegraph(fighters, world_pos)
 
@@ -509,72 +470,11 @@ func set_stance(stance: String) -> void:
 			# everything on the surface — enemy miners included.
 			pc._rally_armed = true
 			DebugLog.log_command("PlayerController", "stance rally", "armed; awaiting rally point left-click")
-		"attack":
-			var enemy_building: Node2D = pc._enemy_building()
-			if enemy_building == null:
-				DebugLog.log_reject("PlayerController", "set_stance attack", "no enemy building")
-				return
-			DebugLog.log_command("PlayerController", "stance attack", "fighters=%d" % fighters.size())
-			for u in fighters:
-				u.attack_building(enemy_building)
-		"defend":
-			DebugLog.log_command("PlayerController", "stance defend", "fighters=%d" % fighters.size())
-			for u in fighters:
-				u.stop()
-		"garrison":
-			# Fall back and defend the base: underground fighters climb out,
-			# everyone gathers at the home building and holds there.
-			DebugLog.log_command("PlayerController", "stance garrison", "fighters=%d" % fighters.size())
-			for u in fighters:
-				u.garrison_home()
+		"attack", "defend", "garrison":
+			DebugLog.log_command("PlayerController", "stance " + stance, "fighters=%d" % fighters.size())
+			SideOrders.give(pc.get_tree(), {"op": "stance", "stance": stance})
 		_:
 			DebugLog.log_reject("PlayerController", "set_stance", "unknown stance " + stance)
-	_apply_crawler_stance(stance)
-
-
-## Stances for the underground arm (crawlers): Attack sends them raiding
-## through the breached central wall toward the enemy mine (their auto-acquire
-## hunts enemy miners on the way — underground targeting has no midfield
-## rule); Defend holds position; Garrison recalls them to guard the own mine
-## entry's ladder bottom. While the wall stands there is no raid route, so
-## Attack leaves the guard in place.
-func _apply_crawler_stance(stance: String) -> void:
-	if not stance in ["attack", "defend", "garrison"]:
-		return
-	var crawlers: Array = pc._selection._filter_crawlers(pc.get_tree().get_nodes_in_group("player"))
-	if crawlers.is_empty():
-		return
-	match stance:
-		"attack":
-			if pc._grid.is_mine_sealed(GameManager.Team.PLAYER):
-				return  # no route into the enemy mine yet — keep guarding
-			var enemy_entry: Node2D = _enemy_mine_entry()
-			if enemy_entry == null:
-				return
-			var raid_point: Vector2 = enemy_entry.call("get_underground_position")
-			DebugLog.log_command("PlayerController", "stance attack", "crawlers=%d raiding" % crawlers.size())
-			for u in crawlers:
-				if u.is_underground:
-					u.move_to(raid_point)
-		"defend":
-			for u in crawlers:
-				u.stop()
-		"garrison":
-			var own_entry: Node2D = pc._player_mine_entry()
-			if own_entry == null:
-				return
-			var post: Vector2 = own_entry.call("get_underground_position")
-			DebugLog.log_command("PlayerController", "stance garrison", "crawlers=%d to mine post" % crawlers.size())
-			for u in crawlers:
-				if u.is_underground:
-					u.move_to(post)
-
-
-func _enemy_mine_entry() -> Node2D:
-	for entry in pc.get_tree().get_nodes_in_group("mine_entries"):
-		if entry.get("team") != GameManager.Team.PLAYER:
-			return entry
-	return null
 
 
 ## Necromancy: set the raise toggle ("off"/"troops"/"dragon") on every
@@ -595,8 +495,7 @@ func set_raise_mode(mode: String) -> void:
 		DebugLog.log_reject("PlayerController", "set_raise_mode", "no wizards selected")
 		return
 	DebugLog.log_command("PlayerController", "set_raise_mode", "mode=%s wizards=%d" % [mode, wizards.size()])
-	for u in wizards:
-		u.set_raise_mode(mode)
+	_order(wizards, {"do": "raise", "mode": mode})
 
 
 func kill_selected() -> void:
@@ -606,12 +505,11 @@ func kill_selected() -> void:
 		DebugLog.log_reject("PlayerController", "kill_selected", "no selection")
 		return
 	DebugLog.log_command("PlayerController", "kill_selected", "units=%d structures=%d" % [pc._selected_units.size(), pc._selected_structures.size()])
-	var victims: Array = pc._selected_units.duplicate()
-	var structures: Array = pc._selected_structures.duplicate()
+	var order: Dictionary = {
+		"op": "disband",
+		"units": EntityIds.ids_of(pc._selected_units),
+		"structures": EntityIds.ids_of(pc._selected_structures),
+	}
 	pc._selection._select_units([])  # dying units must not linger in the selection
 	pc._selection._select_structures([])
-	for u in victims:
-		u.kill()
-	for s in structures:
-		if s.has_method("demolish"):
-			s.demolish()
+	SideOrders.give(pc.get_tree(), order)

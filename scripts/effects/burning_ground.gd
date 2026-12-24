@@ -57,7 +57,7 @@ func _tick_damage() -> void:
 	for unit in get_tree().get_nodes_in_group("units"):
 		if unit._state == Unit.State.DEAD:
 			continue
-		if not damage_all_teams and unit.team == team:
+		if not damage_all_teams and GameManager.are_allied(unit.team, team):
 			continue
 		if unit.get_combat_position().distance_to(global_position) <= radius:
 			# Environmental: ground fire is attrition, not an attacker — no

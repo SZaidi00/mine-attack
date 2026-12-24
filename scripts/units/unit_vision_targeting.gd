@@ -247,7 +247,7 @@ func _nearest_enemy_wall() -> Node2D:
 	var best: Node2D = null
 	var best_d2: float = INF
 	for wall in unit.get_tree().get_nodes_in_group("walls"):
-		if wall.team == unit.team or not wall.is_built():
+		if GameManager.are_allied(wall.team, unit.team) or not wall.is_built():
 			continue
 		var d2: float = unit.global_position.distance_squared_to(wall.global_position)
 		if d2 < best_d2:
@@ -265,7 +265,7 @@ func _nearest_visible_enemy_structure() -> Node2D:
 	var best_dist: float = INF
 	for group: String in ["lanterns", "towers", "lumber_camps"]:
 		for structure in unit.get_tree().get_nodes_in_group(group):
-			if structure.team == unit.team or not structure.is_built():
+			if GameManager.are_allied(structure.team, unit.team) or not structure.is_built():
 				continue
 			if not unit._grid.is_remembered_by(unit.team, structure.global_position):
 				continue
@@ -320,7 +320,7 @@ func _nearest_melee_threat(max_dist: float) -> Unit:
 	var my_pos: Vector2 = unit.get_combat_position()
 	# A little wider than the reach: neighbours moved since the frame began.
 	for u: Unit in UnitCrowd.near(unit.get_tree(), my_pos, max_dist + 6.0):
-		if u.team == unit.team:
+		if u.team == unit.team or GameManager.are_allied(u.team, unit.team):
 			continue
 		# The cheap question first: most of the crowd is not this close.
 		var d2: float = my_pos.distance_squared_to(u.get_combat_position())

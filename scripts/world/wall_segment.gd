@@ -135,7 +135,7 @@ func _on_cell_destroyed(grid_pos: Vector2i) -> void:
 ## untouched: its paths legally pass its own walls.
 func _repath_units_crossing_cell() -> void:
 	for unit in get_tree().get_nodes_in_group("units"):
-		if unit._state == Unit.State.DEAD or unit._path.is_empty() or unit.team == team:
+		if unit._state == Unit.State.DEAD or unit._path.is_empty() or GameManager.are_allied(unit.team, team):
 			continue
 		for p: Vector2 in unit._path:
 			if _grid.world_to_grid(p) in _barred:

@@ -30,7 +30,7 @@ func get_demolish_refund() -> int:
 func demolish() -> void:
 	remove_from_group("traps")
 	var refund: int = get_demolish_refund()
-	if refund > 0 and team == GameManager.Team.PLAYER:
+	if refund > 0 and team in GameManager.human_teams:
 		EconomyManager.add_coin(team, refund)
 	queue_free()
 
@@ -39,12 +39,12 @@ func _process(_delta: float) -> void:
 	# Fog of War: enemy traps stay hidden in unexplored/unseen cells.
 	var grid: Node = get_node_or_null("/root/Main/World/GridWorld")
 	if grid != null:
-		visible = team == GameManager.Team.PLAYER \
+		visible = GameManager.are_allied(team, GameManager.Team.PLAYER) \
 			or grid.is_visible_to(GameManager.Team.PLAYER, global_position)
 	if not GameManager.game_active:
 		return
 	for unit in get_tree().get_nodes_in_group("units"):
-		if unit.team == team or unit._state == Unit.State.DEAD:
+		if GameManager.are_allied(unit.team, team) or unit._state == Unit.State.DEAD:
 			continue
 		if unit.global_position.distance_to(global_position) <= GridWorld.CELL_SIZE * 0.5:
 			unit.take_damage(roundi(Constants.TRAP_DAMAGE))

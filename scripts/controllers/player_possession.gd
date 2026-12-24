@@ -184,7 +184,7 @@ func nearest_enemy(reach: float) -> Node2D:
 		for node in unit.get_tree().get_nodes_in_group(group):
 			if not (node is Node2D) or not is_instance_valid(node) or node == unit:
 				continue
-			if node.get("team") == null or node.get("team") == unit.team:
+			if node.get("team") == null or GameManager.are_allied(node.get("team"), unit.team):
 				continue
 			if node is Unit:
 				if (node as Unit)._state == Unit.State.DEAD or (node as Unit).is_underground != unit.is_underground:

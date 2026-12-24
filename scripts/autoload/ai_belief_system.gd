@@ -72,7 +72,7 @@ func update_belief_from_vision(team: GameManager.Team) -> void:
 		return
 	var units: Dictionary = _believed_units[team]
 	for unit in get_tree().get_nodes_in_group("units"):
-		if unit.team == team or unit._state == Unit.State.DEAD:
+		if GameManager.are_allied(unit.team, team) or unit._state == Unit.State.DEAD:
 			continue
 		if not unit.is_seen_by(team):
 			continue

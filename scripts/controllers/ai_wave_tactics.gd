@@ -28,8 +28,8 @@ func _init(a: AIController) -> void:
 	ai = a
 
 
-static func lanes_enabled(marchers: int) -> bool:
-	return GameManager.get_ai_smarts() >= _Constants.ENEMY_WAVE_LANES_MIN_TIER \
+static func lanes_enabled(marchers: int, team: int = GameManager.Team.ENEMY) -> bool:
+	return GameManager.get_ai_smarts(team) >= _Constants.ENEMY_WAVE_LANES_MIN_TIER \
 		and marchers >= _Constants.ENEMY_WAVE_LANES_MIN_MARCHERS \
 		and GridWorld.SURFACE_ROWS >= 3
 
@@ -42,7 +42,7 @@ func register(units: Array) -> void:
 ## Sends marcher i of n on the base attack: through its lane's muster point
 ## when lanes apply, straight otherwise. Returns true when a lane was used.
 func send_on_lane(unit: Unit, i: int, n: int, target: Node2D) -> bool:
-	if not lanes_enabled(n):
+	if not lanes_enabled(n, ai.team):
 		return false
 	var point: Vector2 = lane_point(i, n)
 	if point == Vector2.INF:
@@ -77,7 +77,7 @@ func run() -> void:
 		and not u._hold_post and u != ai._scout and not ai._raiders.has(u) \
 		and not (u._state == Unit.State.IDLE and u._order_queue.is_empty() \
 			and not u._vision._is_enemy_half(u.global_position)))
-	if members.is_empty() or GameManager.get_ai_smarts() < _Constants.ENEMY_WAVE_LANES_MIN_TIER:
+	if members.is_empty() or GameManager.get_ai_smarts(ai.team) < _Constants.ENEMY_WAVE_LANES_MIN_TIER:
 		return
 	_apply_cohesion()
 	for unit: Unit in members:

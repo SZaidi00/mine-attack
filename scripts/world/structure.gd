@@ -167,7 +167,7 @@ func get_demolish_refund() -> int:
 func demolish() -> void:
 	_remove()
 	var refund: int = get_demolish_refund()
-	if refund <= 0 or team != GameManager.Team.PLAYER:
+	if refund <= 0 or not team in GameManager.human_teams:
 		return
 	if pays_in_timber():
 		EconomyManager.add_timber(team, refund)

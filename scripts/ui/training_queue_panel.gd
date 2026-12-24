@@ -225,15 +225,25 @@ func _on_queue_paused_changed(_paused: bool) -> void:
 	_refresh()
 
 
+## The panel shows one keep's queue: here its own calls do, a replica asks the
+## host.
+func _order(order: Dictionary, method: StringName, args: Array = []) -> void:
+	if GameManager.is_replica:
+		order["op"] = "queue"
+		SideOrders.give(get_tree(), order)
+	else:
+		_building.callv(method, args)
+
+
 func _on_pause_pressed() -> void:
 	if _building and _building.has_method("toggle_queue_paused"):
-		_building.call("toggle_queue_paused")
+		_order({"do": "pause"}, "toggle_queue_paused")
 		AudioManager.play("click")
 
 
 func _on_clear_pressed() -> void:
 	if _building and _building.has_method("clear_queue"):
-		_building.call("clear_queue")
+		_order({"do": "clear"}, "clear_queue")
 		AudioManager.play("click")
 
 
@@ -349,7 +359,7 @@ func _make_queued_row(entry, index: int) -> Control:
 
 func _cancel_index(index: int) -> void:
 	if _building:
-		_building.call("cancel_queue", index)
+		_order({"do": "cancel", "index": index}, "cancel_queue", [index])
 		AudioManager.play("click")
 
 

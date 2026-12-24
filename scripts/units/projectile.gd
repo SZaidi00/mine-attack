@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 	# Revamp Phase 3: walls block projectiles — an enemy wall segment in the
 	# flight path absorbs the shot.
 	for wall in get_tree().get_nodes_in_group("walls") if not is_shell else []:
-		if wall.team != team and wall.is_built() and wall.global_position.distance_to(global_position) <= 14.0:
+		if not GameManager.are_allied(wall.team, team) and wall.is_built() and wall.global_position.distance_to(global_position) <= 14.0:
 			wall.take_damage(damage)
 			queue_free()
 			return
@@ -175,7 +175,7 @@ func _impact() -> void:
 	# The structure this shot was fired at takes the hit, whatever the shot is.
 	# (First-person shots settle their own structure, see struck_structure.)
 	var aimed_at: Node2D = homing_building if is_instance_valid(homing_building) else null
-	if aimed_at != null and aimed_at != struck_structure and aimed_at.get("team") != team:
+	if aimed_at != null and aimed_at != struck_structure and not GameManager.are_allied(aimed_at.get("team"), team):
 		aimed_at.call("take_damage", damage)
 
 	if not is_fireball:
@@ -187,7 +187,7 @@ func _impact() -> void:
 			grid.forest.ignite_at(pos, aoe_radius)
 	# Splash also damages buildings within the same area.
 	for building in get_tree().get_nodes_in_group("buildings"):
-		if building.get("team") == team or building == struck_structure or building == aimed_at:
+		if GameManager.are_allied(building.get("team"), team) or building == struck_structure or building == aimed_at:
 			continue
 		if building.global_position.distance_to(pos) <= hit_radius:
 			building.call("take_damage", damage)
@@ -213,7 +213,7 @@ func _impact() -> void:
 	if is_dragon_flame and ResearchManager.has_branch(team, "storm_dragon"):
 		var extinguish_radius: float = Constants.STORM_DRAGON_LANTERN_EXTINGUISH_RADIUS_CELLS * GridWorld.CELL_SIZE
 		for lantern in get_tree().get_nodes_in_group("lanterns"):
-			if lantern.team == team or lantern.is_underground_lantern or not lantern.is_built():
+			if GameManager.are_allied(lantern.team, team) or lantern.is_underground_lantern or not lantern.is_built():
 				continue
 			if lantern.global_position.distance_to(pos) <= extinguish_radius:
 				lantern.take_damage(lantern.max_hp)

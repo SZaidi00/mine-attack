@@ -49,24 +49,13 @@ func remove_from(job: Unit.Job) -> void:
 		return
 	pool.sort_custom(func(a: Unit, b: Unit) -> bool:
 		return a.carried_coin + a.carried_timber < b.carried_coin + b.carried_timber)
-	var unit: Unit = pool[0]
-	if unit.is_underground:
-		unit.exit_mine()
-	elif unit.carried_timber > 0:
-		unit._lumber.deliver()
-	else:
-		unit.stop()
-	unit.job = Unit.Job.NONE
+	pc._commands._order([pool[0]], {"do": "leave_job"})
 
 
 func send(unit: Unit, job: Unit.Job) -> bool:
-	if job == Unit.Job.TIMBER:
-		var cell: Vector2i = unit._lumber.find_tree()
-		return cell != UnitLumber.NO_CELL and unit.chop_tree(cell)
-	if unit.is_underground:
-		unit.job = Unit.Job.MINE
-	else:
-		unit.climb_down_ladder()
+	if job == Unit.Job.TIMBER and unit._lumber.find_tree() == UnitLumber.NO_CELL:
+		return false
+	pc._commands._order([unit], {"do": "send_job", "job": int(job)})
 	return true
 
 
@@ -97,15 +86,15 @@ func cycle_new_miners() -> String:
 		return ""
 	match base.call("get_miner_rally"):
 		Building.MinerRally.NONE, Building.MinerRally.POINT:
-			base.call("set_miner_rally_mine")
+			pc._commands._rally({"do": "mine"})
 		Building.MinerRally.MINE:
 			var camp: LumberCamp = _best_camp()
 			if camp == null:
-				base.call("clear_miner_rally")
+				pc._commands._rally({"do": "clear_miners"})
 				return timber_problem()
-			base.call("set_miner_rally_timber", nearest_tree(camp))
+			pc._commands._rally({"do": "timber", "cell": nearest_tree(camp)})
 		_:
-			base.call("clear_miner_rally")
+			pc._commands._rally({"do": "clear_miners"})
 	return ""
 
 

@@ -133,7 +133,7 @@ func _pick_target() -> Node2D:
 	var best_miner_d2: float = INF
 	var range_sq: float = attack_range * attack_range
 	for unit in get_tree().get_nodes_in_group("units"):
-		if unit.team == team or unit._state == Unit.State.DEAD or unit.is_underground:
+		if GameManager.are_allied(unit.team, team) or unit._state == Unit.State.DEAD or unit.is_underground:
 			continue
 		if not unit.is_seen_by(team):
 			continue
@@ -157,7 +157,7 @@ func _pick_target() -> Node2D:
 		return best_miner
 	# Buildings: only the enemy base, and only once the team remembers it.
 	for building in get_tree().get_nodes_in_group("buildings"):
-		if building.team == team:
+		if GameManager.are_allied(building.team, team):
 			continue
 		if not _grid.is_remembered_by(team, building.global_position):
 			continue

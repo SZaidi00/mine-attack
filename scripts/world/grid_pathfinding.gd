@@ -72,13 +72,13 @@ func find_path(from_world: Vector2, to_world: Vector2, team: int = -1, flying: b
 	var lifted: Array = []
 	if team >= 0:
 		for pos in grid._wall_sealed_cells:
-			if grid._wall_sealed_cells[pos] == team and not grid.forest.has_tree(pos):
+			if GameManager.are_allied(grid._wall_sealed_cells[pos], team) and not grid.forest.has_tree(pos):
 				grid._astar.set_point_solid(pos, false)
 				lifted.append(pos)
 	var lifted_trees: Array[Vector2i] = []
 	if flying:
 		for pos: Vector2i in grid.forest.trees:
-			if grid._wall_sealed_cells.get(pos, team) == team:
+			if GameManager.are_allied(grid._wall_sealed_cells.get(pos, team), team):
 				grid._astar.set_point_solid(pos, false)
 				lifted_trees.append(pos)
 	var world_path: PackedVector2Array = _compute_path(start, end)

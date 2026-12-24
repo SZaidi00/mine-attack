@@ -269,12 +269,12 @@ static func roster(tree: SceneTree) -> Array:
 	return _roster
 
 
-## The roster without `side`'s own units (shared, read-only). Attackers scan
+## The roster without `side`'s own and allied units (shared, read-only). Attackers scan
 ## this constantly, and half or more of the roster is never a target.
 static func foes(tree: SceneTree, side: GameManager.Team) -> Array:
 	var all: Array = roster(tree)
 	if not _foes.has(side):
-		_foes[side] = all.filter(func(u: Unit) -> bool: return u.team != side)
+		_foes[side] = all.filter(func(u: Unit) -> bool: return not GameManager.are_allied(u.team, side))
 	return _foes[side]
 
 
@@ -565,7 +565,7 @@ func _process(delta: float) -> void:
 
 ## True when `by` can see this unit: inside its vision, and not in hiding.
 func is_seen_by(by: GameManager.Team) -> bool:
-	return by == team or (not concealed and _grid.is_visible_to(by, global_position))
+	return by == team or GameManager.are_allied(by, team) or (not concealed and _grid.is_visible_to(by, global_position))
 
 
 func _draw() -> void:
@@ -996,7 +996,7 @@ func _get_enemy_building() -> Node2D:
 	var best_d: float = INF
 	for b: Node2D in get_tree().get_nodes_in_group("buildings"):
 		var d: float = global_position.distance_squared_to(b.global_position)
-		if b.get("team") != team and d < best_d:
+		if not GameManager.are_allied(b.get("team"), team) and d < best_d:
 			best_d = d
 			best = b
 	return best

@@ -23,14 +23,14 @@ func _init(a: AIController) -> void:
 	ai = a
 
 
-static func wanted() -> int:
-	var tier: int = clampi(GameManager.get_ai_smarts(), 0, _Constants.ENEMY_PICKET_COUNT.size() - 1)
+static func wanted(team: int = GameManager.Team.ENEMY) -> int:
+	var tier: int = clampi(GameManager.get_ai_smarts(team), 0, _Constants.ENEMY_PICKET_COUNT.size() - 1)
 	return _Constants.ENEMY_PICKET_COUNT[tier]
 
 
 ## 1s tactics tick.
 func run() -> void:
-	var n: int = wanted()
+	var n: int = wanted(ai.team)
 	if n <= 0 or GridWorld.SURFACE_ROWS < 3 or ai._base_threatened:
 		return
 	var home: Node2D = ai._combat._get_building()

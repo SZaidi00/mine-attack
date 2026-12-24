@@ -180,7 +180,7 @@ func _line_open(a: Vector2, b: Vector2) -> bool:
 		# Base footprints and other A*-solid cells (own walls excepted).
 		var cell: Vector2i = unit._grid.world_to_grid(p)
 		if unit._grid._astar.is_in_boundsv(cell) and unit._grid._astar.is_point_solid(cell) \
-				and unit._grid._wall_sealed_cells.get(cell, -1) != unit.team \
+				and not GameManager.are_allied(unit._grid._wall_sealed_cells.get(cell, -1), unit.team) \
 				and not unit._grid.forest.has_tree(cell):
 			return false
 	return true
@@ -254,7 +254,7 @@ func _is_walkable_point(world_pos: Vector2) -> bool:
 func _is_wall_at(world_pos: Vector2) -> bool:
 	var cell: Vector2i = unit._grid.world_to_grid(world_pos)
 	var sealed_team: int = unit._grid._wall_sealed_cells.get(cell, -1)
-	return sealed_team != -1 and sealed_team != unit.team
+	return sealed_team != -1 and not GameManager.are_allied(sealed_team, unit.team)
 
 
 func _start_flee() -> void:

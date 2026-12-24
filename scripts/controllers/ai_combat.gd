@@ -42,8 +42,8 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 	# threshold must still raid with whatever it has instead of never attacking.
 	var desperate: bool = false
 	var capped: bool = false
-	if GameManager.get_ai_smarts() >= 2 and threshold_override < 0:
-		var desperation_delay: float = _Constants.ENEMY_WAVE_DESPERATION_DELAY * GameManager.get_ai_wave_multiplier()
+	if GameManager.get_ai_smarts(ai.team) >= 2 and threshold_override < 0:
+		var desperation_delay: float = _Constants.ENEMY_WAVE_DESPERATION_DELAY * GameManager.get_ai_wave_multiplier(ai.team)
 		desperate = GameManager.match_time - ai._last_wave_launched_at >= desperation_delay
 		capped = EconomyManager.get_population(ai.team) >= GameManager.unit_limit() - 2
 		if desperate:
@@ -55,7 +55,7 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 	# vetoed (counter-attacks/timing attacks already picked their moment),
 	# and the all-in against a nearly-dead enemy base always goes.
 	# The war clock drops the veto too: once war is open, waves march.
-	if GameManager.get_ai_smarts() >= 2 and threshold_override < 0 \
+	if GameManager.get_ai_smarts(ai.team) >= 2 and threshold_override < 0 \
 			and GameManager.war_level < _Constants.FP_WAR_COMMIT_LEVEL:
 		var hp_ratio: float = float(target.get("_hp")) / maxf(1.0, float(target.get("max_hp")))
 		if not desperate and not capped and hp_ratio >= 0.25 and ai._smart._simulate_combat() < _Constants.ENEMY_WAVE_VETO_SIM_RATIO:
@@ -100,7 +100,7 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 ## base). Reads live team vision, so the wave only reacts to units it can
 ## actually see coming.
 func _wave_hunt_target(unit: Unit) -> Unit:
-	if GameManager.get_ai_smarts() < 2 or ai._grid == null:
+	if GameManager.get_ai_smarts(ai.team) < 2 or ai._grid == null:
 		return null
 	var best: Unit = null
 	var best_d2: float = _Constants.ENEMY_WAVE_HUNT_RANGE * _Constants.ENEMY_WAVE_HUNT_RANGE
@@ -167,7 +167,7 @@ func _wave_threshold(target: Node2D) -> int:
 	if GameManager.war_level >= _Constants.FP_WAR_COMMIT_LEVEL:
 		base = mini(base, 7)
 		opener_mult = minf(opener_mult, 1.0)
-	return maxi(3, int(round(base * GameManager.get_ai_wave_multiplier() * opener_mult \
+	return maxi(3, int(round(base * GameManager.get_ai_wave_multiplier(ai.team) * opener_mult \
 		* float(_Constants.FP_WAR_WAVE_MULT[GameManager.war_level]))))
 
 
@@ -191,7 +191,7 @@ func _attempt_wall_breach() -> void:
 	# Wall timing calculus (smarts tier 2+): only breach when the combat
 	# predictor says the army can win the fight that follows — otherwise keep
 	# mining and mass a bigger wave first.
-	if GameManager.get_ai_smarts() >= 2 and ai._smart._simulate_combat() < 1.1:
+	if GameManager.get_ai_smarts(ai.team) >= 2 and ai._smart._simulate_combat() < 1.1:
 		return
 
 	# Send 30% of idle miners to breach the nearest wall cell.

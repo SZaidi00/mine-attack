@@ -1,10 +1,6 @@
 class_name PlayerBuildPlacement
 extends RefCounted
 
-const _TOWER_SCENE: PackedScene = preload("res://scenes/tower.tscn")
-const _WALL_SCENE: PackedScene = preload("res://scenes/wall_segment.tscn")
-const _TRAP_SCENE: PackedScene = preload("res://scenes/trap.tscn")
-const _LUMBER_CAMP_SCENE: PackedScene = preload("res://scenes/lumber_camp.tscn")
 
 
 ## Code-drawn placement marker for traps (no texture asset exists); drawn in
@@ -249,15 +245,6 @@ static func can_pay(kind: String, cost: int) -> bool:
 	return EconomyManager.can_afford(GameManager.Team.PLAYER, cost)
 
 
-## Takes the price, or rejects the order with what is missing.
-func _pay(kind: String, cost: int, world_pos: Vector2) -> bool:
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	if EconomyManager.spend_timber(team, cost) if pays_in_timber(kind) else EconomyManager.spend_coin(team, cost):
-		return true
-	pc._commands._reject_command("build", "not enough %s (%d needed)" % [currency_name(kind), cost], world_pos)
-	return false
-
-
 ## Ghost-only affordability check (the click path rejects with its own
 ## popup), so the preview turns red before the player clicks.
 func _can_afford(kind: String, cell: Vector2i = Vector2i(-9999, -9999)) -> bool:
@@ -266,80 +253,22 @@ func _can_afford(kind: String, cell: Vector2i = Vector2i(-9999, -9999)) -> bool:
 
 ## What a click on the cell would cost: on an own lantern, its next tier.
 func _price(kind: String, cell: Vector2i) -> int:
-	match kind:
-		"underground_lantern":
-			return Lantern.cost_for(true, 1)
-		"lantern":
-			var standing := PlacementRules.structure_at(pc._grid, cell) as Lantern
-			return Lantern.cost_for(false, standing.tier + 1 if standing != null else 1)
-	return FactionManager.get_structure_cost(GameManager.Team.PLAYER, kind)
+	return SideOrders.price(pc._grid, GameManager.Team.PLAYER, kind, cell)
 
 
-## Validates and executes a tower/wall/trap placement (lanterns route to
-## try_place_lantern). Takes the price and spawns the structure on success.
-## Public so the HUD, tests, and (later) the AI can share one code path.
+## Checks a placement (or the upgrade of an own lantern on the cell) and orders
+## it. Says why not. Public so the HUD and tests share the click's code path.
 func try_place_structure(kind: String, world_pos: Vector2) -> bool:
-	if kind == "lantern" or kind == "underground_lantern":
-		return try_place_lantern(kind, world_pos)
 	var cell: Vector2i = pc._grid.world_to_grid(world_pos)
 	var err: String = _placement_error(kind, cell)
+	if err == "" and not _can_afford(kind, cell):
+		err = "not enough %s (%d needed)" % [currency_name(kind), _price(kind, cell)]
 	if err != "":
 		pc._commands._reject_command("build", err, world_pos)
 		return false
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	var cost: int = FactionManager.get_structure_cost(GameManager.Team.PLAYER, kind)
-	var scene: PackedScene
-	match kind:
-		"tower":
-			scene = _TOWER_SCENE
-		"wall":
-			scene = _WALL_SCENE
-		"lumber_camp":
-			scene = _LUMBER_CAMP_SCENE
-		_:
-			scene = _TRAP_SCENE
-	if not _pay(kind, cost, world_pos):
-		return false
-	var structure: Node2D = scene.instantiate()
-	structure.team = team
-	structure.total_cost = cost
-	structure.global_position = pc._grid.grid_to_world(cell)
-	pc.get_node("/root/Main/Structures").add_child(structure)
 	DebugLog.log_command("PlayerController", "build", "%s at %s" % [kind, str(cell)])
-	return true
+	return SideOrders.give(pc.get_tree(), {"op": "build", "kind": kind, "cell": cell})
 
 
-## Validates and executes a lantern placement (or in-place tier upgrade when
-## the cell already holds an own surface lantern). Takes the price and spawns
-## the structure on success. Public so the HUD, tests, and (later) the AI can
-## share one code path.
 func try_place_lantern(kind: String, world_pos: Vector2) -> bool:
-	var cell: Vector2i = pc._grid.world_to_grid(world_pos)
-	var err: String = _placement_error(kind, cell)
-	if err != "":
-		pc._commands._reject_command("build", err, world_pos)
-		return false
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	# In-place upgrade: T1 -> T2 -> T3 at the same location.
-	if kind == "lantern":
-		var existing: Node2D = PlacementRules.structure_at(pc._grid, cell)
-		if existing != null:
-			var upgrade_cost: int = Lantern.cost_for(false, existing.tier + 1)
-			if not _pay(kind, upgrade_cost, world_pos):
-				return false
-			existing.total_cost += upgrade_cost
-			existing.upgrade()
-			DebugLog.log_command("PlayerController", "build", "lantern upgraded to T%d at %s" % [existing.tier, str(cell)])
-			return true
-	var underground: bool = kind == "underground_lantern"
-	var cost: int = Lantern.cost_for(underground, 1)
-	if not _pay(kind, cost, world_pos):
-		return false
-	var lantern: Lantern = pc._LANTERN_SCENE.instantiate()
-	lantern.team = team
-	lantern.is_underground_lantern = underground
-	lantern.total_cost = cost
-	lantern.global_position = pc._grid.grid_to_world(cell)
-	pc.get_node("/root/Main/Structures").add_child(lantern)
-	DebugLog.log_command("PlayerController", "build", "%s at %s" % [kind, str(cell)])
-	return true
+	return try_place_structure(kind, world_pos)

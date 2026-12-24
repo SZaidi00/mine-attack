@@ -15,7 +15,7 @@ func _init(a: AIController) -> void:
 ## every body), and leaves units already near home alone. Healed fighters go
 ## IDLE at base and are swept into the next wave/defense.
 func _retreat_wounded() -> void:
-	if GameManager.get_ai_smarts() < 1:
+	if GameManager.get_ai_smarts(ai.team) < 1:
 		return
 	var building: Node2D = ai._combat._get_building()
 	if building == null:
@@ -53,7 +53,7 @@ func _is_wounded(unit: Unit, building: Node2D) -> bool:
 ## (the distance rule prevents flip-flopping between two brawls). Fighters
 ## sieging a building are left alone — retaliation owns that decision.
 func _run_focus_fire() -> void:
-	if GameManager.get_ai_smarts() < 1:
+	if GameManager.get_ai_smarts(ai.team) < 1:
 		return
 	var tally: Dictionary = {}  # target Unit -> attacker count
 	for unit in ai.get_tree().get_nodes_in_group(ai._combat.team_name()):
@@ -70,7 +70,7 @@ func _run_focus_fire() -> void:
 	var focus: Unit = null
 	var focus_score: float = -INF
 	for target in tally:
-		var score: float = AIEliteTactics.focus_score(target, int(tally[target]))
+		var score: float = AIEliteTactics.focus_score(target, int(tally[target]), ai.team)
 		if score > focus_score:
 			focus = target
 			focus_score = score
@@ -114,7 +114,7 @@ func _update_aggression_level() -> void:
 
 	# Difficulty sets the aggression bias: defensive AIs need a bigger lead to
 	# push and give up defense sooner; aggressive ones push on a slim lead.
-	var thresholds: Vector2 = GameManager.get_aggression_thresholds()
+	var thresholds: Vector2 = GameManager.get_aggression_thresholds(ai.team)
 	# Brute (Revamp Phase 8): mass-swordsman factions push mid-game on a
 	# slimmer lead than other factions.
 	var push_bias: float = 1.0
@@ -132,7 +132,7 @@ func _update_aggression_level() -> void:
 	# fighters since the last sample, strike immediately with whatever is
 	# gathered instead of waiting out the wave timer — the enemy is at its
 	# weakest right after losing a fight.
-	if GameManager.get_ai_smarts() >= 2 and ai._last_player_fighters >= 0:
+	if GameManager.get_ai_smarts(ai.team) >= 2 and ai._last_player_fighters >= 0:
 		if ai._last_player_fighters - their_fighters >= _Constants.ENEMY_COUNTERATTACK_DROP:
 			ai._combat._launch_wave_if_ready(4)
 	ai._last_player_fighters = their_fighters
@@ -140,7 +140,7 @@ func _update_aggression_level() -> void:
 	# Timing attack (smarts tier 2+): the enemy is out-economying us — strike
 	# now with whatever is gathered, before the income gap widens. When we
 	# out-economy them instead, no forced launch: keep scaling.
-	if GameManager.get_ai_smarts() >= 2 \
+	if GameManager.get_ai_smarts(ai.team) >= 2 \
 			and ai._player_income_rate > ai._ai_income_rate * _Constants.ENEMY_ECON_PRESSURE_RATIO:
 		ai._combat._launch_wave_if_ready(_Constants.ENEMY_TIMING_ATTACK_ARMY)
 
@@ -202,7 +202,7 @@ func _apply_aggression_behavior() -> void:
 ##    nearly-dead enemy base commit and never retreat. The veto gates the
 ##    relaunch afterwards, so a retreated wave re-masses instead of yo-yoing.
 func _retreat_losing_wave() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	# Total war (first-person war clock): both armies trade keeps instead of
 	# turning around every time their own is touched.
@@ -245,7 +245,7 @@ func _retreat_losing_wave() -> void:
 ## threat clears — attackers dead or fled, army out of position walking home —
 ## the gathered army strikes immediately instead of waiting out the wave timer.
 func _check_defense_counterattack() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	var building: Node2D = ai._combat._get_building()
 	if building == null:
@@ -270,7 +270,7 @@ func _check_defense_counterattack() -> void:
 ## A wave launch sweeps the raiders up (they are free IDLE/MOVE fighters), so
 ## raiding is what the army does BETWEEN waves, not instead of them.
 func _run_harassment() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	if ai._aggression_level == "defend":
 		return
@@ -296,7 +296,7 @@ func _run_harassment() -> void:
 	# fanned out a little so the squad doesn't stack on one pixel.
 	free_fighters.sort_custom(func(a: Unit, b: Unit) -> bool:
 		return a.global_position.distance_squared_to(camp) < b.global_position.distance_squared_to(camp))
-	var raid_count: int = mini(AIEliteTactics.raid_size(), free_fighters.size())
+	var raid_count: int = mini(AIEliteTactics.raid_size(ai.team), free_fighters.size())
 	var building: Node2D = ai._combat._get_building()
 	var spread: Vector2 = (building.global_position - camp).normalized() * 40.0 if building != null else Vector2(40.0, 0.0)
 	for i in range(raid_count):
@@ -313,7 +313,7 @@ func _run_harassment() -> void:
 ## when the army flips to defend, and walk drifted raiders back to the camp
 ## (idle auto-engagement legitimately chases a kill a short way off).
 func _manage_raid() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	if ai._raiders.is_empty():
 		return
@@ -387,7 +387,7 @@ func _raid_camp_point() -> Vector2:
 ## (standard miner behavior), which only sells the act. One bait at a time;
 ## a dead or released bait is replaced on the next bait tick.
 func _run_bait() -> void:
-	if GameManager.get_ai_smarts() < 2:
+	if GameManager.get_ai_smarts(ai.team) < 2:
 		return
 	if ai._aggression_level == "defend":
 		return
