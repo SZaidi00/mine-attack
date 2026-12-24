@@ -211,7 +211,7 @@ func _empty_slot(seat: int) -> Dictionary:
 func _seat_human(seat: int, peer: int, who: String, faction: Variant) -> void:
 	slots[seat] = _empty_slot(seat)
 	slots[seat].merge({"kind": "human", "peer": peer, "name": _free_name(who),
-		"faction": faction if faction in MatchSetup.FACTION_IDS else ""}, true)
+		"faction": MatchSetup.known_faction(faction)}, true)
 
 
 func _free_name(wanted: String) -> String:
@@ -257,7 +257,7 @@ func choose(seat: int, faction: String, alliance: int) -> void:
 
 
 func _choose(seat: int, faction: Variant, alliance: Variant) -> void:
-	slots[seat].faction = faction if faction in MatchSetup.FACTION_IDS else ""
+	slots[seat].faction = MatchSetup.known_faction(faction)
 	if alliance is int and alliance >= 0 and alliance < SEATS and alliance != slots[seat].alliance:
 		slots[seat].alliance = alliance
 		_unready()
@@ -347,7 +347,8 @@ func _on_choice(peer: int, said: Dictionary) -> void:
 	if seat < 0 or phase != Phase.LOBBY:
 		return
 	_choose(seat, said.get("faction"), said.get("alliance"))
-	slots[seat].ready = said.get("ready") == true
+	var ready: Variant = said.get("ready")
+	slots[seat].ready = ready is bool and ready
 	_share_lobby()
 
 
@@ -489,7 +490,8 @@ func _on_loaded(peer: int, said: Dictionary) -> void:
 	var player: Dictionary = _players[peer]
 	player.loaded = true
 	player.away = -1.0
-	var same: bool = said.get("ground") == HostSync.ground_hash(host_sync._ground_start, host_sync._trees_start)
+	var theirs: Variant = said.get("ground")
+	var same: bool = theirs is int and theirs == HostSync.ground_hash(host_sync._ground_start, host_sync._trees_start)
 	if not same:
 		push_warning("Net: guest %d generated another ground; sending it all" % peer)
 	host_sync.add_viewer(peer, player.side as GameManager.Team, same)

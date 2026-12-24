@@ -76,6 +76,11 @@ static func local_team(team: int, me: int) -> int:
 	return me if team == 0 else team
 
 
+## The faction id if it is one, else "" (random).
+static func known_faction(id: Variant) -> String:
+	return id if id is String and id in FACTION_IDS else ""
+
+
 ## False when the data cannot be a match for side `me`.
 static func is_valid(setup: Dictionary, me: int) -> bool:
 	var sides: Variant = setup.get("sides")
@@ -84,9 +89,9 @@ static func is_valid(setup: Dictionary, me: int) -> bool:
 	if not setup.get("seed") is int or not setup.get("theme") is String or not setup.get("map") is Dictionary:
 		return false
 	for side: Variant in sides:
-		if not side is Dictionary or not side.get("faction") in FACTION_IDS or not side.get("name") is String \
+		if not side is Dictionary or known_faction(side.get("faction")) == "" or not side.get("name") is String \
 				or not side.get("alliance") is int or not side.get("human") is bool \
-				or not GameManager.DIFFICULTY_MODIFIERS.has(side.get("difficulty")):
+				or not side.get("difficulty") is int or not GameManager.DIFFICULTY_MODIFIERS.has(side.difficulty):
 			return false
 	return RoundMap.from_data(setup.map) != null and int(setup.map.sides) == SEATS
 

@@ -1,6 +1,6 @@
 # Agent Guide: MineAttack
 
-MineAttack is a single-player 2D RTS built in Godot 4.7. The player controls the blue **PLAYER** team on the left; a scripted AI controls the red **ENEMY** team on the right. Win condition: destroy the enemy building before it destroys yours.
+MineAttack is an RTS built in Godot 4.7, single player or online for up to four (`scripts/net/`). The player controls the blue **PLAYER** team on the left; a scripted AI controls the red **ENEMY** team on the right. Win condition: destroy the enemy building before it destroys yours.
 
 ## Technology stack
 
@@ -34,7 +34,8 @@ mine-attack/
 ├── scripts/
 │   ├── autoload/      # constants, game_manager, economy_manager, faction_manager,
 │                      # research_manager, debug_log, audio_manager, settings_manager,
-│                      # weather_manager, ai_belief_system, match_stats
+│                      # weather_manager, ai_belief_system, match_stats (and Net, see net/)
+│   ├── net/           # online play: session, orders as data, host -> guest state
 │   ├── controllers/   # ai_controller, player_controller + helper modules
 │   ├── resources/     # unit_data.gd, faction_data.gd, map_definition.gd,
 │   │                  # units/*.tres, factions/*.tres, maps/default.tres,
@@ -468,6 +469,22 @@ Controllers are split into thin main classes plus `RefCounted` helper modules.
   - `ai_crawlers.gd` — underground crawler guard/defense/raiding on a 1s tick (smarts tier 1+). Defense: visible enemy units underground on the own half, or underground miners taking damage (the 3s incoming-DPS window catches unseen attackers), trigger miner shelter orders (`shelter_in_place` + hold at the ladder bottom, released on all-clear) while the crawler guard converges on the intruder. Both triggers are combat-only: the threat scan ignores units that can't fight (a wandering enemy miner without Brute Fight Back doesn't count), and environmental damage (cave-ins/lava) never enters `Unit._damage_log`, so rockfalls don't panic the crew. Offense (tier 2+, no home threat, wall breached, army not defending): all but one crawler raid the enemy mine — hunt visible enemy miners, else march on the enemy mine entry — pulling home when visibly outnumbered underground or wounded, with an `ENEMY_CRAWLER_RAID_INTERVAL` re-launch cooldown.
   - `ai_elite_tactics.gd` — `AIEliteTactics`: what Hard/Nightmare/Godly (smarts tiers 3/4/5) do beyond rate multipliers. Tier 3 (Hard, tactical): +`ELITE_RAID_SIZE_BONUS` mine-raid squad, harassment every `ELITE_HARASS_INTERVAL_MULT` of the base interval, storm strikes timed for the storm's end. Tier 4 (Nightmare, coordinated): focus fire weighted by `ELITE_FOCUS_PRIORITY` (casters/engineers/archers first) and pincer waves — 6+ marchers split onto flank lanes `ELITE_PINCER_LANE_ROWS` off the target row before the queued base attack. Tier 5 (Godly, relentless): `stream_reinforcements()` feeds idle home fighters (beyond a `ELITE_REINFORCE_HOME_GUARD`) into a live wave, and faction rescouting runs at `ELITE_RESCOUT_INTERVAL_MULT`. Static helpers are read by ai_smart_behaviors/ai_combat/ai_awareness; tiers below 3 keep their old behavior.
   - `ai_difficulty_smoothing.gd` — adaptive difficulty (opt-in `GameManager.adaptive_difficulty`, bidirectional rubber band): on a `SMOOTHING_EVAL_INTERVAL` tick past a `SMOOTHING_GRACE_TIME` grace, scores army (own live fighters vs the fog-honest believed enemy army), economy (the aggression tick's income-rate samples), and own base HP; a ≥ `SMOOTHING_SIGNAL_MIN`-of-3 verdict feeds a hysteresis streak that nudges `GameManager.nudge_difficulty()` one `SMOOTHING_STEP` per eval — clearly ahead eases toward easier tiers, clearly behind toughens toward harder ones. `GameManager` interpolates the numeric modifiers between adjacent tier rows (smarts lerps and rounds, passing through tier 1 between Easy and Normal).
+
+### `scripts/net/`
+
+Online play for up to four. The host simulates, guests show what their side sees; why and how: `roadmap/multiplayer/README.md`. Three rules keep it working:
+
+- **Whatever the interface orders goes through `SideOrders.give()`** as plain data (never call a unit, `EconomyManager` or a keep directly from the UI), and `SideOrders.execute()` treats it as untrusted: check types and ownership there.
+- **Anything new that decides something must do nothing on a guest** (`GameManager.is_replica`), and what a guest should see of it must be sent by `HostSync` and shown by `NetReplica`, only to sides that see it (`Unit.is_seen_by`, `fog_state_at`).
+- **"Enemy" is `not GameManager.are_allied(a, b)`**, not `a != b`; "run by an AI" is `is_ai_team(team)`; an AI's strength is `get_ai_smarts(team)`.
+
+- `net_session.gd` — autoload `Net`: room, lobby (`slots`), start, loading barrier, dropouts, stand-in AI, back to the room. `Net.in_match()` is false in single player. Raise `NetProtocol.VERSION` with every change to messages, records, map generation or unit numbers.
+- `net_link.gd` — the WebSocket to `tools/relay/relay.py`, reconnecting included. Address: `mineattack/online/relay_url` in `project.godot`, the Play Online screen, or `-- --relay=ws://...`.
+- `match_setup.gd` — who plays where; `local_team()` swaps the own side with 0, so everybody is PLAYER at home.
+- `side_orders.gd`, `entity_ids.gd` — orders, and the numbers that name units and structures in them.
+- `host_sync.gd`, `unit_record.gd` / `net_replica.gd`, `unit_replica.gd` — the state on its way out / on a guest's screen. Structures, keeps, weather and lava have a `show_state()` for it.
+- UI: `scripts/ui/online_lobby.gd`, `net_overlay.gd`. Do not keep a lambda in a static variable: it outlives its node and corrupts memory at exit.
+- Tests: `tools/net_test/run.py` (whole matches between separate processes), `tools/relay/test_relay.py`, GUT `test_online_*` and `test_net_*`.
 
 ### `scripts/first_person/`
 

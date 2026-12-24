@@ -136,7 +136,8 @@ static func _order_unit(unit: Unit, team: GameManager.Team, order: Dictionary, i
 
 ## Carries a context order out now, or appends it to the unit's waypoints.
 static func _go(unit: Unit, step: Dictionary, order: Dictionary) -> bool:
-	if order.get("queue", false) == true:
+	var queued: Variant = order.get("queue")
+	if queued is bool and queued:
 		if unit.get_order_queue().size() < MAX_QUEUED_ORDERS:
 			unit.queue_order(step)
 		return true

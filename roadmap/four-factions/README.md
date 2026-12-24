@@ -13,8 +13,7 @@ new faction, Wild, that lives off the forests. It builds on
 4. **Balance**: 1v1, three sides, four sides.
 5. **Performance** on a real Mac, 300 units on the field plus one player on foot.
 
-People playing against each other is not part of this. It needs networking, and
-much of the game assumes one human on the blue side.
+People playing against each other on this map: [online play](../multiplayer/README.md).
 
 ## The map
 

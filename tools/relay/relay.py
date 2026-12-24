@@ -221,7 +221,9 @@ class Relay:
         writer.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
                      b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
         address = (writer.get_extra_info("peername") or ("?",))[0]
-        if self.trust_proxy and fields.get("x-forwarded-for"):
+        if self.trust_proxy and fields.get("fly-client-ip"):
+            address = fields["fly-client-ip"]
+        elif self.trust_proxy and fields.get("x-forwarded-for"):
             # The last entry is the one our own proxy added; earlier ones are
             # whatever the caller claimed.
             address = fields["x-forwarded-for"].split(",")[-1].strip()

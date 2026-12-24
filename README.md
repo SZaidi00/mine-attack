@@ -111,6 +111,10 @@ Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders f
 | **-** and **=** | Mouse sensitivity |
 | **Esc** | Pause |
 
+## Playing online
+
+Up to four people, as allies or against each other, with AI commanders in free seats: **Play Online** in the menu. One hosts and passes on the room key. It needs a small room server; to try it with two windows on one machine run `python3 tools/relay/relay.py` first. Details and hosting: [roadmap/multiplayer](roadmap/multiplayer/README.md).
+
 ## Playing the game
 
 - Train units from the bottom bar and watch production in the queue panel on the right.
