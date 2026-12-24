@@ -47,6 +47,8 @@ var _radio_tick: float = 0.0
 var _seen_waves: Dictionary = {}
 var _keep_alerts: Dictionary = {}
 var _keep_hit_said_at: float = -999.0
+var _front_frame: int = -1
+var _front_point: Vector2 = Vector2.INF
 
 
 func _ready() -> void:
@@ -435,7 +437,16 @@ func _enemy_wave_in_sight(team: GameManager.Team) -> bool:
 
 ## The liveliest spot on the surface, for the spectator camera and the
 ## "front" marker: halfway between the closest pair of opposing fighters.
+## Asked more than once a frame, so the answer is kept until the next one.
 func front_point() -> Vector2:
+	var frame: int = Engine.get_process_frames()
+	if frame != _front_frame:
+		_front_frame = frame
+		_front_point = _find_front_point()
+	return _front_point
+
+
+func _find_front_point() -> Vector2:
 	var best := Vector2.INF
 	var best_d: float = INF
 	var ours: Array = []

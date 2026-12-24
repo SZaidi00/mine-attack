@@ -312,19 +312,23 @@ func _pick_splash_target(max_dist: float) -> Unit:
 ## Nearest enemy melee fighter (attack_range <= 35) within max_dist on the
 ## same layer. Ranged units kite away from it even while shooting something
 ## else, so melee never closes for free.
+## Every ranged unit in a fight asks this every frame, so it only looks at the
+## squares around itself (melee fighters walk: their feet are their aim point).
 func _nearest_melee_threat(max_dist: float) -> Unit:
 	var best: Unit = null
 	var best_d2: float = max_dist * max_dist
-	var my_x: float = unit.global_position.x
-	for u in Unit.foes(unit.get_tree(), unit.team):
-		if absf(u.global_position.x - my_x) > max_dist or u._state == Unit.State.DEAD:
+	var my_pos: Vector2 = unit.get_combat_position()
+	# A little wider than the reach: neighbours moved since the frame began.
+	for u: Unit in UnitCrowd.near(unit.get_tree(), my_pos, max_dist + 6.0):
+		if u.team == unit.team:
+			continue
+		# The cheap question first: most of the crowd is not this close.
+		var d2: float = my_pos.distance_squared_to(u.get_combat_position())
+		if d2 > best_d2 or u._state == Unit.State.DEAD:
 			continue
 		if not u.data.is_fighter or u.data.attack_range > 35.0:
 			continue
 		if u.is_underground != unit.is_underground:
-			continue
-		var d2: float = unit.combat_distance_squared_to(u)
-		if d2 > best_d2:
 			continue
 		# Fog of War: unseen melee cannot be kited (it also cannot be fought).
 		if not u.is_seen_by(unit.team):
