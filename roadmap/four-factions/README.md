@@ -80,3 +80,25 @@ engineers, crawlers and pigeons still look the same for everyone.
 - Three sides: every faction and mine wins 25-42% (an even share is 33%).
 - Four sides: every faction and mine wins 17-33% (an even share is 25%).
 - No match hits the time limit.
+
+### Results
+
+AI matches with Arcane's swordsmen at normal health (they had 10% less) and its
+wizards 5% below normal (they had 10% less). No match hit the time limit.
+
+| Wins | 1v1, before | Three sides, before | Three sides, now | Four sides, before | Four sides, now |
+|---|---|---|---|---|---|
+| Arcane | 42% | 23% | 33% | 29% | 27% |
+| Brute | 64% | 41% | 36% | 24% | 24% |
+| Industrial | 39% | 33% | 39% | 29% | 30% |
+| Wild | 56% | 37% | 26% | 18% | 19% |
+| Matches | 72 | 120 | 120 | 120 | 120 |
+
+- In 1v1, Arcane now wins 58% (21 of 36). The pairings without it did not change.
+- Four sides with the new health: every faction is inside the 17-33% goal. With
+  120 matches each figure is accurate to about 8 points either way, so Wild at
+  19% is not proven to be above 17%. These matches ran with the 100-unit limit
+  and speed-ups of `feat/four-sides-100-units` merged in; no side had more than
+  27 fighters at once, so the limit itself hardly matters here.
+- Three sides: Arcane reached the last two as often as the others and then lost
+  to Wild (9 of 36) and Industrial (11 of 32). 10% more gold did not help it.
