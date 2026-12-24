@@ -68,7 +68,7 @@ home routers, people dropping out and coming back.
 |---|---|---|---|
 | Fog | Holds: a guest never receives what it cannot see | Holds for everybody, the host too | Broken by design: every machine knows everything |
 | Needs | Nothing new in the rules | The same, plus a machine that runs a whole match per room | Identical results on every machine, bit for bit |
-| Data | Measured below: 1 to 18 kB/s per guest | The same | Least: only orders |
+| Data | Measured below: 1 to 19 kB/s per guest | The same | Least: only orders |
 | Dropping out, coming back | Send the current state, done | The same | Replay the whole match, or build a state transfer anyway |
 | Cost | A tiny server | One CPU core per match | A tiny server |
 | Weak spot | The host has no delay and could cheat; the match ends with the host | Hosting costs and upkeep | One rounding difference and the match falls apart |
@@ -123,7 +123,7 @@ never reach it. The host's machine knows everything.
 | | |
 |---|---|
 | Quiet match, 2 to 4 players | 1 to 2 kB/s per guest |
-| 400 fighters around the crater, 4 players | up to 18 kB/s per guest, so about 55 kB/s up for the host |
+| 400 fighters around the crater, 4 players | up to 19 kB/s per guest, so about 57 kB/s up for the host |
 | Host's extra work | up to 6.4 ms in one frame in that battle, about 1 ms in a quiet match |
 | An hour of play for four | well under 200 MB through the server |
 

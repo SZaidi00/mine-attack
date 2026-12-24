@@ -117,6 +117,11 @@ class Test:
             truth = min(truths, key=lambda entry: abs(entry[0] - t))
             if abs(truth[0] - t) > 0.8:
                 continue
+            # A storm cuts sight to a quarter: half a second apart, the moment it
+            # starts or ends cannot be compared.
+            before = [entry for entry in truths if entry[0] < truth[0]]
+            if before and before[-1][1]["weather"][0] != truth[1]["weather"][0]:
+                continue
             truth = truth[1]
             samples += 1
             there, seen = set(truth["units"]), set(screen["units"])
@@ -184,6 +189,19 @@ def battle(test):
                                                            [line["all_units"] for line in host.said("all_units")]))
 
 
+def long(test):
+    """Four minutes with storms, lava, the volcano and attacks, two people and two AI."""
+    host, guest = test.room(1, "--faction=industrial", "--ai=2:2:2,3:2:3", "--seconds=240", "--speed=5", "--attack-at=130",
+                            guest_arguments=[("--faction=brute", "--seconds=235", "--attack-at=110")])
+    test.finish(150)
+    test.compare(host, guest)
+    for i, name in enumerate(("snowstorm", "volcano", "lava")):
+        there = {round(l["t"] / 5) for l in host.said("views") if l["views"]["0"]["weather"][i]}
+        seen = {round(l["t"] / 5) for l in guest.said("views") if l["views"]["1"]["weather"][i]}
+        test.facts.append(f"{name}: host {len(there)}, guest {len(seen)} moments")
+        test.check(there and len({t for t in there if t < 47} ^ seen) <= 3, f"{name} at the host {sorted(there)}, at the guest {sorted(seen)}")
+
+
 def wrong_key(test):
     """A wrong key, then a full room."""
     lost = test.start("Lost", "--role=guest", "--key=QQQQQ")
@@ -218,7 +236,7 @@ def ai_slots(test):
         for line in player.said("views")[2:]:
             view = line["views"][str(player.said("go")[0]["side"])]
             test.check(any(u[1] == other for u in view["units"].values()), f"{player.name} does not see its ally")
-    last = [line for line in host.said("views") if line["t"] < 70][-1]["views"]  # before anybody leaves
+    last = [line for line in host.said("views") if line["t"] < 58][-1]["views"]  # Bo leaves at 60
     test.check([last[s]["smarts"] for s in "23"] == [0, 4] and [last[s]["ai"] for s in "0123"] == [False, False, True, True],
                "the commanders do not play at their own difficulty")
     test.facts.append("gold dug by the easy AI %d, by the nightmare AI %d" % (last["2"]["mined"], last["3"]["mined"]))
@@ -296,7 +314,7 @@ def host_leaves(test):
     test.finish(30)
 
 
-SCENARIOS = {f.__name__: f for f in (two, four, battle, wrong_key, ai_slots, allies_win, fallen, drop_and_return, takeover,
+SCENARIOS = {f.__name__: f for f in (two, four, battle, long, wrong_key, ai_slots, allies_win, fallen, drop_and_return, takeover,
                                      host_drops, host_leaves)}
 
 

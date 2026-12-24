@@ -267,6 +267,7 @@ func _view(team: GameManager.Team) -> Dictionary:
 	for keep: Node2D in get_tree().get_nodes_in_group("buildings"):
 		keeps[str(MatchSetup.local_team(int(keep.get("team")), Net.me))] = keep.get("_hp")
 	return {"units": units, "structures": structures, "lit": lit, "ground": ground, "keeps": keeps,
+		"weather": [WeatherManager.is_snowstorm_active(), WeatherManager.is_volcano_active(), grid.is_lava_active()],
 		"trees": grid.forest.trees.size(), "coin": EconomyManager.get_coin(team), "timber": EconomyManager.get_timber(team),
 		"pop": EconomyManager.get_population(team), "queue": SideOrders.keep_of(get_tree(), team).call("get_queue").size() \
 			if SideOrders.keep_of(get_tree(), team) != null else -1,
