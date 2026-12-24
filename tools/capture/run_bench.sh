@@ -7,8 +7,9 @@
 #   tools/capture/run_bench.sh [OUT_DIR]
 #
 # round_walk and four_walk are the full load tests: three or four armies of 100
-# (the unit limit) fight around the crater while a first-person player circles
-# through them. four_walk_75 is the same with the earlier limit, to compare.
+# fight around the crater while a first-person player circles through them.
+# four_walk_75 has the four-sided unit limit (75). About 6 in 10 of these units
+# are fighters: an army of fighters only is heavier than any of these runs.
 # round_play and four_play are the same with you at the controls; they run only
 # when named in RUNS.
 #
