@@ -12,6 +12,7 @@ const CELL: float = 48.0
 const COUNT_FRAMES: int = 6
 
 static var _squares: Dictionary = {}  # Vector2i -> Array of Unit
+static var _melee_foes: Dictionary = {}  # side -> the same, only its melee enemies
 static var _frame: int = -1
 static var _source: Array = []
 static var _counts: Dictionary = {}  # target, shooter's team, radius -> (count, last frame)
@@ -30,6 +31,20 @@ static var _exposed_source: Dictionary = {}  # team -> the foes it was made from
 ## no particular order. Read-only.
 static func near(tree: SceneTree, pos: Vector2, radius: float) -> Array:
 	_refresh(tree)
+	return _in_squares(_squares, pos, radius)
+
+
+## near(), but only enemies of `side` who have to walk up to their target. Every
+## ranged unit asks for them every frame, and most of its neighbours are not.
+static func near_melee_foes(tree: SceneTree, side: GameManager.Team, pos: Vector2, radius: float) -> Array:
+	_refresh(tree)
+	if not _melee_foes.has(side):
+		_melee_foes[side] = _sort_into_squares(Unit.foes(tree, side).filter(func(u: Unit) -> bool:
+			return u.data.is_fighter and u.data.attack_range <= 35.0))
+	return _in_squares(_melee_foes[side], pos, radius)
+
+
+static func _in_squares(squares: Dictionary, pos: Vector2, radius: float) -> Array:
 	var x0: int = floori((pos.x - radius) / CELL)
 	var x1: int = floori((pos.x + radius) / CELL)
 	var y0: int = floori((pos.y - radius) / CELL)
@@ -37,7 +52,7 @@ static func near(tree: SceneTree, pos: Vector2, radius: float) -> Array:
 	var found: Array = []
 	for x in range(x0, x1 + 1):
 		for y in range(y0, y1 + 1):
-			var square: Variant = _squares.get(Vector2i(x, y))
+			var square: Variant = squares.get(Vector2i(x, y))
 			if square != null:
 				found.append_array(square)
 	return found
@@ -97,12 +112,18 @@ static func _refresh(tree: SceneTree) -> void:
 		return
 	_frame = frame
 	_source = units
-	_squares.clear()
+	_melee_foes.clear()
+	_squares = _sort_into_squares(units)
+
+
+static func _sort_into_squares(units: Array) -> Dictionary:
+	var squares: Dictionary = {}
 	for u: Unit in units:
 		var at: Vector2 = u.global_position
 		var key := Vector2i(floori(at.x / CELL), floori(at.y / CELL))
-		var square: Variant = _squares.get(key)
+		var square: Variant = squares.get(key)
 		if square == null:
-			_squares[key] = [u]
+			squares[key] = [u]
 		else:
 			square.append(u)
+	return squares

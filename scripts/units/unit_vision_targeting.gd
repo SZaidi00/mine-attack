@@ -314,14 +314,10 @@ func _nearest_melee_threat(max_dist: float) -> Unit:
 	var best_d2: float = max_dist * max_dist
 	var my_pos: Vector2 = unit.get_combat_position()
 	# A little wider than the reach: neighbours moved since the frame began.
-	for u: Unit in UnitCrowd.near(unit.get_tree(), my_pos, max_dist + 6.0):
-		if u.team == unit.team:
-			continue
+	for u: Unit in UnitCrowd.near_melee_foes(unit.get_tree(), unit.team, my_pos, max_dist + 6.0):
 		# The cheap question first: most of the crowd is not this close.
-		var d2: float = my_pos.distance_squared_to(u.get_combat_position())
+		var d2: float = my_pos.distance_squared_to(u.global_position)
 		if d2 > best_d2 or u._state == Unit.State.DEAD:
-			continue
-		if not u.data.is_fighter or u.data.attack_range > 35.0:
 			continue
 		if u.is_underground != unit.is_underground:
 			continue

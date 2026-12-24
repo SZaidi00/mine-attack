@@ -8,7 +8,7 @@ const DEBUG_SEED: int = 12345
 const STARTING_COIN: int = 500
 const STARTING_MINERS: int = 2
 const MAX_UNITS: int = 100
-const MAX_UNITS_FOUR_SIDES: int = 75  # four armies of 100 fighters run at 22-25 fps on an M4 Air
+const MAX_UNITS_FOUR_SIDES: int = 75  # four armies of 100 fighters run at about 26 fps on an M4 Air
 # The training queue is uncapped — limited only by coin and population.
 # Welfare trickle (EconomyManager): a team with zero living miners and not
 # enough coin to buy one gains WELFARE_COIN every WELFARE_INTERVAL seconds of

@@ -30,8 +30,8 @@ and four mines side by side underground with a tunnel that joins the outer two.
 - The board is a little larger (147 by 116 cells on the surface, up from 133 by
   104), each mine a little narrower (32 columns, down from 39).
 - A side may have 75 units, not 100 (`Constants.MAX_UNITS_FOUR_SIDES`), so 300 in
-  total. On an M4 MacBook Air four full armies of fighters run at 32-33 fps with
-  75 a side and at 22-25 fps with 100. To be raised if performance allows.
+  total. On an M4 MacBook Air four full armies of fighters run at about 41 fps
+  with 75 a side, 32 with 87 and 26 with 100. To be raised if performance allows.
 
 ## Wild
 
