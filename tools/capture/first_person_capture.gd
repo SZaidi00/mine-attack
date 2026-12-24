@@ -8,7 +8,7 @@ extends Node
 ## Each scene stages the avatar through the director's own API, so a shot that
 ## looks wrong is a game problem and not a staging one.
 
-const SCENES: Array[String] = ["keep", "armory", "mine", "dig", "soldier", "archer", "wizard", "dragon", "front", "down", "menu_pause", "crater"]
+const SCENES: Array[String] = ["keep", "armory", "gear", "mine", "dig", "soldier", "archer", "wizard", "dragon", "front", "down", "menu_pause", "crater"]
 
 var _out: String = "/tmp/shots"
 var _only: PackedStringArray = []
@@ -134,6 +134,22 @@ func _shot_armory() -> void:
 	await _wait(0.4)
 	await _snap("03_armory")
 	_view.set_armory_open(false)
+
+
+## The armory for a soldier, then the sword at levels 1 to 3.
+func _shot_gear() -> void:
+	_wear("swordsman", _director.keep_spawn_point())
+	_director.earn(500)
+	_look_at(_director.mine_entry().global_position)
+	_view.set_armory_open(true)
+	await _wait(0.6)
+	await _snap("gear_armory")
+	_view.set_armory_open(false)
+	for level in range(1, 4):
+		if level > 1:
+			_director.buy_gear("weapon")
+		await _wait(0.5)
+		await _snap("gear_sword_%d" % level)
 
 
 func _shot_mine() -> void:

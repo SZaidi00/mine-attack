@@ -48,6 +48,7 @@ func before_each() -> void:
 	_director.purse = 0
 	_director.pick_level = 1
 	_director.owned = { "miner": true }
+	_director.gear = {}
 	_director.respawn_left = 0.0
 	_director._miner_deaths_in_a_row = 0
 	GameManager.war_level = 0
@@ -263,6 +264,70 @@ func test_better_pick() -> void:
 	assert_eq(_director.avatar.unit.data.carry_capacity, Constants.FP_PICK_CARRY[2])
 	assert_eq(_director.avatar.unit.data.miner_level, 2, "digs the next layer")
 	assert_false(_director.buy_pick(), "level 3 costs more")
+
+
+func test_better_sword_hits_harder() -> void:
+	var b := _wear("swordsman", _director.keep_spawn_point())
+	var before: int = b._hit_damage()
+	_director.earn(Constants.FP_GEAR.swordsman.price[2] + 3)
+	assert_true(_director.buy_gear("weapon"))
+	assert_eq(_director.purse, 3)
+	assert_eq(b._hit_damage(), roundi(before * Constants.FP_GEAR_MULT[2]))
+	assert_false(_director.buy_gear("weapon"), "level 3 costs more")
+	assert_string_contains(_notices[0], "more coins needed")
+	_director.earn(Constants.FP_GEAR.swordsman.price[3])
+	assert_true(_director.buy_gear("weapon"))
+	assert_eq(_director.next_gear_price("weapon"), 0, "three levels")
+	assert_false(_director.buy_gear("weapon"))
+	var foe := _foe("swordsman", b.unit.global_position + Vector2(20, 0))
+	b.facing = Vector2.RIGHT
+	var hp: int = foe.hp
+	b._strike(foe)
+	assert_eq(hp - foe.hp, roundi(before * Constants.FP_GEAR_MULT[3]), "and the enemy feels it")
+	foe.free()
+
+
+func test_better_armor_adds_health_but_does_not_heal() -> void:
+	var b := _wear("swordsman", _director.keep_spawn_point())
+	var full: int = b.unit.data.max_hp
+	b.unit.hp = 100
+	_director.earn(Constants.FP_GEAR.swordsman.price[2])
+	assert_true(_director.buy_gear("armor"))
+	var better: int = roundi(full * Constants.FP_GEAR_MULT[2])
+	assert_eq(b.unit.data.max_hp, better)
+	assert_eq(b.unit.hp, 100 + better - full, "only what the armor brings")
+
+
+func test_gear_belongs_to_a_class_and_outlives_it() -> void:
+	_director.earn(5000)
+	_director.choose_class("swordsman")
+	_director.buy_gear("weapon")
+	_director.buy_gear("armor")
+	_director.choose_class("archer")
+	assert_eq(_director.avatar.weapon_level, 1, "a sword does not help an archer")
+	assert_eq(_director.avatar.unit.data.max_hp, int(Constants.FP_CLASSES.archer.hp))
+	_director.owned.erase("swordsman")  # died as a soldier
+	assert_true(_director.choose_class("swordsman"))
+	assert_eq(_director.avatar.weapon_level, 2, "bought back with its gear")
+	assert_eq(_director.avatar.unit.data.max_hp, roundi(Constants.FP_CLASSES.swordsman.hp * Constants.FP_GEAR_MULT[2]))
+
+
+func test_miner_buys_armor_and_uses_the_pick_as_weapon() -> void:
+	_director.earn(1000)
+	assert_eq(_director.next_gear_price("weapon"), 0)
+	assert_false(_director.buy_gear("weapon"))
+	assert_true(_director.buy_gear("armor"))
+	assert_gt(_director.avatar.unit.data.max_hp, int(Constants.FP_CLASSES.miner.hp))
+	assert_true(_director.buy_pick())
+	assert_gt(_director.avatar.unit.data.max_hp, int(Constants.FP_CLASSES.miner.hp), "a new pick keeps the coat")
+
+
+func test_gear_needs_the_keep() -> void:
+	var b := _wear("swordsman", _open_ground())
+	_director.earn(1000)
+	assert_false(_director.buy_gear("armor"))
+	assert_eq(_director.purse, 1000)
+	assert_eq(b.unit.data.max_hp, int(Constants.FP_CLASSES.swordsman.hp))
 
 
 # ---------- Fighting ----------

@@ -16,10 +16,13 @@ extends Node
 ##     and miner for free at your keep, until you die while wearing it.
 ##   * Dying as a miner costs time instead: a respawn wait that grows with
 ##     every miner death in a row.
+##   * Better weapons and armor belong to a class (soldier, archer...) and stay
+##     bought: lose the class, buy it back, and its gear is still there.
 ##   * Banked coin is never lost. Coin in the pack drops where you fell.
 
 signal avatar_changed(controller: AvatarController)  # new body (spawn, class change)
 signal avatar_died(class_id: String, wait: float)
+signal gear_changed(controller: AvatarController)
 signal purse_changed(coin: int, delta: int, reason: String)
 signal radio(text: String, urgent: bool)
 signal notice(text: String)
@@ -33,6 +36,8 @@ var avatar: AvatarController
 var purse: int = 0
 var owned: Dictionary = { "miner": true }
 var pick_level: int = 1
+## Class id -> { "weapon": level, "armor": level }; level 1 when missing.
+var gear: Dictionary = {}
 var respawn_left: float = 0.0
 ## Career totals for the results screen.
 var earned: int = 0
@@ -311,6 +316,43 @@ func buy_pick() -> bool:
 	return true
 
 
+func gear_level(id: String, kind: String) -> int:
+	return int(gear.get(id, {}).get(kind, 1))
+
+
+## What the next level of the worn class's "weapon" or "armor" costs, 0 when
+## there is none.
+func next_gear_price(kind: String) -> int:
+	if avatar == null or not Constants.FP_GEAR[avatar.class_id].has(kind):
+		return 0
+	var prices: Array = Constants.FP_GEAR[avatar.class_id].price
+	var next: int = gear_level(avatar.class_id, kind) + 1
+	return prices[next] if next < prices.size() else 0
+
+
+## Buy the next weapon or armor for the class the player is wearing.
+func buy_gear(kind: String) -> bool:
+	var price := next_gear_price(kind)
+	if price <= 0:
+		return false
+	var problem := armory_problem()
+	if problem == "" and purse < price:
+		problem = "%d more coins needed" % (price - purse)
+	if problem != "":
+		notice.emit(problem)
+		return false
+	var id: String = avatar.class_id
+	var level: int = gear_level(id, kind) + 1
+	if not gear.has(id):
+		gear[id] = {}
+	gear[id][kind] = level
+	_spend(price, "Level %d %s" % [level, Constants.FP_GEAR[id][kind]])
+	avatar.wear_gear(gear[id])
+	AudioManager.play("coin", avatar.unit.global_position)
+	gear_changed.emit(avatar)
+	return true
+
+
 # ---------- Body ----------
 
 func spawn_avatar(id: String, at: Vector2, health: float = 1.0) -> void:
@@ -322,7 +364,7 @@ func spawn_avatar(id: String, at: Vector2, health: float = 1.0) -> void:
 		if entry != null and entry.global_position.distance_to(at) > 1.0:
 			facing = at.direction_to(entry.global_position)
 	var unit: Unit = _UNIT_SCENE.instantiate()
-	unit.data = AvatarController.build_data(id, pick_level)
+	unit.data = AvatarController.build_data(id, pick_level, gear.get(id, {}))
 	unit.team = GameManager.Team.PLAYER
 	unit.avatar = true
 	unit.position = at
@@ -330,7 +372,7 @@ func spawn_avatar(id: String, at: Vector2, health: float = 1.0) -> void:
 	unit.hp = maxi(1, roundi(unit.data.max_hp * health))
 	unit.died.connect(_on_avatar_died)
 	avatar = AvatarController.new()
-	avatar.setup(unit, id, pick_level)
+	avatar.setup(unit, id, pick_level, gear.get(id, {}))
 	avatar.facing = facing
 	avatar.bounty_earned.connect(earn)
 	avatar.notice.connect(func(text: String) -> void: notice.emit(text))
