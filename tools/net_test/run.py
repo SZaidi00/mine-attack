@@ -87,7 +87,13 @@ class Test:
         key = host.wait_for("key")
         names = ["Bo", "Cy", "Di"][:guests]
         extra = list(guest_arguments) + [()] * (guests - len(guest_arguments))
-        return [host] + [self.start(n, "--role=guest", f"--key={key}", *extra[i]) for i, n in enumerate(names)]
+        guests = []
+        for i, name in enumerate(names):  # one after the other: seats go by who comes first
+            guests.append(self.start(name, "--role=guest", f"--key={key}", *extra[i]))
+            end = time.time() + 40
+            while time.time() < end and f"{name} joined" not in host.notices():
+                time.sleep(0.05)
+        return [host] + guests
 
     def check(self, fact, text):
         if not fact:
