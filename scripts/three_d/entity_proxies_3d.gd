@@ -15,6 +15,8 @@ const RECONCILE_INTERVAL: float = 0.2
 ## With more units than this on screen, each is posed every other frame (limbs,
 ## facing, wings). Bodies still move every frame.
 const CROWD_SIZE: int = 100
+## Units outside the view follow the sim every this many frames.
+const OFF_SCREEN_FRAMES: int = 4
 ## How far outside the view a unit still counts as on screen (world units).
 const SCREEN_MARGIN: float = 1.0
 const STRUCTURE_GROUPS: Array[StringName] = [
@@ -34,6 +36,7 @@ var _structure_proxy_ids: Dictionary = {}  # structure instance id -> proxy
 var _reconcile_accum := 0.0
 var _underground_view := false
 var _posed_last_frame: int = 0
+var _frame: int = 0
 var _pose_turn := false
 
 
@@ -81,11 +84,17 @@ func _process(delta: float) -> void:
 	var crowd: bool = _posed_last_frame > CROWD_SIZE
 	_posed_last_frame = 0
 	_pose_turn = not _pose_turn
+	_frame += 1
 	for i in range(_unit_proxies.size()):
 		var p: UnitProxy3D = _unit_proxies[i]
 		if p.dead:
 			continue
 		var pose: bool = _on_screen(frustum, p.global_position)
+		# Nobody sees this one: every few frames is enough to notice it walk in
+		# (the margin around the view is wider than a unit gets in that time).
+		if not pose and p.visible and (i + _frame) % OFF_SCREEN_FRAMES != 0:
+			p._unposed_time += delta
+			continue
 		if pose and p.visible:
 			_posed_last_frame += 1
 		if crowd and (i % 2 == 0) != _pose_turn:

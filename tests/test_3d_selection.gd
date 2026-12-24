@@ -194,13 +194,42 @@ func test_damage_popup_branches_to_3d_under_the_shell() -> void:
 		return
 	get_tree().current_scene = _shell
 	(units[0] as Unit)._combat._spawn_damage_popup(5)
-	var found := false
-	for child in _shell.get_node("World3D/Effects3D").get_children():
-		if child is DamagePopup3D:
-			found = true
-			break
 	get_tree().current_scene = _main
-	assert_true(found, "3D damage popup spawned under the shell's Effects3D")
+	var popups := _shell.get_node_or_null("World3D/Effects3D/DamagePopups") as DamagePopup3D
+	assert_not_null(popups, "3D damage popup spawned under the shell's Effects3D")
+	assert_true(popups._texts.has("-5"))
+
+
+func test_damage_popups_share_one_node_and_expire() -> void:
+	var popups := DamagePopup3D.new()
+	add_child_autofree(popups)
+	popups._grid = null
+	popups.set_process(false)
+	popups.show_text(Vector2(10, 20), "-12", Color.RED)
+	popups._process(0.5)
+	popups.show_text(Vector2(10, 20), "-12", Color.ORANGE, true)
+	popups.show_text(Vector2(30, 20), "-12", Color.RED)
+	assert_eq(popups.live_count(), 3)
+	assert_eq(popups._rects.size(), 2, "a text is written once per size")
+	assert_gt(popups._fill.get_used_rect().size.x, 10, "the letters are in the atlas")
+	assert_gt(popups._outline.get_used_rect().size.x, popups._fill.get_used_rect().size.x)
+	popups._process(0.6)
+	assert_eq(popups.live_count(), 2, "the oldest had its second")
+	popups._process(0.6)
+	assert_eq(popups.live_count(), 0)
+	for i in range(DamagePopup3D.CAPACITY + 5):
+		popups.show_text(Vector2.ZERO, str(i % 7), Color.RED)
+	assert_eq(popups.live_count(), DamagePopup3D.CAPACITY, "the oldest make room")
+
+
+func test_damage_popups_survive_a_full_atlas() -> void:
+	var popups := DamagePopup3D.new()
+	add_child_autofree(popups)
+	popups._grid = null
+	for i in range(700):
+		popups.show_text(Vector2.ZERO, "-%d" % (i + 1000), Color.RED)
+		var rect: Rect2i = popups._rects[["-%d" % (i + 1000), DamagePopup3D.FONT_SIZE]]
+		assert_true(Rect2i(0, 0, 1024, 1024).encloses(rect))
 
 
 func test_range_disc_scales_fill_and_outline() -> void:
