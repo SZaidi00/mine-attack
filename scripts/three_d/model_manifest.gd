@@ -29,6 +29,8 @@
 ## - skeletal_role/clips/loops: role and required in-place clip aliases.
 ## - palette: optional shader path, source material names, and garment UV
 ##   rectangles for team/accent colors without tinting the whole atlas.
+##   "glow_regions" (lamp, magic, eyes) give off light; "shared": one material
+##   per side and model instead of one per unit.
 ## - yaw: optional forward-facing correction in radians (defaults to zero).
 ##
 ## Starter-set note (R4): every starter GLB ships exactly ONE material named

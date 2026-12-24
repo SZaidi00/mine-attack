@@ -405,7 +405,11 @@ func _spawn_stress_units() -> void:
 			break
 		var cell: Vector2i = team_cells[i % team_cells.size()]
 		var unit: Unit = scene.instantiate()
-		unit.data = load("res://scripts/resources/units/%s.tres" % UNIT_IDS[type_idx % UNIT_IDS.size()]).duplicate(true)
+		var id: String = UNIT_IDS[type_idx % UNIT_IDS.size()]
+		# Crawlers live underground; around the crater the faction's own unit takes their place.
+		if around_crater and id == "crawler":
+			id = FactionManager.get_signature_unit(team)
+		unit.data = load("res://scripts/resources/units/%s.tres" % id).duplicate(true)
 		type_idx += 1
 		unit.team = team
 		unit.is_underground = false

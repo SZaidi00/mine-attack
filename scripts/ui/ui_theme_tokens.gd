@@ -125,7 +125,7 @@ static func team_text_color(team: int) -> Color:
 static func rival_name(team: int) -> String:
 	if GameManager.teams.size() < 3:
 		return "Enemy"
-	if FactionManager.is_faction_identified(team):
+	if FactionManager.is_faction_identified(team) and FactionManager.get_faction(team) != null:
 		return FactionManager.get_faction(team).faction_name
 	if SettingsManager.get_colorblind():
 		return ["Blue", "Orange", "Yellow", "Pink"][team]

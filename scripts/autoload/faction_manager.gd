@@ -122,9 +122,9 @@ func get_structure_limit(team: GameManager.Team, kind: String) -> int:
 	return 0
 
 
-## Hidden information: a side's faction is only revealed by scouting (a unit
-## getting within IDENTIFY_RANGE_CELLS of its keep), and only to the side that
-## scouted. Without `by`, the answer is the human's view: does the player know
+## Hidden information: a side's faction is only revealed by seeing one of its
+## units or getting within IDENTIFY_RANGE_CELLS of its keep, and only to the side
+## that did. Without `by`, the answer is the human's view: does the player know
 ## `team`, or for the player's own side, does anybody.
 func is_faction_identified(team: GameManager.Team, by: int = ANYBODY) -> bool:
 	var known_to: Dictionary = _identified[team]

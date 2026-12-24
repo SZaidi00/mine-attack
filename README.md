@@ -138,7 +138,7 @@ The central wall separating the two mines can be broken by miners on either side
 ## Game concepts
 
 ### Factions
-Before each match you pick one of four factions; the enemy's faction is a hidden random pick, revealed only when one of your units gets close enough to the enemy building to identify it. Each faction grants passive stat modifiers and activates a set of unit abilities:
+Before each match you pick one of four factions; the enemy's faction is a hidden random pick, revealed when you first see one of its units. Miners, swordsmen, wizards and dragons look different in every faction. Each faction grants passive stat modifiers and activates a set of unit abilities:
 
 - **Arcane**: magic-focused — stronger wizards, **Rune Blade** first-strike bonus, **Blink**, **Arcane Shot**, **Mana Burn**, **Miner Reveal**.
 - **Brute**: raw combat power — tankier swordsmen, **Berserk** rage, **Heavy Bolt**, **Fortify**, **Miner Fight Back**, **Dragon Crush**.

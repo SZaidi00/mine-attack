@@ -50,6 +50,9 @@ const TIPS: Dictionary = {
 
 
 static func icon(id: String) -> Texture2D:
+	var faction: FactionData = FactionManager.get_faction(PLAYER)
+	if faction != null and faction.unit_icons.has(id):
+		return faction.unit_icons[id]
 	return ICONS[id] if ICONS.has(id) else HUDMenus.pigeon_icon()
 
 
@@ -139,7 +142,10 @@ static func facts(id: String) -> VBoxContainer:
 	var s: Dictionary = stats(id)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
+	var faction: FactionData = FactionManager.get_faction(PLAYER)
 	var title: String = id.capitalize()
+	if faction != null and faction.unit_names.has(id):
+		title = "%s (%s)" % [faction.unit_names[id], title]
 	if id == "miner":
 		title += "  ·  Level %d" % EconomyManager.get_miner_level(PLAYER)
 	elif Constants.FIGHTER_UPGRADES.has(id):
@@ -162,7 +168,6 @@ static func facts(id: String) -> VBoxContainer:
 	for row: Array in rows:
 		grid.add_child(_label(row[0], Tokens.COLOR_TEXT_DIM, Tokens.FONT_SIZE_SMALL))
 		grid.add_child(_label(row[1], Tokens.COLOR_TEXT_PRIMARY, Tokens.FONT_SIZE_SMALL))
-	var faction: FactionData = FactionManager.get_faction(PLAYER)
 	var special: String = faction.unit_notes.get(id, "") if faction != null else ""
 	for line: String in [ROLES.get(id, ""), TIPS.get(id, ""), special]:
 		if line != "":

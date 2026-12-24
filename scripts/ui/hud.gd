@@ -11,11 +11,7 @@ const MatchGraph = preload("res://scripts/ui/match_graph.gd")
 const CoachingHints = preload("res://scripts/ui/coaching_hints.gd")
 
 const _ICON_COIN: Texture2D = preload("res://frost_mines_assets/icons/icon_coin.png")
-const _ICON_MINER: Texture2D = preload("res://frost_mines_assets/icons/icon_miner.png")
-const _ICON_SWORDSMAN: Texture2D = preload("res://frost_mines_assets/icons/icon_swordsman.png")
 const _ICON_ARCHER: Texture2D = preload("res://frost_mines_assets/icons/icon_archer.png")
-const _ICON_WIZARD: Texture2D = preload("res://frost_mines_assets/icons/icon_wizard.png")
-const _ICON_DRAGON: Texture2D = preload("res://frost_mines_assets/icons/icon_dragon.png")
 const _ICON_HP: Texture2D = preload("res://frost_mines_assets/icons/icon_hp.png")
 const _ICON_ATTACK: Texture2D = preload("res://frost_mines_assets/icons/icon_attack.png")
 const _ICON_LAVA: Texture2D = preload("res://frost_mines_assets/icons/icon_lava.png")
@@ -483,8 +479,8 @@ func _toggle_soft_pause() -> void:
 func _add_stat_icons() -> void:
 	_add_icon_before_label(_coin_label, _ICON_COIN)
 	_add_icon_before_label(_timber_label, HUDMenus.timber_icon())
-	_add_icon_before_label(_miner_level_label, _ICON_MINER)
-	_add_icon_before_label(_unit_count_label, _ICON_SWORDSMAN)
+	_add_icon_before_label(_miner_level_label, UnitCard.icon("miner"))
+	_add_icon_before_label(_unit_count_label, UnitCard.icon("swordsman"))
 	_add_icon_before_label(_player_hp_label, _ICON_HP)
 	_add_icon_before_label(_enemy_hp_label, _ICON_HP)
 
@@ -519,11 +515,11 @@ func _setup_signature_unit() -> void:
 
 func _add_unit_breakdown_icons() -> void:
 	var icons: Dictionary = {
-		"Miner": _ICON_MINER,
-		"Swordsman": _ICON_SWORDSMAN,
+		"Miner": UnitCard.icon("miner"),
+		"Swordsman": UnitCard.icon("swordsman"),
 		"Archer": _ICON_ARCHER,
-		"Wizard": _ICON_WIZARD,
-		"Dragon": _ICON_DRAGON,
+		"Wizard": UnitCard.icon("wizard"),
+		"Dragon": UnitCard.icon("dragon"),
 		# No sprite asset exists for the pigeon; reuse the build menu's
 		# generated pixel-art bird so the trailing count reads as the pigeon.
 		"Pigeon": HUDMenus.pigeon_icon(),
@@ -1113,7 +1109,7 @@ func _build_worker_row() -> void:
 	_job_panel = JobPanel.create(self)
 	column.add_child(_job_panel)
 	_idle_miner_button = Button.new()
-	_idle_miner_button.icon = _ICON_MINER
+	_idle_miner_button.icon = UnitCard.icon("miner")
 	_idle_miner_button.expand_icon = true
 	_idle_miner_button.custom_minimum_size = Vector2(176, 40)
 	_idle_miner_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

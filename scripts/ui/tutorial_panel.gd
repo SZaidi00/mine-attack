@@ -96,7 +96,7 @@ const _PAGES: Array = [
 			{"icon": _ICON_SWORDSMAN, "heading": "Keys", "text": "1–8 train units · Tab surface/underground · Q attack-move · F cycle formation (line / column / spread) · R research · Space pause · Esc menu · F3 debug overlay."},
 			{"icon": _ICON_ARCHER, "heading": "Smart selection", "text": "Drag a box to select groups. Ctrl+A all units, Ctrl+M miners, I idle miners, Ctrl+F fighters, Ctrl+D dragons, K disbands. Ctrl+1–9 saves a control group, Alt+1–9 recalls it."},
 			{"icon": _ICON_TOWER, "heading": "Queue orders", "text": "Shift + right-click queues waypoints behind the current order, so a squad can patrol or run a multi-leg route without babysitting."},
-			{"icon": _ICON_LANTERN, "heading": "Scout", "text": "The enemy faction is hidden until you get a unit close to their building. Send a swordsman or pigeon early so you know what you are facing."},
+			{"icon": _ICON_LANTERN, "heading": "Scout", "text": "The enemy faction is hidden until you see one of its units: every faction has its own. Send a swordsman or pigeon early so you know what you are facing."},
 		],
 		"quote": "\"If you can't figure out the game, you don't deserve to play\"\n— Salman Hashmi",
 	},

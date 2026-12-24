@@ -2,6 +2,10 @@
 
 [ext_resource type="Script" uid="uid://csqfeip6fouko" path="res://scripts/resources/faction_data.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://dxe044f8fngeo" path="res://frost_mines_assets/icons/faction_industrial.png" id="2"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_industrial_miner.png" id="look_miner"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_industrial_swordsman.png" id="look_swordsman"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_industrial_wizard.png" id="look_wizard"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_industrial_dragon.png" id="look_dragon"]
 
 [resource]
 script = ExtResource("1")
@@ -17,6 +21,18 @@ unit_notes = {
 "miner": "Digs faster and gets more gold out of the same ore.",
 "steambot": "The only ground unit that outranges a tower.",
 "swordsman": "Swarm: faster in groups of three or more."
+}
+unit_names = {
+"dragon": "Iron Dragon",
+"miner": "Dwarf",
+"swordsman": "Steam Knight",
+"wizard": "Volt Engineer"
+}
+unit_icons = {
+"dragon": ExtResource("look_dragon"),
+"miner": ExtResource("look_miner"),
+"swordsman": ExtResource("look_swordsman"),
+"wizard": ExtResource("look_wizard")
 }
 signature_unit = "steambot"
 swordsman_hp_mult = 0.85

@@ -8,7 +8,8 @@ new faction, Wild, that lives off the forests. It builds on
 
 1. **The fourth side and its map.** Built. The menu offers 2, 3 or 4 sides.
 2. **Wild**: numbers, abilities, look, AI strategy. Built.
-3. **Signature units**: one per faction. Built.
+3. **Signature units**: one per faction, and a look of its own for every
+   faction's miner, swordsman, wizard and dragon. Built.
 4. **Balance**: 1v1, three sides, four sides.
 5. **Performance** on a real Mac, 300 units on the field plus one player on foot.
 
@@ -56,6 +57,22 @@ is about and have a clear answer.
 | Treant (Wild) | Roots up to four enemies, heals near trees, leaves trees behind | Fire, fighting it in the open |
 
 First person has no signature units to play as yet; they fight on both sides.
+
+## Faction looks
+
+Miners, swordsmen, wizards and dragons do the same job for everybody (faction
+bonuses aside) but look different, and the unit cards use their names.
+
+| | Miner | Swordsman | Wizard | Dragon |
+|---|---|---|---|---|
+| Arcane | Acolyte | Rune Armor | Star Mage | Crystal Dragon |
+| Brute | Yeti Cub | Polar Bear | Troll Shaman | Ram Dragon |
+| Industrial | Dwarf | Steam Knight | Volt Engineer | Iron Dragon |
+| Wild | Mole | Stag Warrior | Mushroom Druid | Leaf Dragon |
+
+So a faction can no longer stay secret once its people are in sight: a side
+learns it when it first sees one of the units, not only at the keep. Archers,
+engineers, crawlers and pigeons still look the same for everyone.
 
 ## Balance goals
 

@@ -256,6 +256,7 @@ def main() -> None:
         model = UnitModel(kind)
         build(model)
         model.normalize_height(HEIGHT[kind])
+        model.merge_paint()
         path = lab.OUT_DIR / f"{kind}.glb"
         path.write_bytes(lab.GLBWriter().write(model))
         stats = lab.validate(path)

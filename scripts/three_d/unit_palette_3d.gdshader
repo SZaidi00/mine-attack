@@ -7,6 +7,13 @@ uniform vec4 accent_color : source_color = vec4(1.0);
 uniform vec4 team_region_a = vec4(0.0);
 uniform vec4 team_region_b = vec4(0.0);
 uniform vec4 accent_region = vec4(0.0);
+// Tiles that give off light by themselves (generated units): lamps, magic in the
+// faction accent, eyes. Zero = none.
+uniform vec4 lamp_region = vec4(0.0);
+uniform vec4 magic_region = vec4(0.0);
+uniform vec4 eyes_region = vec4(0.0);
+uniform vec4 lamp_color : source_color = vec4(1.0);
+uniform vec4 eyes_color : source_color = vec4(1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
 uniform float tint_weight = 0.0;
 // Polish pass: mesh-local -> model-instance transform plus the model's
@@ -58,4 +65,13 @@ void fragment() {
 	RIM_TINT = 0.5;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = team_color.rgb * fres * team_rim * (1.0 - tint_weight);
+	vec3 glow = vec3(0.0);
+	if (in_region(UV, lamp_region)) {
+		glow = lamp_color.rgb * 1.8;
+	} else if (in_region(UV, magic_region)) {
+		glow = accent_color.rgb * 1.6;
+	} else if (in_region(UV, eyes_region)) {
+		glow = eyes_color.rgb * 1.4;
+	}
+	EMISSION += mix(glow, tint_color.rgb * dot(glow, vec3(0.33)), tint_weight);
 }

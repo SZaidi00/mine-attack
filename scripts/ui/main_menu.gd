@@ -354,7 +354,7 @@ func _build_faction_select() -> void:
 
 	var hint := Label.new()
 	_faction_hint = hint
-	hint.text = "The enemy's faction is hidden — scout their base to identify it"
+	hint.text = "The enemy's faction is hidden until you see one of its units"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_DIM)
@@ -615,7 +615,7 @@ func _update_faction_hint() -> void:
 		_faction_hint.text = "You against %s rivals, and they against each other. The last keep standing wins. Brute earns %d%% more gold here" \
 				% [["two", "three"][_side_count() - 3], roundi((Constants.ROUND_FACTION_INCOME["brute"] - 1.0) * 100.0)]
 	else:
-		_faction_hint.text = "The enemy's faction is hidden — scout their base to identify it"
+		_faction_hint.text = "The enemy's faction is hidden until you see one of its units"
 
 
 ## Android Back (quit_on_go_back is off): close the open overlay or step

@@ -191,7 +191,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.58, 0.639216, 0.721569, 1)
 text = "Enemy: ???"
-tooltip_text = "The enemy faction is hidden until one of your units scouts their base"
+tooltip_text = "The enemy faction is hidden until you see one of its units"
 
 [node name="EnemyHPLabel" type="Label" parent="TopBar/MarginContainer/VBoxContainer/StatsRow/RightGroup"]
 unique_name_in_owner = true

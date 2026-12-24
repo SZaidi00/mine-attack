@@ -559,7 +559,9 @@ Before each match the player picks one of four factions; the enemy faction is a 
 
 Ask `unit.is_seen_by(team)`, never `is_visible_to(team, unit.global_position)`, whether a side sees a unit: a hidden (`concealed`) swordsman stands in plain view. A faction's `unit_notes` are the special-ability lines on the unit cards.
 
-The enemy faction is revealed only when a unit gets within `FactionManager.IDENTIFY_RANGE_CELLS` of the enemy building.
+A side learns another side's faction when it first sees one of its units (`Building._check_faction_identified`), or gets a unit within `FactionManager.IDENTIFY_RANGE_CELLS` of its keep.
+
+**Faction looks.** Miner, swordsman, wizard and dragon have their own model, name and icon per faction (stats and ids stay the same): manifest entry `unit_<faction>_<unit id>`, picked by `UnitModelLoader.key_for`; `FactionData.unit_names` / `unit_icons`, shown through `UnitCard`. Without a faction the common models are used. The GLBs come from `tools/gen_faction_glbs.py`. Each moving part is one surface (`UnitModel.merge_paint`) painted by `unit_palette_3d.gdshader`, and units of one side share those materials (`"shared": true` in the manifest palette), so never change such a material for a single unit: duplicate it.
 
 ### Signature units
 
@@ -677,7 +679,7 @@ or regenerated GLBs with textures over 2048² go through
 2048² cap stays the gate ceiling — the perf pass resized the five structure
 GLBs' actual textures to 1024² via `--max=1024 --only=/structures/`, cutting
 embedded textures 17.8 → 6.0 MB). R7
-unit GLBs are deterministically regenerated with `python3 tools/gen_unit_glbs.py` (signature units: `python3 tools/gen_signature_glbs.py`)
+unit GLBs are deterministically regenerated with `python3 tools/gen_unit_glbs.py` (signature units: `python3 tools/gen_signature_glbs.py`, faction looks: `python3 tools/gen_faction_glbs.py`)
 (Pillow, same as the texture-resize tool); prop GLBs (plan 06, the surface
 props that plan 07 scatters) with `python3 tools/gen_prop_glbs.py [--validate-only]`
 (same conventions as the unit workshop: embedded 256² painted atlas, base

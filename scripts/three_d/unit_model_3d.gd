@@ -104,7 +104,7 @@ static func create(u: Node2D, prefer_skeletal := true) -> UnitModel3D:
 
 	var imported: Dictionary = {}
 	if ArtStyle3D.detail_enabled() or Constants.SIGNATURE_UNITS.has(String(m._kind)):
-		imported = UnitModelLoader.instantiate("unit_" + String(m._kind), team, prefer_skeletal)
+		imported = UnitModelLoader.instantiate(UnitModelLoader.key_for(String(m._kind), team), team, prefer_skeletal)
 	if not imported.is_empty():
 		m._using_imported = true
 		m._skeletal = bool(imported["skeletal"])
@@ -172,7 +172,8 @@ func _add_logger_kit() -> void:
 			if part is Node3D:
 				parts.append(part)
 		_logger_kit = LoggerKit3D.create(_body, _tool, parts,
-			Transform3D(Basis.from_euler(Vector3(0.0, PI * 0.5, 0.0)).scaled(Vector3.ONE * 0.17), Vector3(0.0, -0.1, -0.05)), model_height)
+			Transform3D(Basis.from_euler(Vector3(0.0, PI * 0.5, 0.0)).scaled(Vector3.ONE * 0.17),
+				Vector3(0.0, -0.03, 0.0) if _tool.has_node("Pick") else Vector3(0.0, -0.1, -0.05)), model_height)
 
 
 static func _resolve_kind(data: UnitData) -> StringName:

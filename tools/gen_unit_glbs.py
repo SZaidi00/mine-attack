@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "frost_mines_assets" / "models" / "units"
 UNITS = ("miner", "swordsman", "archer", "wizard", "dragon", "pigeon", "engineer", "crawler")
+PAINTED = "painted"
 MATERIALS = ("body", "cloth", "steel", "skin", "wood", "team", "accent", "glow_lamp", "glow_staff", "glow_eyes")
 FACTIONS = ("FactionArcane", "FactionBrute", "FactionIndustrial")
 Vec3 = tuple[float, float, float]
@@ -110,6 +111,17 @@ class UnitModel:
         for node in self.nodes:
             node.translation = vmul(node.translation, factor)
         self.nodes[self.body].translation = (0.0, -minimum * factor, 0.0)
+
+    def merge_paint(self) -> None:
+        """One surface per moving part instead of one per material: a unit costs
+        as many draw calls as it has parts. unit_palette_3d.gdshader finds team
+        color, accent and glow by their tile in the atlas."""
+        for by_material in self.parts.values():
+            painted = MeshData()
+            for data in by_material.values():
+                painted.add(data.positions, data.normals, data.uvs, data.indices)
+            by_material.clear()
+            by_material[PAINTED] = painted
 
     def uv(self, material: str, u: float, v: float) -> Vec2:
         slot = MATERIALS.index(material)
@@ -568,7 +580,9 @@ class GLBWriter:
     def write(self, model: UnitModel) -> bytes:
         image_view = self.view(painted_atlas(model.kind))
         materials = []
-        for name in MATERIALS:
+        merged = any(PAINTED in by_material for by_material in model.parts.values())
+        names = (PAINTED,) if merged else MATERIALS
+        for name in names:
             material = {
                 "name": name,
                 "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 0.92},
@@ -592,7 +606,7 @@ class GLBWriter:
                         "TEXCOORD_0": self.accessor(data.uvs, "VEC2"),
                     },
                     "indices": self.accessor(data.indices, "SCALAR", 5125, 34963),
-                    "material": MATERIALS.index(name),
+                    "material": names.index(name),
                     "mode": 4,
                 })
             node_mesh[node_index] = len(meshes)

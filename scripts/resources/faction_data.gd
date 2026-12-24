@@ -14,6 +14,10 @@ extends Resource
 @export var highlights: Array[String] = []
 ## Unit id -> what is special about this faction's version (unit card).
 @export var unit_notes: Dictionary = {}
+## Unit id -> what this faction's version is called, and its icon. The model is
+## the manifest entry "unit_<faction>_<unit id>" (UnitModelLoader.key_for).
+@export var unit_names: Dictionary = {}
+@export var unit_icons: Dictionary = {}
 ## The unit only this faction can train (Constants.SIGNATURE_UNITS).
 @export var signature_unit: String = ""
 

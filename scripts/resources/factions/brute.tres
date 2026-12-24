@@ -2,6 +2,10 @@
 
 [ext_resource type="Script" uid="uid://csqfeip6fouko" path="res://scripts/resources/faction_data.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://c016wxnk5kim4" path="res://frost_mines_assets/icons/faction_brute.png" id="2"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_miner.png" id="look_miner"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_swordsman.png" id="look_swordsman"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_wizard.png" id="look_wizard"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_brute_dragon.png" id="look_dragon"]
 
 [resource]
 script = ExtResource("1")
@@ -18,6 +22,18 @@ unit_notes = {
 "miner": "Hits back when attacked.",
 "swordsman": "Berserk: attacks 40% faster when badly wounded.",
 "wizard": "Fortify: its fireballs hit a wider area."
+}
+unit_names = {
+"dragon": "Ram Dragon",
+"miner": "Yeti Cub",
+"swordsman": "Polar Bear",
+"wizard": "Troll Shaman"
+}
+unit_icons = {
+"dragon": ExtResource("look_dragon"),
+"miner": ExtResource("look_miner"),
+"swordsman": ExtResource("look_swordsman"),
+"wizard": ExtResource("look_wizard")
 }
 signature_unit = "yeti"
 swordsman_hp_mult = 1.3

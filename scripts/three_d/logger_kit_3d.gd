@@ -40,8 +40,12 @@ func sync(unit: Node2D) -> void:
 	if not unit is Unit:
 		return  # test stand-ins
 	var logging: bool = (unit as Unit).job == Unit.Job.TIMBER
-	if _axe.visible != logging:
-		_axe.visible = logging
-		for part in _pick:
-			part.visible = not logging
+	show_axe(logging)
 	_logs.visible = (unit as Unit).carried_timber > 0
+
+
+func show_axe(on: bool) -> void:
+	if _axe.visible != on:
+		_axe.visible = on
+		for part in _pick:
+			part.visible = not on

@@ -2,6 +2,10 @@
 
 [ext_resource type="Script" uid="uid://csqfeip6fouko" path="res://scripts/resources/faction_data.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://bts6kc50a6qbm" path="res://frost_mines_assets/icons/faction_wild.png" id="2"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_wild_miner.png" id="look_miner"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_wild_swordsman.png" id="look_swordsman"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_wild_wizard.png" id="look_wizard"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_wild_dragon.png" id="look_dragon"]
 
 [resource]
 script = ExtResource("1")
@@ -18,6 +22,18 @@ unit_notes = {
 "swordsman": "Ambush: hidden while standing still among trees. The first hit from hiding deals 75% more.",
 "treant": "Roots hold up to four enemies in place. Heals near trees, and leaves a small grove where it falls.",
 "wizard": "Mend: heals up to three wounded allies nearby every 3 seconds."
+}
+unit_names = {
+"dragon": "Leaf Dragon",
+"miner": "Mole",
+"swordsman": "Stag Warrior",
+"wizard": "Mushroom Druid"
+}
+unit_icons = {
+"dragon": ExtResource("look_dragon"),
+"miner": ExtResource("look_miner"),
+"swordsman": ExtResource("look_swordsman"),
+"wizard": ExtResource("look_wizard")
 }
 signature_unit = "treant"
 archer_dmg_mult = 0.9
