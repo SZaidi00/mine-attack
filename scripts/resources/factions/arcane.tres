@@ -14,7 +14,7 @@ faction_name = "Arcane"
 description = "Magic enhances all units. Fragile but powerful abilities."
 icon = ExtResource("2")
 menu_color = Color(0.686, 0.518, 0.984, 1)
-highlights = Array[String](["Wizards +35%, swordsmen +25%, archers +15% damage", "Rune Blade: first hit of each engagement +50%", "Fighters are slightly frail", "Signature unit: Oracle, a beam that melts one target"])
+highlights = Array[String](["Wizards +35%, swordsmen +25%, archers +15% damage", "Rune Blade: first hit of each engagement +50%", "Archers and wizards are slightly frail", "Signature unit: Oracle, a beam that melts one target"])
 unit_notes = {
 "archer": "Arcane Shot: every 8 seconds an arrow also hits a second enemy behind the first.",
 "dragon": "Mana Burn: whoever it hits strikes weaker once.",
@@ -36,11 +36,11 @@ unit_icons = {
 "wizard": ExtResource("look_wizard")
 }
 signature_unit = "oracle"
-swordsman_hp_mult = 0.9
+swordsman_hp_mult = 1.0
 swordsman_dmg_mult = 1.25
 archer_hp_mult = 0.95
 archer_dmg_mult = 1.15
-wizard_hp_mult = 0.9
+wizard_hp_mult = 0.95
 wizard_dmg_mult = 1.35
 tower_cost = 350
 tower_hp = 600
