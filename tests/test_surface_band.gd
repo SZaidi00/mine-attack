@@ -29,19 +29,9 @@ func after_all() -> void:
 
 func before_each() -> void:
 	EconomyManager.add_coin(PLAYER, 5000)
+	EconomyManager.add_timber(PLAYER, 5000)
 	ResearchManager.reset()
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
-	for wall in get_tree().get_nodes_in_group("walls"):
-		wall.free()
-	for trap in get_tree().get_nodes_in_group("traps"):
-		trap.free()
-	for pos in _grid._wall_sealed_cells.keys():
-		if _grid._astar.is_in_boundsv(pos):
-			_grid._astar.set_point_solid(pos, false)
-	_grid._wall_sealed_cells.clear()
+	MatchFixture.free_structures(get_tree())
 
 
 func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
@@ -57,6 +47,9 @@ func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
 func _finish_construction(structure: Node2D) -> void:
 	structure.set("_build_progress", structure.get("build_time"))
 	await wait_seconds(0.2)
+	# Vision is updated one side per frame: count frames too, a busy
+	# machine draws few of them in 0.2 seconds.
+	await wait_process_frames(6)
 
 
 # ─── Map generation ───

@@ -2,7 +2,7 @@ extends GutTest
 
 # Building spawn point (plan 15): a surface cell the player picks from the
 # HUD becomes the muster destination for newly trained fighters/engineers.
-# Miners and crawlers always keep their auto-descend into the mine; an
+# Miners follow their own rally (test_miner_rally.gd); an
 # explicit stance order (attack/garrison) still overrides the point; an
 # underground click is rejected. Uses the real main scene so the building,
 # queue, and controller wiring are intact.
@@ -37,6 +37,7 @@ func after_all() -> void:
 func before_each() -> void:
 	_controller.set_stance("defend")  # stop any fighters leftover from a previous test
 	_building.call("clear_spawn_point")
+	_building.call("clear_miner_rally")
 	EconomyManager.reset()
 	# Starting miners spawn deferred from the buildings' _ready; under suite
 	# load that deferred call can land inside a test window (the same wipe
@@ -72,9 +73,9 @@ func test_defaults_to_no_spawn_point() -> void:
 	assert_false(_building.call("has_spawn_point"))
 
 
-func test_underground_click_rejected() -> void:
+func test_underground_click_is_never_an_army_point() -> void:
 	var underground: Vector2 = _grid.grid_to_world(Vector2i(0, 3))
-	_controller._commands._set_spawn_point_at(underground)
+	_controller._commands.set_rally_at(underground)
 	assert_false(_building.call("has_spawn_point"), "an underground cell cannot become the spawn point")
 
 
@@ -94,13 +95,13 @@ func test_fighter_moves_to_spawn_point() -> void:
 	assert_true(arrived, "the freshly trained swordsman walks to the spawn point")
 
 
-func test_miner_keeps_entering_mine() -> void:
+func test_miner_ignores_the_army_point() -> void:
 	_building.call("set_spawn_point", _front_dest())
 	var spawned: Array = _queue_fast("miner")
 	await wait_seconds(1.0)
-	assert_gt(spawned.size(), 0, "a miner spawned (a late starting miner also proves the exemption)")
-	assert_eq(spawned[0].get("_state"), Unit.State.CLIMB_DOWN,
-		"the miner heads for the shaft, not the spawn point")
+	assert_gt(spawned.size(), 0, "a miner spawned (a late starting miner also proves it)")
+	assert_eq(spawned[0].get("_state"), Unit.State.IDLE,
+		"the miner waits for an order instead of joining the army")
 
 
 func test_attack_stance_overrides_spawn_point() -> void:

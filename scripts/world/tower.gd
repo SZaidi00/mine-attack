@@ -1,5 +1,5 @@
 class_name Tower
-extends Node2D
+extends Structure
 
 ## Sentry tower (Revamp Phase 3): a static surface defense that auto-attacks
 ## the highest-priority enemy in range (fighters > miners > buildings).
@@ -12,10 +12,6 @@ extends Node2D
 ## magic missiles, Brute heavy bolts, Industrial fast build) come from
 ## FactionData.
 
-signal hp_changed(current: int, maximum: int)
-signal destroyed(tower: Tower)
-signal construction_complete(tower: Tower)
-
 const _Constants = preload("res://scripts/autoload/constants.gd")
 
 const _TEXTURES: Dictionary = {
@@ -25,31 +21,14 @@ const _TEXTURES: Dictionary = {
 
 const _PIGEON_DATA: UnitData = preload("res://scripts/resources/units/pigeon.tres")
 
-var team: GameManager.Team = GameManager.Team.PLAYER
-
 var vision_radius: int = _Constants.TOWER_VISION
 var attack_range: float = _Constants.TOWER_RANGE_CELLS * GridWorld.CELL_SIZE
 var damage: int = _Constants.TOWER_DAMAGE
 var attack_cooldown: float = _Constants.TOWER_COOLDOWN
-var max_hp: int = _Constants.TOWER_HP
-var hp: int = 0
-var build_time: float = _Constants.TOWER_BUILD_TIME
-# Coin spent on this tower (salvage pays half).
-var total_cost: int = 0
-# match_time of the last hit taken (drives the engineer repair lockout).
-var _last_damage_time: float = -999.0
-
 # Pigeon scout training queue: each entry is the remaining train time.
 var _pigeon_queue: Array = []
 
 @export var unit_scene: PackedScene
-
-var _build_progress: float = 0.0
-var _is_built: bool = false
-
-# Selection highlight (set by PlayerController when the player clicks this
-# structure; drawn as a gold ring around the base).
-var selected: bool = false
 
 var _attack_timer: float = 0.0
 var _scan_timer: float = 0.0
@@ -60,46 +39,33 @@ var _scan_angle: float = 0.0
 # Post-faction base stats; research bonuses recompute from these so already-
 # placed towers update on research changes without compounding.
 var _base_attack_range: float = 0.0
-var _base_max_hp: int = 0
 var _base_damage: int = 0
 var _base_attack_cooldown: float = 0.0
-var _base_build_time: float = 0.0
-
-@onready var _grid: GridWorld = get_node("/root/Main/World/GridWorld")
 
 
 func _ready() -> void:
-	add_to_group("towers")
+	max_hp = _Constants.TOWER_HP
+	build_time = _Constants.TOWER_BUILD_TIME
 	# Faction variant stats (Revamp Phase 2 hooks; neutral without a pick).
 	var faction: FactionData = FactionManager.get_faction(team)
 	if faction != null:
 		max_hp = faction.tower_hp
 		damage = faction.tower_damage
 		attack_cooldown = faction.tower_cooldown
-		build_time = _Constants.TOWER_BUILD_TIME * faction.tower_build_time_mult
-	hp = max_hp
+		build_time *= faction.tower_build_time_mult
 	_base_attack_range = attack_range
-	_base_max_hp = max_hp
 	_base_damage = damage
 	_base_attack_cooldown = attack_cooldown
-	_base_build_time = build_time
-	_apply_research_bonuses()
-	if not ResearchManager.research_completed.is_connected(_on_research_completed):
-		ResearchManager.research_completed.connect(_on_research_completed)
-	if not ResearchManager.research_changed.is_connected(_on_research_changed):
-		ResearchManager.research_changed.connect(_on_research_changed)
 	_scan_angle = 0.0 if team == GameManager.Team.PLAYER else PI
-	queue_redraw()
+	super()
 
 
-func _on_research_completed(completed_team: GameManager.Team, _tech_id: String) -> void:
-	if completed_team == team:
-		_apply_research_bonuses()
+func _group() -> StringName:
+	return &"towers"
 
 
-func _on_research_changed(changed_team: GameManager.Team) -> void:
-	if changed_team == team:
-		_apply_research_bonuses()
+func _half_width() -> float:
+	return 24.0
 
 
 ## Apply all research-derived bonuses (Surface War range, Fortification HP/damage/
@@ -114,16 +80,7 @@ func _apply_research_bonuses() -> void:
 	attack_range = _base_attack_range * range_mult
 
 	# Max HP: Fortification root + structure_hp_mult.
-	var hp_mult: float = 1.0 + ResearchManager.get_stat_bonus(team, "structure_hp_mult")
-	var new_max: int = roundi(_base_max_hp * hp_mult)
-	if new_max != max_hp:
-		var hp_delta: int = new_max - max_hp
-		max_hp = new_max
-		if hp_delta > 0:
-			hp += hp_delta
-		else:
-			hp = clampi(hp, 0, max_hp)
-		hp_changed.emit(hp, max_hp)
+	_set_max_hp(roundi(_base_max_hp * (1.0 + ResearchManager.get_stat_bonus(team, "structure_hp_mult"))))
 
 	# Damage: Artillery tower damage mult.
 	damage = roundi(_base_damage * (1.0 + ResearchManager.get_stat_bonus(team, "tower_damage_mult")))
@@ -136,19 +93,10 @@ func _apply_research_bonuses() -> void:
 	queue_redraw()
 
 
-func is_built() -> bool:
-	return _is_built
-
-
 func _process(delta: float) -> void:
 	if not GameManager.game_active:
 		return
-	if not _is_built:
-		_build_progress += delta
-		if _build_progress >= build_time:
-			_is_built = true
-			construction_complete.emit(self)
-		queue_redraw()
+	if not _construct(delta):
 		return
 	# Pigeon scout training: advance queue and spawn when ready.
 	_process_pigeon_queue(delta)
@@ -248,67 +196,6 @@ func _fire_at(target: Node2D) -> void:
 	get_node("/root/Main/Projectiles").add_child(proj)
 
 
-func take_damage(amount: int) -> void:
-	# Invulnerable while under construction (guide rule, same as lanterns).
-	if not _is_built:
-		return
-	hp -= amount
-	_last_damage_time = GameManager.match_time
-	hp_changed.emit(hp, max_hp)
-	queue_redraw()
-	if hp <= 0:
-		_destroy()
-
-
-## Engineer repair support: true while damaged (under-construction towers are
-## invulnerable, so they can never need repairs).
-func needs_repair() -> bool:
-	return _is_built and hp < max_hp
-
-
-## True while an engineer may channel repairs: damaged and not hit within the
-## lockout window (a live siege can never be out-repaired).
-func can_be_repaired() -> bool:
-	return needs_repair() and GameManager.match_time - _last_damage_time >= _Constants.ENGINEER_REPAIR_LOCKOUT_SEC
-
-
-## Engineer repair: restores up to amount HP, clamped to max. Returns the HP
-## actually applied so the engineer only charges coin for real repairs.
-func repair(amount: int) -> int:
-	var applied: int = mini(amount, max_hp - hp)
-	if applied <= 0:
-		return 0
-	hp += applied
-	hp_changed.emit(hp, max_hp)
-	queue_redraw()
-	return applied
-
-
-## Player-initiated demolition: refunds 25% of the total cost directly as
-## coin and removes the tower (no salvage pickup).
-func demolish() -> void:
-	remove_from_group("towers")
-	destroyed.emit(self)
-	AudioManager.play("blast", global_position, -6.0)
-	var refund: int = roundi(total_cost * _Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
-	if refund > 0 and team == GameManager.Team.PLAYER:
-		EconomyManager.add_coin(team, refund)
-	queue_free()
-
-
-func _destroy() -> void:
-	remove_from_group("towers")
-	destroyed.emit(self)
-	AudioManager.play("blast", global_position, -6.0)
-	var salvage: int = roundi(total_cost * _Constants.STRUCTURE_SALVAGE_RATIO)
-	if salvage > 0:
-		var pickup: Node2D = preload("res://scenes/effects/coin_pickup.tscn").instantiate()
-		pickup.global_position = global_position
-		pickup.set("coin_value", salvage)
-		get_tree().current_scene.add_child(pickup)
-	queue_free()
-
-
 ## Train a pigeon scout from this tower. Returns true if the order was accepted.
 func queue_pigeon() -> bool:
 	if not _is_built:
@@ -379,13 +266,6 @@ func _count_team_pigeons() -> int:
 	return n
 
 
-## Interaction rect for unit.attack_building(): a zero-height strip at the
-## tower's own cell row so the stand point lands on a walkable band cell.
-func get_bounds_rect() -> Rect2:
-	var top: float = floorf(global_position.y / GridWorld.CELL_SIZE) * GridWorld.CELL_SIZE
-	return Rect2(global_position.x - 24.0, top, 48.0, 0.0)
-
-
 func _draw() -> void:
 	# Attack-range preview while selected (same gold disc as the placement
 	# ghost), drawn first so the tower and its bars render on top.
@@ -407,21 +287,10 @@ func _draw() -> void:
 		draw_line(origin, origin + beam, Color(1.0, 0.85, 0.4, 0.35), 3.0)
 
 	# Team marker ring at the base.
-	var team_color: Color = GameManager.COLOR_PLAYER if team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
-	draw_arc(Vector2(0, 14.0), 10.0, 0, TAU, 14, team_color, 2.0)
+	draw_arc(Vector2(0, 14.0), 10.0, 0, TAU, 14, _team_color(), 2.0)
 
 	# Selection highlight ring.
 	if selected:
 		draw_arc(Vector2(0, 14.0), 13.0, 0, TAU, 16, Color(1.0, 0.9, 0.25), 2.0)
 
-	# Construction progress bar / HP bar.
-	if not _is_built:
-		var pct: float = clampf(_build_progress / build_time, 0.0, 1.0)
-		var bar_rect := Rect2(-14, dest.position.y - 10, 28, 4)
-		draw_rect(bar_rect, Color(0, 0, 0, 0.7), true)
-		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * pct, bar_rect.size.y)), Color(0.5, 0.8, 1.0), true)
-	elif hp < max_hp:
-		var pct: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
-		var bar_rect := Rect2(-14, dest.position.y - 10, 28, 4)
-		draw_rect(bar_rect, Color(0, 0, 0, 0.7), true)
-		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * pct, bar_rect.size.y)), Color.GREEN if pct >= 0.5 else Color.ORANGE, true)
+	_draw_status_bar(dest.position.y - 10.0, 28.0)

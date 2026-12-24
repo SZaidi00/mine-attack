@@ -172,3 +172,13 @@ func test_streams_get_the_surge() -> void:
 	for child in backdrop.get_children():
 		if child.name.begins_with("MistStream"):
 			assert_almost_eq(float((child as MeshInstance3D).material_override.get_shader_parameter("surge")), 0.7, 0.001)
+
+
+## Miners' walking time decides the income, so the layout roll must not hand
+## one side a mine twice as far away.
+func test_random_layouts_give_both_sides_the_same_walk() -> void:
+	for layout_seed in range(200):
+		var map := DEFAULT_MAP.randomized(layout_seed)
+		var player: float = (Vector2(map.player_building_cell) + Vector2(0, -3)).distance_to(Vector2(map.player_mine_cell))
+		var enemy: float = (Vector2(map.enemy_building_cell) + Vector2(0, -3)).distance_to(Vector2(map.enemy_mine_cell))
+		assert_almost_eq(player, enemy, 1.5, "seed %d" % layout_seed)

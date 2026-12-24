@@ -53,12 +53,7 @@ func after_each() -> void:
 	# next test script.
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 	# Structure fixtures are added to the scene, not autofree'd.
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		if lantern.team == ENEMY:
-			lantern.free()
-	for tower in get_tree().get_nodes_in_group("towers"):
-		if tower.team == ENEMY:
-			tower.free()
+	MatchFixture.free_structures(get_tree(), ENEMY)
 
 
 func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
@@ -144,10 +139,10 @@ func test_fighter_training_holds_while_saving() -> void:
 	for i in range(3):
 		_spawn_unit("res://scripts/resources/units/swordsman.tres", ENEMY, Vector2(700 + i * 8, 16))
 	_drain_enemy_queue()
-	_set_enemy_coin(400)  # covers a fighter twice over, but the first-lantern fund is open
+	_set_enemy_coin(400)  # covers a fighter twice over, but the lumber camp fund is open
 	_ai._run_economy()
 	var queue: Array = _building_for(ENEMY).call("get_queue")
-	assert_true(queue.is_empty(), "past the skeleton army, fighter spending holds while saving for the first lantern")
+	assert_true(queue.is_empty(), "past the skeleton army, fighter spending holds while saving for the L2 miners")
 
 
 func test_save_goal_keeps_a_skeleton_army() -> void:
@@ -189,16 +184,14 @@ func test_fighter_training_flows_with_no_save_goal() -> void:
 
 func test_save_goal_follows_the_build_order() -> void:
 	_ai._aggression_level = "balanced"
+	assert_eq(_ai._economy._current_save_goal(2, 1), 0, "two miners: bodies come first")
 	for i in range(3):
 		_spawn_unit("res://scripts/resources/units/miner.tres", ENEMY, Vector2(430 + i * 8, 16))
-	assert_eq(_ai._economy._current_save_goal(5, 1), Lantern.cost_for(false, 1),
-		"vision first: the save ladder opens with the first lantern")
-	_spawn_lantern(ENEMY, Vector2(_building_for(ENEMY).global_position.x - 160, 16))
+	assert_eq(_ai._economy._current_save_goal(5, 1), Constants.LUMBER_CAMP_COST,
+		"the save ladder opens with the lumber camp")
+	_ai._lumber._build_camp()
 	assert_eq(_ai._economy._current_save_goal(5, 1), Constants.MINER_UPGRADE_COSTS[2],
-		"with vision up, a full crew saves for the L2 economy")
-	assert_eq(_ai._economy._current_save_goal(5, 2), FactionManager.get_tower_cost(ENEMY),
-		"with the L2 economy running, the AI fortifies")
-	_spawn_tower(ENEMY, Vector2(800, 16))
+		"with a camp up, a full crew saves for the L2 economy")
 	assert_eq(_ai._economy._current_save_goal(5, 2), 0,
 		"build order complete: the wallet opens for fighters and tech")
 

@@ -30,13 +30,8 @@ func after_all() -> void:
 
 
 func before_each() -> void:
-	EconomyManager.add_coin(PLAYER, 5000)
-	for wall in get_tree().get_nodes_in_group("walls"):
-		wall.free()
-	for pos in _grid._wall_sealed_cells.keys():
-		if _grid._astar.is_in_boundsv(pos):
-			_grid._astar.set_point_solid(pos, false)
-	_grid._wall_sealed_cells.clear()
+	EconomyManager.add_timber(PLAYER, 5000)
+	MatchFixture.free_structures(get_tree())
 
 
 func _wall_at(cell: Vector2i) -> WallSegment:

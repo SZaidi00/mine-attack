@@ -57,12 +57,7 @@ func after_each() -> void:
 	GameManager.ai_opener = "balanced"
 	FactionManager.enemy_faction_id = ""
 	# Structure fixtures are added to the scene, not autofree'd.
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		if lantern.team == ENEMY:
-			lantern.free()
-	for tower in get_tree().get_nodes_in_group("towers"):
-		if tower.team == ENEMY:
-			tower.free()
+	MatchFixture.free_structures(get_tree(), ENEMY)
 
 
 func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
@@ -161,21 +156,15 @@ func test_boom_opener_expands_the_miner_quota() -> void:
 	assert_true(_queued_ids().has("miner"), "boom expands the mining crew first")
 
 
-# ─── Save-goal build order ───
+# ─── Lumber crew ───
 
-func test_turtle_opener_saves_for_the_tower_first() -> void:
-	GameManager.ai_opener = "turtle"
-	assert_eq(_ai._economy._current_save_goal(3, 1), FactionManager.get_tower_cost(ENEMY),
-		"turtle fortifies before it buys vision or the L2 economy")
-
-
-func test_rush_opener_never_saves_for_a_tower() -> void:
-	# Lantern standing, L2 economy running: any other opener would now save
-	# for the first tower — rush keeps training fighters instead.
-	_spawn_lantern(ENEMY, Vector2(_building_for(ENEMY).global_position.x - 160, 16))
-	GameManager.ai_opener = "rush"
-	assert_eq(_ai._economy._current_save_goal(5, 2), 0,
-		"rush spends every coin on the attack; towers come only from surplus")
+func test_openers_size_the_lumber_crew() -> void:
+	var crew: Dictionary = {}
+	for opener: String in GameManager.AI_OPENERS:
+		GameManager.ai_opener = opener
+		crew[opener] = _ai._lumber._logger_target(10)
+	assert_lt(crew["rush"], crew["balanced"], "rushers keep their miners on gold")
+	assert_gt(crew["turtle"], crew["balanced"], "turtles chop more for walls and towers")
 
 
 # ─── The roll ───

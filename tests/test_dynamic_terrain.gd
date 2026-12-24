@@ -57,8 +57,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
+	MatchFixture.free_structures(get_tree())
 
 
 func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:

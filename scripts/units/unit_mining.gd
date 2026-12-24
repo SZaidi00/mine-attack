@@ -3,13 +3,18 @@ extends RefCounted
 
 # How long a cell stays on this miner's no-path blacklist before a retry.
 const _UNREACHABLE_FORGET_MS: int = 10000
+# A blind dig picks one of this many nearest faces.
+const _BLIND_CHOICES: int = 6
+const NO_CELL := Vector2i(-9999, -9999)
 # Idle wait near the surface entry before re-scanning an exhausted mine.
 const _EXHAUSTED_RETRY_SEC: float = 5.0
 
 var unit: Unit
+var rescue: MineRescue
 
 func _init(u: Unit) -> void:
 	unit = u
+	rescue = MineRescue.new(u)
 
 
 func _process_mine(delta: float) -> void:
@@ -18,7 +23,7 @@ func _process_mine(delta: float) -> void:
 		# Already mined; idle or find next ore.
 		unit._set_state(Unit.State.IDLE, "cell mined")
 		return
-	if unit.carried_coin >= unit.data.carry_capacity:
+	if unit.carried_coin >= unit.data.carry_capacity and not unit.trapped:
 		unit._commands.deposit_coin()
 		return
 	if unit.get_effective_miner_level() < cell.miner_level_required:
@@ -68,17 +73,23 @@ func _process_mine(delta: float) -> void:
 
 func _handle_idle_miner() -> void:
 	# Full miners (and miners flagged with nothing left to dig) deposit at the
-	# building. Otherwise surface miners climb down the ladder — digging only
-	# happens inside the mine — and underground miners resume a pending mine
+	# building. Otherwise surface miners with a job climb down the ladder —
+	# digging only happens inside the mine — and those without one wait, while
+	# underground miners resume a pending mine
 	# command or look for the next cell to dig.
 	if unit.carried_coin >= unit.data.carry_capacity or (unit._deposit_requested and unit.carried_coin > 0):
 		unit._commands.deposit_coin()
 	elif _seek_nearby_coin_pickup():
 		pass
 	elif not unit.is_underground:
-		unit._commands.climb_down_ladder()
+		if unit.job == Unit.Job.MINE and unit.carried_timber > 0:
+			unit._lumber.deliver()  # a former logger hands its wood in first
+		elif unit.job == Unit.Job.MINE:
+			unit._commands.climb_down_ladder()
 	elif unit._pending_mine_cell != Vector2i(-9999, -9999):
 		unit._commands.mine_cell(unit._pending_mine_cell)
+	elif rescue.answer_call():
+		pass
 	elif unit._mine_exhausted:
 		_idle_near_mine_entry()
 	else:
@@ -92,78 +103,21 @@ func _find_and_mine() -> void:
 		unit._commands.deposit_coin()
 		return
 
-	var center: Vector2i = unit._grid.world_to_grid(unit.global_position)
-	var team_dir: int = unit._vision._team_dir()
-	var id: int = unit.get_instance_id()
-	var now_ms: int = Time.get_ticks_msec()
-
-	# Scan the whole own side (both sides once the wall is down) so no corner
-	# of the mine is starved. Fog of War blind dig (Revamp Phase 1): miners
-	# cannot see buried ore on their own — ore only counts as *discovered*
-	# once it already yielded gold (hp < max_hp) or an Ore Sonar scan /
-	# underground lantern revealed it (sonar_revealed). Discovered ore is
-	# preferred at any distance; everything else is a blind pick, taken at
-	# random from the nearest few diggable faces.
-	var wall_intact: bool = unit._grid.get_wall_hp() > 0
-	var x_lo: int = GridWorld.X_MIN if team_dir == -1 or not wall_intact else 2
-	var x_hi: int = GridWorld.X_MAX if team_dir == 1 or not wall_intact else -2
-
-	var best_gold: Vector2i = Vector2i(-9999, -9999)
-	var best_gold_dist: float = INF
-	var blind_candidates: Array = []  # [ [dist, pos], ... ] nearest-first later
-
-	for x in range(x_lo, x_hi + 1):
-		for y in range(1, GridWorld.Y_MAX + 1):
-			var pos: Vector2i = Vector2i(x, y)
-			var c: GridWorld.Cell = unit._grid.get_cell(pos)
-			if c == null:
-				continue
-			if not GridMining._is_diggable_type(c.type):
-				continue
-			# Level gate enforced at seek time so miners never path to tiles
-			# they can never dig.
-			if unit.get_effective_miner_level() < c.miner_level_required:
-				continue
-			# Skip tiles another miner reserved.
-			if not unit._grid.is_cell_claimable(pos, id):
-				continue
-			# Skip tiles this miner recently failed to reach.
-			if unit._unreachable_cells.has(pos):
-				if now_ms - unit._unreachable_cells[pos] < _UNREACHABLE_FORGET_MS:
-					continue
-				unit._unreachable_cells.erase(pos)
-			# Fully surrounded tiles can't be stood next to yet.
-			if not _has_empty_neighbor(pos):
-				continue
-			var d: float = center.distance_to(pos)
-			var is_gold: bool = c.type == GridWorld.CellType.ORE or c.type == GridWorld.CellType.FRESH_ORE
-			if is_gold and (c.hp < c.max_hp or c.sonar_revealed.get(unit.team, false)) and not GridMining.is_depleted(c):
-				# Discovered gold: this tile already yielded coin, an Ore
-				# Sonar scan revealed it, or an underground lantern lit it —
-				# so the miner knows it is worth coming back to. Depleted
-				# veins (Revamp Phase 4) fall back to blind picks.
-				if d < best_gold_dist:
-					best_gold_dist = d
-					best_gold = pos
-			else:
-				blind_candidates.append([d, pos])
-
-	if best_gold != Vector2i(-9999, -9999):
-		unit._commands.mine_cell(best_gold)
+	var found: Dictionary = _survey()
+	if found.gold != NO_CELL:
+		unit._commands.mine_cell(found.gold)
 		return
-	if not blind_candidates.is_empty():
+	if not found.blind.is_empty():
 		# Blind dig: no discovered ore anywhere, so pick randomly among the
 		# nearest few diggable faces instead of beelining to the closest one.
-		blind_candidates.sort_custom(func(a, b): return a[0] < b[0])
-		var pick_from: Array = blind_candidates.slice(0, mini(6, blind_candidates.size()))
-		unit._commands.mine_cell(pick_from[randi() % pick_from.size()][1])
+		unit._commands.mine_cell(found.blind.pick_random())
 		return
 
 	# Nothing diggable remains in range: cash in any cargo, then wait near the
 	# shaft instead of thrashing up and down. AI miners re-scan on a tighter
 	# interval (perfect worker allocation — the AI never idles long).
 	unit._mine_exhausted = true
-	unit._exhausted_retry_timer = Constants.ENEMY_MINER_RESCAN_INTERVAL if unit.team == GameManager.Team.ENEMY else _EXHAUSTED_RETRY_SEC
+	unit._exhausted_retry_timer = Constants.ENEMY_MINER_RESCAN_INTERVAL if GameManager.is_ai_team(unit.team) else _EXHAUSTED_RETRY_SEC
 	if unit.carried_coin > 0:
 		unit._commands.deposit_coin()
 	else:
@@ -173,6 +127,10 @@ func _find_and_mine() -> void:
 ## A tile was destroyed (by anyone). It may have opened a new route or ore
 ## pocket, so drop the exhausted flag and forget any blacklist for that cell.
 func _on_cell_destroyed(grid_pos: Vector2i) -> void:
+	if unit.trapped and rescue.can_reach_ladder():
+		rescue.end_distress()
+		unit._release_claim()
+		unit._set_state(Unit.State.IDLE, "way out is open")
 	unit._mine_exhausted = false
 	unit._unreachable_cells.erase(grid_pos)
 
@@ -237,7 +195,7 @@ func _seek_nearby_coin_pickup() -> bool:
 
 func _mark_cell_unreachable(grid_pos: Vector2i) -> void:
 	DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "mine_cell", "no path to " + str(grid_pos))
-	unit._unreachable_cells[grid_pos] = Time.get_ticks_msec()
+	unit._unreachable_cells[grid_pos] = GameManager.game_msec()
 	unit._release_claim()
 
 
@@ -246,10 +204,78 @@ func _mark_cell_unreachable(grid_pos: Vector2i) -> void:
 func is_cell_blacklisted(grid_pos: Vector2i) -> bool:
 	if not unit._unreachable_cells.has(grid_pos):
 		return false
-	if Time.get_ticks_msec() - unit._unreachable_cells[grid_pos] >= _UNREACHABLE_FORGET_MS:
+	if GameManager.game_msec() - unit._unreachable_cells[grid_pos] >= _UNREACHABLE_FORGET_MS:
 		unit._unreachable_cells.erase(grid_pos)
 		return false
 	return true
+
+
+## Looks over the whole own side (both sides once the wall is down) so no
+## corner of the mine is starved. Fog of War blind dig (Revamp Phase 1): miners
+## cannot see buried ore on their own. Ore only counts as discovered once it
+## already yielded gold (hp < max_hp) or an Ore Sonar scan / underground lantern
+## revealed it (sonar_revealed). Returns "gold": the nearest discovered ore at
+## any distance, or NO_CELL, and "blind": the nearest few other faces.
+## Works outward column by column, so once a few faces are known the rest of
+## the mine is only checked for ore.
+func _survey() -> Dictionary:
+	var grid: GridWorld = unit._grid
+	var center: Vector2i = grid.world_to_grid(unit.global_position)
+	var team_dir: int = unit._vision._team_dir()
+	var wall_intact: bool = grid.get_wall_hp() > 0
+	var x_lo: int = GridWorld.X_MIN if team_dir == -1 or not wall_intact else 2
+	var x_hi: int = GridWorld.X_MAX if team_dir == 1 or not wall_intact else -2
+	var level: int = unit.get_effective_miner_level()
+	var id: int = unit.get_instance_id()
+
+	var gold: Vector2i = NO_CELL
+	var gold_dist: float = INF
+	var blind: Array[Vector2i] = []
+	var blind_dist: Array[float] = []  # sorted, parallel to blind
+	for step in range(2 * (GridWorld.X_MAX - GridWorld.X_MIN) + 2):
+		# 0, +1, -1, +2, -2, ... columns from the miner.
+		var dx: int = (step + 1) / 2 if step % 2 == 1 else -step / 2
+		var x: int = center.x + dx
+		if x < x_lo or x > x_hi:
+			continue
+		var blind_reach: float = blind_dist[-1] if blind.size() == _BLIND_CHOICES else INF
+		if absi(dx) > gold_dist and absi(dx) > blind_reach:
+			break
+		for y in range(1, GridWorld.Y_MAX + 1):
+			var pos := Vector2i(x, y)
+			var c: GridWorld.Cell = grid._cells.get(pos)
+			if c == null or not GridMining._is_diggable_type(c.type):
+				continue
+			var ore: bool = c.type == GridWorld.CellType.ORE or c.type == GridWorld.CellType.FRESH_ORE
+			# Depleted veins (Revamp Phase 4) fall back to blind picks.
+			var known: bool = ore and (c.hp < c.max_hp or c.sonar_revealed.get(unit.team, false)) and not GridMining.is_depleted(c)
+			var d: float = center.distance_to(pos)
+			if d >= (gold_dist if known else blind_reach):
+				continue
+			if not _can_dig(pos, c, level, id):
+				continue
+			if known:
+				gold_dist = d
+				gold = pos
+				continue
+			var at: int = blind_dist.bsearch(d, false)
+			blind.insert(at, pos)
+			blind_dist.insert(at, d)
+			if blind.size() > _BLIND_CHOICES:
+				blind.resize(_BLIND_CHOICES)
+				blind_dist.resize(_BLIND_CHOICES)
+			if blind.size() == _BLIND_CHOICES:
+				blind_reach = blind_dist[-1]
+	return { "gold": gold, "blind": blind }
+
+
+## Level gate (never walk to a tile that cannot be dug), other miners'
+## reservations, tiles this miner recently failed to reach, and fully
+## surrounded tiles nobody can stand next to yet.
+func _can_dig(pos: Vector2i, cell: GridWorld.Cell, level: int, id: int) -> bool:
+	if level < cell.miner_level_required or (cell.claimed_by != 0 and cell.claimed_by != id):
+		return false
+	return not is_cell_blacklisted(pos) and _has_empty_neighbor(pos)
 
 
 func _has_empty_neighbor(grid_pos: Vector2i) -> bool:

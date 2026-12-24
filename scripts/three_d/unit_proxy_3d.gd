@@ -53,6 +53,8 @@ var _last_height_revision := -1
 var _ground_y := 0.0
 var _last_hp := -1
 var _last_max_hp := -1
+var _distress: Label3D = null
+var _distress_time: float = 0.0
 var _last_bar_shown := false
 var _last_camera_yaw := 0.0
 const _GROUND_RESAMPLE_DIST: float = 8.0  # px; 1/4 cell keeps snap error tiny
@@ -177,7 +179,8 @@ func _build_hp_bar() -> void:
 func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 0.016) -> void:
 	if dead or unit == null or not is_instance_valid(unit):
 		return
-	var now_visible: bool = _on_layer(underground_view) and unit.visible
+	# The first-person player is looking out of this body.
+	var now_visible: bool = _on_layer(underground_view) and unit.visible and unit.get("avatar") != true
 	if not now_visible and not visible:
 		# Off the active layer or fog-hidden: nothing renders, so no pose,
 		# ground-snap, or HP-bar work is needed. A visibility flip, a move,
@@ -202,6 +205,7 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 	if camera_yaw != _last_camera_yaw:
 		_last_camera_yaw = camera_yaw
 		_hp_bar.rotation.y = camera_yaw
+	_sync_distress(delta)
 	var max_hp := int(unit.data.max_hp)
 	if max_hp > 0:
 		var hp := int(unit.hp)
@@ -224,6 +228,29 @@ func sync_from_entity(underground_view: bool, camera_yaw: float, delta: float = 
 	else:
 		if _hp_bar.visible:
 			_hp_bar.visible = false
+
+
+## Blinking SOS over a miner that is cut off from its ladder. Enemy miners
+## keep their trouble to themselves.
+func _sync_distress(delta: float) -> void:
+	var calling: bool = unit.get("trapped") == true and unit.get("team") == GameManager.Team.PLAYER
+	if not calling:
+		if _distress != null:
+			_distress.queue_free()
+			_distress = null
+		return
+	if _distress == null:
+		_distress = Label3D.new()
+		_distress.text = "SOS"
+		_distress.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_distress.no_depth_test = true
+		_distress.pixel_size = 0.003 if Presentation3D.first_person else 0.009
+		_distress.font_size = 32
+		_distress.outline_size = 10
+		_distress.position.y = 0.62
+		add_child(_distress)
+	_distress_time += delta
+	_distress.modulate = Color(1.0, 0.5, 0.2, 0.55 + 0.45 * sin(_distress_time * 6.0))
 
 
 ## The sim keeps a climber on its old layer until the far end of the ladder.

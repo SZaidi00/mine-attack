@@ -81,6 +81,13 @@ func test_unreachable_mine_target_is_blacklisted() -> void:
 	miner.call("mine_cell", far_cell)
 	assert_ne(miner.get("_state"), 3, "no MINE state for an unreachable cell")
 	assert_true(miner.call("is_cell_blacklisted", far_cell), "cell lands on the no-path blacklist")
+	# It is tried again after ten seconds of match time, whatever the game speed.
+	var start: float = GameManager.match_time
+	GameManager.match_time = start + 9.0
+	assert_true(miner.call("is_cell_blacklisted", far_cell), "still remembered after 9 seconds")
+	GameManager.match_time = start + 11.0
+	assert_false(miner.call("is_cell_blacklisted", far_cell), "forgotten after 11 seconds")
+	GameManager.match_time = start
 
 
 func test_miner_gives_up_on_a_cell_its_swings_cannot_damage() -> void:

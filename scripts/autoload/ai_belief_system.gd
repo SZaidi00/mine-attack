@@ -59,6 +59,8 @@ func _process(delta: float) -> void:
 	if _tick >= UPDATE_INTERVAL:
 		_tick = 0.0
 		update_belief_from_vision(GameManager.Team.ENEMY)
+		if GameManager.is_ai_team(GameManager.Team.PLAYER):
+			update_belief_from_vision(GameManager.Team.PLAYER)
 
 
 ## Refresh one team's beliefs from its live vision: visible cells are copied

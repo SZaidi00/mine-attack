@@ -177,7 +177,7 @@ func _patrol_underground() -> void:
 
 func _nearest_friendly_fighter() -> Unit:
 	var best: Unit = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for u in unit.get_tree().get_nodes_in_group(unit.team_name()):
 		if u == unit or not u.data.is_fighter:
 			continue

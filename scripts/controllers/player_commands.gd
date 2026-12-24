@@ -23,6 +23,9 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 	# Drop dead units from the selection before issuing anything.
 	pc._selected_units = pc._selected_units.filter(func(u): return is_instance_valid(u))
 	if pc._selected_units.is_empty():
+		if pc.is_base_selected():
+			set_rally_at(_screen_to_world(screen_pos), shift_queued)
+			return
 		DebugLog.log_reject("PlayerController", "RMB command", "no selected units")
 		return
 	var world_pos: Vector2 = _screen_to_world(screen_pos)
@@ -104,6 +107,18 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
 		return
 
+	# 3b. A tree (or an own lumber camp) clicked with miners selected -> chop.
+	var tree: Vector2i = pc.workers.tree_target(world_pos) if not miners.is_empty() else UnitLumber.NO_CELL
+	if tree != UnitLumber.NO_CELL:
+		if not pc.workers.has_camp_for(tree):
+			_reject_needs_camp(world_pos)
+			return
+		DebugLog.log_command("PlayerController", "chop_tree", "cell=%s miners=%d" % [str(tree), miners.size()])
+		for u in miners:
+			_issue_or_queue(u, {"type": "chop_tree", "cell": tree}, shift_queued)
+		_spawn_order_marker(world_pos, Color("#E5E7EB") if shift_queued else Color("#FBBF24"), 0.75 if shift_queued else 1.0)
+		return
+
 	# 4. Diggable cell clicked with miners selected -> mine it.
 	var cell: GridWorld.Cell = pc._grid.get_cell(grid_pos)
 	var diggable: bool = cell != null and GridMining._is_diggable_type(cell.type)
@@ -121,6 +136,7 @@ func _issue_command(screen_pos: Vector2, shift_queued: bool = false) -> void:
 		for u in pc._selected_units:
 			if u.data.is_miner and u.carried_coin > 0:
 				u.deposit_coin()
+				u.job = Unit.Job.MINE  # then back down
 			elif u.is_underground:
 				u.exit_mine()
 			else:
@@ -167,6 +183,8 @@ func _issue_or_queue(u: Unit, order: Dictionary, shift_queued: bool) -> void:
 			u.attack_building(order["target"])
 		"mine_cell":
 			u.mine_cell(order["cell"])
+		"chop_tree":
+			u.chop_tree(order["cell"])
 
 
 ## Per-fighter destinations for a group move / attack-move order. The
@@ -273,6 +291,11 @@ func _spawn_attack_telegraph(attackers: Array, target: Vector2) -> void:
 	Telegraph3D.spawn_attack(pc.get_tree(), centroid, target)
 
 
+func _reject_needs_camp(at: Vector2) -> void:
+	_reject_command("chop_tree", "needs a lumber camp", at)
+	pc.notify("This forest needs a lumber camp in range", "TIMBER")
+
+
 func _reject_command(action: String, reason: String, at: Vector2) -> void:
 	DebugLog.log_reject("PlayerController", action, reason)
 	var popup: Node2D = pc._REJECT_POPUP.instantiate()
@@ -347,9 +370,9 @@ func _handle_rally_input(event: InputEvent) -> void:
 		DebugLog.log_command("PlayerController", "rally", "placement cancelled")
 
 
-## Spawn point (HUD "Set Spawn"): a building-level muster destination for
-## newly trained fighters and engineers. Toggle the armed state; the next
-## left-click on a surface cell sets it, right-click or Esc cancels. Arming
+## Spawn point (HUD "Set Spawn"): where newly trained units go. Toggle the
+## armed state; the next left-click sets it (see set_rally_at for what each
+## target means), right-click or Esc cancels. Arming
 ## cancels the other armed modes; the other modes cancel this one on entry.
 func toggle_spawn_point_armed() -> void:
 	pc._spawn_point_armed = not pc._spawn_point_armed
@@ -361,23 +384,53 @@ func toggle_spawn_point_armed() -> void:
 
 
 func _set_spawn_point(screen_pos: Vector2) -> void:
-	_set_spawn_point_at(_screen_to_world(screen_pos))
+	set_rally_at(_screen_to_world(screen_pos), Input.is_key_pressed(KEY_SHIFT))
 
 
-func _set_spawn_point_at(world_pos: Vector2) -> void:
+## Point the base's new units somewhere. What was clicked decides who it is
+## for: the own mine, rock inside it, a forest or a lumber camp sends miners to
+## work, open ground is the
+## army's muster point (with Shift: the miners'), and the base itself clears
+## both.
+func set_rally_at(world_pos: Vector2, for_miners: bool = false) -> void:
 	pc._spawn_point_armed = false
-	# Surface cells only: spawned units live on the surface band and cannot
-	# path to an underground target.
-	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
-	if not pc._grid.is_surface_row(grid_pos.y):
-		_reject_command("spawn_point", "must be a surface cell", world_pos)
-		return
 	var building: Node2D = _player_building()
 	if building == null:
-		DebugLog.log_reject("PlayerController", "spawn_point", "no player building")
+		DebugLog.log_reject("PlayerController", "rally_point", "no player building")
 		return
-	building.call("set_spawn_point", world_pos)
-	DebugLog.log_command("PlayerController", "spawn_point", "point=%s" % str(world_pos))
+	var entry: Node2D = pc._selection._mine_entry_at(world_pos)
+	if entry == null and pc._selection._building_at(world_pos) == building:
+		building.call("clear_spawn_point")
+		building.call("clear_miner_rally")
+		DebugLog.log_command("PlayerController", "rally_point", "cleared")
+		return
+	var grid_pos: Vector2i = pc._grid.world_to_grid(world_pos)
+	var cell: GridWorld.Cell = pc._grid.get_cell(grid_pos)
+	var tree: Vector2i = pc.workers.tree_target(world_pos)
+	if entry != null and entry.get("team") == GameManager.Team.PLAYER:
+		building.call("set_miner_rally_mine")
+	elif entry != null:
+		_reject_command("rally_point", "cannot enter the enemy mine", world_pos)
+		return
+	elif not pc._grid.is_surface_row(grid_pos.y):
+		# Underground: a rock on the own side (or the wall) is a work order.
+		if cell == null or grid_pos.x > 1 or not (GridMining._is_diggable_type(cell.type) or pc._grid.is_central_wall(grid_pos)):
+			_reject_command("rally_point", "nothing to dig there", world_pos)
+			return
+		building.call("set_miner_rally_mine", grid_pos)
+	elif tree != UnitLumber.NO_CELL:
+		if not pc.workers.has_camp_for(tree):
+			_reject_needs_camp(world_pos)
+			return
+		building.call("set_miner_rally_timber", tree)
+	elif not pc._grid.is_walkable(grid_pos):
+		_reject_command("rally_point", "blocked ground", world_pos)
+		return
+	elif for_miners:
+		building.call("set_miner_rally_point", world_pos)
+	else:
+		building.call("set_spawn_point", world_pos)
+	DebugLog.log_command("PlayerController", "rally_point", "point=%s miners=%s" % [str(world_pos), str(for_miners)])
 	_spawn_order_marker(world_pos, Color("#FBBF24"))
 
 

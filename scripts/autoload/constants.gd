@@ -65,6 +65,50 @@ const MINING_STATS: Dictionary = {
 	3: { "damage": 10, "swings": 5.0 },  # 50 dps
 }
 
+# ─── TIMBER ───
+# Second resource (step two of the field economy). Miners chop trees inside
+# the range of a lumber camp; timber pays for towers, walls, lanterns and
+# engineer repairs. Prices kept their old numbers, so one timber is worth
+# about one gold.
+const STARTING_TIMBER: int = 200
+# Per miner level: wood cut per second and wood carried per trip.
+const LOGGER_STATS: Dictionary = {
+	1: { "chop_per_sec": 1.0, "carry": 20 },
+	2: { "chop_per_sec": 1.4, "carry": 28 },
+	3: { "chop_per_sec": 1.8, "carry": 36 },
+}
+const LOGGER_SWINGS_PER_SEC: float = 1.6
+# Forest generation (GridForest): trees per side, in exactly equal numbers.
+# Home grove near the keep, side forest behind the lines, big middle forest.
+const FOREST_TREE_WOOD: int = 90
+const FOREST_GROVES: Array[Dictionary] = [
+	{ "id": "home", "trees": 14 },
+	{ "id": "side", "trees": 26 },
+	{ "id": "middle", "trees": 40 },
+]
+# Rows kept free of trees along the front road, so armies always have a lane.
+const FOREST_OPEN_FRONT_ROWS: int = 5
+# Dragon fire: how long a tree burns, what it loses, how the blaze spreads.
+const FOREST_BURN_TIME: float = 8.0
+const FOREST_BURN_LOSS: float = 0.5
+const FOREST_BURN_FELL_BELOW: int = 25  # less wood than this left = it falls
+const FOREST_SPREAD_AT: float = 2.5
+const FOREST_SPREAD_CHANCE: float = 0.32
+const FOREST_SPREAD_GENERATIONS: int = 2
+const FOREST_MIN_IGNITE_RADIUS: float = 40.0
+# Endless mode only: a felled tree grows back after this long.
+const FOREST_REGROW_SEC: float = 150.0
+
+# ─── LUMBER CAMP ───
+# Costs gold, never timber, so a side can always get back into the wood.
+const LUMBER_CAMP_COST: int = 150
+const LUMBER_CAMP_HP: int = 350
+const LUMBER_CAMP_BUILD_TIME: float = 8.0
+const LUMBER_CAMP_RANGE_CELLS: int = 8
+const LUMBER_CAMP_VISION: int = 4
+const LUMBER_CAMP_MAX_COUNT: int = 3
+const LUMBER_CAMP_MIN_DISTANCE: int = 5  # cells between own camps
+
 # How far an idle miner scans for dropped coin pickups (killed-miner cargo).
 const MINER_COIN_SCAN_RANGE_CELLS: int = 8
 
@@ -146,6 +190,8 @@ const FOG_MEMORY_ALPHA: float = 0.7
 # the half-map width so a single lantern (even T3) cannot light the entire
 # side; players must place several lanterns and/or upgrade them to maintain
 # coverage. Max count is raised so a lighting network is affordable.
+# Lantern, tower and wall prices are in TIMBER; traps, camps, units and
+# research cost gold.
 const LANTERN_T1_COST: int = 200
 const LANTERN_T2_COST: int = 600
 const LANTERN_T3_COST: int = 1000
@@ -165,8 +211,6 @@ const UNDERGROUND_LANTERN_HP: int = 200
 const UNDERGROUND_LANTERN_BUILD_TIME: float = 3.0
 const UNDERGROUND_LANTERN_MAX_COUNT: int = 7
 const UNDERGROUND_LANTERN_MIN_DISTANCE: int = 2  # cells between underground lanterns
-# Destroyed lanterns drop this share of their build cost as a coin pickup.
-const LANTERN_SALVAGE_RATIO: float = 0.5
 
 # ─── PLACEABLE STRUCTURES (Revamp Phase 3) ───
 # Sentry towers: static surface defenses that auto-attack the highest-priority
@@ -213,12 +257,12 @@ const PIGEON_LINGER_HOME_TIME: float = 5.0
 # Engineers repair friendly STRUCTURES only (walls, towers, lanterns, and the
 # team's main building) — never units (units regen out of combat via
 # UNIT_REGEN_*). The channel restores ENGINEER_REPAIR_HP_PER_SEC and charges
-# ENGINEER_REPAIR_COIN_PER_HP from the team's wallet as each point lands;
+# ENGINEER_REPAIR_TIMBER_PER_HP from the team's timber as each point lands;
 # repair pauses (idle in place) when the team cannot afford the next point.
 # A structure damaged within the last ENGINEER_REPAIR_LOCKOUT_SEC cannot be
 # repaired, so a live siege can never be out-repaired.
 const ENGINEER_REPAIR_HP_PER_SEC: float = 15.0
-const ENGINEER_REPAIR_COIN_PER_HP: float = 0.5
+const ENGINEER_REPAIR_TIMBER_PER_HP: float = 0.5
 const ENGINEER_REPAIR_LOCKOUT_SEC: float = 3.0
 
 # ─── DYNAMIC TERRAIN & EVENTS (Revamp Phase 4) ───
@@ -1065,19 +1109,27 @@ const ENEMY_MINER_RESCAN_INTERVAL: float = 2.0
 # faction reveal lands) around the old ~1:20 mark.
 const ENEMY_SCOUT_TIME: float = 48.0
 const ENEMY_SCOUT_RETRY_DELAY: float = 30.0
-# AI lantern placement (Phase 8): decision cadence, plus coin buffers for
-# second-and-later lanterns and upgrades (the first lantern is a save-goal
-# purchase at cost — the economy's build order in ai_economy holds fighter
-# spending until the wallet covers it). Surplus buys add a 60% partial bank
-# on the miner-upgrade reserve; upgrades keep the full-reserve rule.
+# AI lantern placement (Phase 8): decision cadence, plus timber left over
+# after second-and-later lanterns and upgrades. The first lantern and the
+# first tower are bought at cost, before any second lantern.
 const ENEMY_LANTERN_INTERVAL: float = 5.0
-const ENEMY_LANTERN_BUFFER: int = 150
-const ENEMY_LANTERN_UPGRADE_BUFFER: int = 400
-# AI tower placement: same save-goal rule as lanterns (first tower at cost,
-# later towers add this buffer + the partial bank). Turtle openers build
-# towers first; other openers wait for a lantern and the L2 economy. Towers
-# also unlock AI pigeon scouts (autonomous patrol).
-const ENEMY_TOWER_BUFFER: int = 400
+const ENEMY_LANTERN_BUFFER: int = 50
+const ENEMY_LANTERN_UPGRADE_BUFFER: int = 100
+# AI tower placement: first tower at cost, later ones leave this much timber
+# for repairs. Turtle openers build towers first; the others want a lantern
+# before that. Towers also unlock AI pigeon scouts (autonomous patrol).
+const ENEMY_TOWER_BUFFER: int = 100
+# Timber economy (AILumber): the first camp goes up once this many miners are
+# at work; another when the wood in reach drops below LOW_WOOD.
+const ENEMY_CAMP_MIN_MINERS: int = 4
+const ENEMY_CAMP_LOW_WOOD: int = 300
+# Camp site score: wood in range (capped) minus walking and raid risk.
+const ENEMY_CAMP_WOOD_CAP: int = 1500
+const ENEMY_CAMP_DISTANCE_COST: float = 25.0
+const ENEMY_CAMP_EXPOSURE_COST: float = 12.0
+# Above this stock everyone digs gold (the crew share is per opener, see
+# GameManager.AI_OPENERS).
+const ENEMY_TIMBER_PLENTY: int = 900
 # Miner upgrades are only bought once this many miners are alive: upgrading a
 # skeleton crew is a trap (the old AI blew its 500g starting wallet on the L2
 # upgrade at 0:00 with 2 miners and stayed broke for minutes). Matches the
@@ -1194,6 +1246,7 @@ const INPUT_SELECT: StringName = &"lmb"
 const INPUT_COMMAND: StringName = &"rmb"
 const INPUT_SELECT_ALL: StringName = &"select_all"
 const INPUT_SELECT_MINERS: StringName = &"select_miners"
+const INPUT_SELECT_IDLE_MINERS: StringName = &"select_idle_miners"
 const INPUT_SELECT_FIGHTERS: StringName = &"select_fighters"
 const INPUT_SELECT_DRAGONS: StringName = &"select_dragons"
 const INPUT_TRAIN_MINER: StringName = &"train_miner"
@@ -1233,6 +1286,7 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "train_crawler", "label": "Train Crawler"},
 	{"action": "select_all", "label": "Select All"},
 	{"action": "select_miners", "label": "Select Miners"},
+	{"action": "select_idle_miners", "label": "Select Idle Miners"},
 	{"action": "select_fighters", "label": "Select Fighters"},
 	{"action": "select_dragons", "label": "Select Dragons"},
 	{"action": "toggle_view", "label": "Toggle View"},
@@ -1243,3 +1297,132 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "cycle_formation", "label": "Cycle Formation"},
 	{"action": "possess_unit", "label": "Take Control of Unit"},
 ]
+
+# ─── First-person mode (roadmap/first-person) ───
+# War clock: the shared escalation that keeps two AI commanders from parking
+# the bus. FP_WAR_PHASES[level].at is the match second the level starts; the
+# arrays below are indexed by GameManager.war_level. Level 0 is neutral, and
+# every other mode stays on level 0.
+const FP_WAR_PHASES: Array[Dictionary] = [
+	{ "name": "Mustering", "at": 0.0, "blurb": "Both sides are digging in." },
+	{ "name": "Skirmish", "at": 150.0, "blurb": "First blades are crossing the snow." },
+	{ "name": "Open War", "at": 330.0, "blurb": "No more waiting. Every wave marches." },
+	{ "name": "Total War", "at": 540.0, "blurb": "No repairs, no retreat. Break their keep." },
+	{ "name": "Last Stand", "at": 780.0, "blurb": "The mountain is tearing both keeps down." },
+]
+# From this level waves ignore the combat-predictor veto, never retreat, and
+# the "defend" posture stops recalling the army.
+const FP_WAR_COMMIT_LEVEL: int = 2
+# From this level keeps cannot be repaired or regenerate, and armies no longer
+# turn around to save their own.
+const FP_WAR_NO_REPAIR_LEVEL: int = 3
+const FP_WAR_WAVE_MULT: Array[float] = [1.0, 0.8, 0.75, 0.75, 0.6]
+const FP_WAR_INCOME_MULT: Array[float] = [1.0, 1.1, 1.35, 1.7, 2.0]
+# Damage keeps take, by level. Below 1 the wards hold: nobody wins the match
+# before open war, however lopsided the opening was. (Level 0 also applies to
+# other modes, where first_person_mode is off: see GameManager.siege_multiplier.)
+const FP_WAR_SIEGE_MULT: Array[float] = [0.2, 0.4, 0.8, 1.2, 2.0]
+# Coins per second paid into BOTH commanders' treasuries, by level. Mining
+# alone fields armies of 3-5; this is what makes it look like a war.
+const FP_WAR_CHEST_PER_SEC: Array[float] = [4.0, 6.0, 9.0, 12.0, 15.0]
+# Last Stand: both keeps lose this share of max HP per second, rising every
+# minute, so a match always ends.
+const FP_LAST_STAND_DECAY: float = 0.002
+const FP_LAST_STAND_DECAY_GROWTH: float = 0.002
+# The enemy commander's income edge over the friendly one, by difficulty.
+const FP_ENEMY_INCOME_EDGE: Array[float] = [0.85, 1.0, 1.12, 1.25, 1.45]
+
+# The player's classes. Prices are personal coin (the purse), not the RTS
+# training costs in COSTS. "hp"/"damage"/"speed" are the avatar's own numbers:
+# one human aiming by hand is worth more than one trained unit.
+# range/cooldown are the reach (px) and seconds between strikes; alt_* is the
+# right-mouse ability.
+const FP_CLASS_ORDER: Array[String] = ["miner", "swordsman", "archer", "wizard", "dragon"]
+const FP_CLASSES: Dictionary = {
+	"miner": {
+		"name": "Miner", "price": 0, "hp": 90, "speed": 84.0, "damage": 8, "range": 40.0,
+		"cooldown": 0.5, "aoe": 0.0, "eye": 0.40,
+		"role": "Dig gold. The only class that can enter the mine.",
+		"alt": "Prospect", "alt_text": "ping nearby gold", "alt_cooldown": 14.0,
+	},
+	"swordsman": {
+		"name": "Soldier", "price": 120, "hp": 260, "speed": 96.0, "damage": 20, "range": 46.0,
+		"cooldown": 0.45, "aoe": 0.0, "eye": 0.42,
+		"role": "Tough and cheap. Strong against walls and keeps.",
+		"alt": "Block", "alt_text": "hold to soak most of every hit", "alt_cooldown": 0.0,
+	},
+	"archer": {
+		"name": "Archer", "price": 240, "hp": 180, "speed": 92.0, "damage": 40, "range": 260.0,
+		"cooldown": 0.8, "aoe": 0.0, "eye": 0.42,
+		"role": "Long reach. Can shoot dragons out of the sky.",
+		"alt": "Steady aim", "alt_text": "hold to zoom and hit harder", "alt_cooldown": 0.0,
+	},
+	"wizard": {
+		"name": "Wizard", "price": 420, "hp": 150, "speed": 84.0, "damage": 70, "range": 190.0,
+		"cooldown": 1.2, "aoe": 48.0, "eye": 0.44,
+		"role": "Fireballs that burn whole groups.",
+		"alt": "Blink", "alt_text": "teleport forward", "alt_cooldown": 6.0,
+	},
+	"dragon": {
+		"name": "Dragon", "price": 800, "hp": 420, "speed": 104.0, "damage": 90, "range": 200.0,
+		"cooldown": 1.3, "aoe": 60.0, "eye": 0.40,
+		"role": "Flies over the battle. Soldiers cannot reach you.",
+		"alt": "Dive", "alt_text": "burst of speed", "alt_cooldown": 5.0,
+	},
+}
+const FP_SPRINT_MULT: float = 1.45
+const FP_STAMINA_SEC: float = 4.0
+const FP_STAMINA_REGEN: float = 0.8  # stamina seconds regained per second
+const FP_BODY_RADIUS: float = 7.0  # px; kept small so one-cell tunnels fit
+const FP_BLOCK_DAMAGE_MULT: float = 0.3
+const FP_BLOCK_SPEED_MULT: float = 0.5
+const FP_AIM_DAMAGE_MULT: float = 1.6
+const FP_AIM_SPEED_MULT: float = 0.45
+const FP_BLINK_PX: float = 128.0
+const FP_DIVE_SEC: float = 0.7
+const FP_DIVE_SPEED_MULT: float = 2.6
+# Structures shrug off part of a hit, except from soldiers.
+const FP_STRUCTURE_DAMAGE_MULT: float = 0.6
+
+# Mining by hand. Index = pick level (1-3); the level also sets the depth the
+# player may dig, like miner levels do for the armies.
+const FP_PICK_DAMAGE: Array[int] = [0, 7, 13, 22]
+const FP_PICK_CARRY: Array[int] = [0, 30, 60, 100]
+const FP_PICK_PRICE: Array[int] = [0, 0, 150, 350]
+const FP_MINE_REACH_PX: float = 42.0
+const FP_SWINGS_PER_SEC: float = 2.4
+const FP_PROSPECT_RADIUS: int = 6
+# Chopping by hand: wood per swing by pick level, and the coins the player is
+# paid per piece. Easier than mining, so it pays less; the commander gets the
+# timber (FP_DEPOSIT_TITHE of it).
+const FP_CHOP_WOOD: Array[int] = [0, 2, 3, 4]
+const FP_TIMBER_PAY: float = 0.6
+# Share of every deposit that the friendly commander gets on top (the player
+# keeps the full amount).
+const FP_DEPOSIT_TITHE: float = 0.75
+const FP_DEPOSIT_RADIUS: float = 96.0
+const FP_ARMORY_RADIUS: float = 150.0
+const FP_LADDER_RADIUS: float = 56.0
+# No class changes for this long after taking a hit.
+const FP_SWAP_COMBAT_LOCK: float = 4.0
+
+# Fighting pays too: bounties per kill, and coin per point of keep damage. An
+# average life as a soldier should earn back about half its price, so a lost
+# class always means another trip down the mine (measured: tools/war_sim).
+const FP_BOUNTY: Dictionary = {
+	"miner": 3, "engineer": 4, "pigeon": 2, "crawler": 6,
+	"swordsman": 5, "archer": 7, "wizard": 12, "dragon": 25,
+}
+const FP_STRUCTURE_BOUNTY: int = 20
+const FP_SIEGE_COIN_PER_DAMAGE: float = 0.05
+
+# Dying in a bought class loses that class; the player is back as a miner
+# almost at once. Dying as a miner is the real timeout, and it grows.
+const FP_RESPAWN_FIGHTER_SEC: float = 5.0
+const FP_RESPAWN_MINER_SEC: float = 12.0
+const FP_RESPAWN_MINER_STEP: float = 4.0
+const FP_RESPAWN_MINER_MAX: float = 28.0
+
+# 3D look: tunnels are waist-high for the RTS camera, so first person raises
+# the rock and closes it with a ceiling.
+const FP_ROCK_HEIGHT: float = 0.62

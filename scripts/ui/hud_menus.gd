@@ -6,13 +6,13 @@ const SettingsPanel = preload("res://scripts/ui/settings_panel.gd")
 
 var hud: HUD
 
-const _ICON_LANTERN: Texture2D = preload("res://frost_mines_assets/icons/button_build_lantern.png")
+const _ICON_LANTERN: Texture2D = preload("res://frost_mines_assets/props/lantern_t1.png")
 const _ICON_MINE_LANTERN: Texture2D = preload("res://frost_mines_assets/props/lantern_underground.png")
-const _ICON_TOWER: Texture2D = preload("res://frost_mines_assets/icons/button_build_tower.png")
-const _ICON_WALL: Texture2D = preload("res://frost_mines_assets/icons/button_build_wall.png")
+const _ICON_TOWER: Texture2D = preload("res://frost_mines_assets/props/tower_player.png")
+const _ICON_WALL: Texture2D = preload("res://frost_mines_assets/props/wall_player.png")
 const _ICON_COIN: Texture2D = preload("res://frost_mines_assets/icons/icon_coin.png")
 
-const _CARD_SIZE: Vector2 = Vector2(220, 110)
+const _CARD_SIZE: Vector2 = Vector2(212, 110)
 const _ICON_SIZE: int = 42
 const _COIN_SIZE: int = 12
 
@@ -37,6 +37,8 @@ var _build_cards: Array[_BuildCard] = []
 var _selected_kind: String = ""
 var _dim: ColorRect = null
 var _settings_panel: Control = null
+var _unit_guide: Control = null
+var _tutorial_panel: Control = null
 
 
 func _init(h: HUD) -> void:
@@ -68,10 +70,12 @@ func _build_pause_menu() -> void:
 	title.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
 	vbox.add_child(title)
 
-	_add_pause_button(vbox, "Resume", func(): _close_settings(); hud.get_tree().paused = false)
+	_add_pause_button(vbox, "Resume", func(): hud.get_tree().paused = false)
+	_add_pause_button(vbox, "Unit guide", func(): _unit_guide.visible = true)
+	_add_pause_button(vbox, "How to play", func(): _tutorial_panel.visible = true)
 	_add_pause_button(vbox, "Settings", _toggle_settings)
-	_add_pause_button(vbox, "Restart", func(): _close_settings(); hud._on_pause_restart())
-	_add_pause_button(vbox, "Quit to Menu", func(): _close_settings(); hud._quit_to_menu())
+	_add_pause_button(vbox, "Restart", func(): hud._on_pause_restart())
+	_add_pause_button(vbox, "Quit to Menu", func(): hud._quit_to_menu())
 
 	var diff_row: HBoxContainer = HBoxContainer.new()
 	var diff_label: Label = Label.new()
@@ -111,16 +115,21 @@ func _build_pause_menu() -> void:
 	# (buttons or Space/Esc via hud's pause sync) and renders on top of it.
 	_settings_panel = SettingsPanel.create()
 	hud._pause_panel.add_child(_settings_panel)
+	_unit_guide = UnitGuide.create()
+	hud._pause_panel.add_child(_unit_guide)
+	_tutorial_panel = TutorialPanel.create()
+	hud._pause_panel.add_child(_tutorial_panel)
+	# Leaving the pause menu any way closes whatever was open over it.
+	hud._pause_panel.visibility_changed.connect(func() -> void:
+		if not hud._pause_panel.visible:
+			_settings_panel.visible = false
+			_unit_guide.visible = false
+			_tutorial_panel.visible = false)
 
 
 func _toggle_settings() -> void:
 	if _settings_panel != null:
 		_settings_panel.visible = not _settings_panel.visible
-
-
-func _close_settings() -> void:
-	if _settings_panel != null:
-		_settings_panel.visible = false
 
 
 func _add_pause_button(parent: Control, text: String, callback: Callable) -> void:
@@ -215,19 +224,20 @@ func _build_build_menu() -> void:
 
 	var grid := GridContainer.new()
 	grid.name = "BuildMenuGrid"
-	grid.columns = 3
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(grid)
 
 	_build_cards.clear()
+	_build_cards.append(_add_build_card(grid, "lumber_camp", "Lumber Camp", timber_icon()))
 	_build_cards.append(_add_build_card(grid, "lantern", "Lantern", _ICON_LANTERN))
 	_build_cards.append(_add_build_card(grid, "underground_lantern", "Mine Lantern", _ICON_MINE_LANTERN))
 	_build_cards.append(_add_build_card(grid, "tower", "Tower", _ICON_TOWER))
 	_build_cards.append(_add_build_card(grid, "wall", "Wall", _ICON_WALL))
 	_build_cards.append(_add_build_card(grid, "trap", "Trap", null, "◇"))
-	_build_cards.append(_add_build_card(grid, "pigeon", "Pigeon", _make_pigeon_icon()))
+	_build_cards.append(_add_build_card(grid, "pigeon", "Pigeon", pigeon_icon()))
 
 	var footer := Label.new()
 	footer.text = "Select a blueprint to place"
@@ -258,9 +268,8 @@ func _add_build_card(parent: Control, kind: String, display_name: String, textur
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 4)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	btn.add_child(content)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 
 	if texture != null:
 		var icon: TextureRect = TextureRect.new()
@@ -443,8 +452,8 @@ func _update_build_menu() -> void:
 				cost = Lantern.cost_for(false, 1)
 				count = surface_count
 				max_count = hud._Constants.LANTERN_MAX_COUNT
-				can_afford = EconomyManager.can_afford(team, cost)
-				tooltip = "Static surface light: %d-cell vision. Click, then left-click a surface cell on your half (right-click cancels). Place on an existing lantern to upgrade it (T2 %dg, T3 %dg)." % [hud._Constants.LANTERN_T1_VISION, hud._Constants.LANTERN_T2_COST, hud._Constants.LANTERN_T3_COST]
+				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
+				tooltip = "Static surface light: %d-cell vision. Click, then left-click a surface cell on your half (right-click cancels). Place on an existing lantern to upgrade it (T2 %d timber, T3 %d timber)." % [hud._Constants.LANTERN_T1_VISION, hud._Constants.LANTERN_T2_COST, hud._Constants.LANTERN_T3_COST]
 				if count >= max_count:
 					state = _CardState.CAPPED
 				elif not can_afford:
@@ -455,7 +464,7 @@ func _update_build_menu() -> void:
 				cost = Lantern.cost_for(true, 1)
 				count = underground_count
 				max_count = hud._Constants.UNDERGROUND_LANTERN_MAX_COUNT
-				can_afford = EconomyManager.can_afford(team, cost)
+				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
 				tooltip = "Underground light: %d-cell vision, permanently reveals buried ore in its radius. Must be placed in a dug-out tunnel cell on your half." % hud._Constants.UNDERGROUND_LANTERN_VISION
 				if count >= max_count:
 					state = _CardState.CAPPED
@@ -464,12 +473,10 @@ func _update_build_menu() -> void:
 				else:
 					state = _CardState.AVAILABLE
 			"tower":
-				cost = FactionManager.get_tower_cost(team)
-				if ResearchManager.has_branch(team, "siege_master"):
-					cost = roundi(cost * hud._Constants.SIEGE_MASTER_TOWER_COST_MULT)
+				cost = FactionManager.get_structure_cost(team, "tower")
 				count = tower_count
-				max_count = hud._Constants.TOWER_MAX_COUNT
-				can_afford = EconomyManager.can_afford(team, cost)
+				max_count = FactionManager.get_structure_limit(team, "tower")
+				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
 				tooltip = "Static defense: shoots enemies within %d cells (fighters first), doubles as a %d-cell vision source. Surface only, on your half, away from buildings and the mine entry." % [hud._Constants.TOWER_RANGE_CELLS, hud._Constants.TOWER_VISION]
 				if count >= max_count:
 					state = _CardState.CAPPED
@@ -478,11 +485,23 @@ func _update_build_menu() -> void:
 				else:
 					state = _CardState.AVAILABLE
 			"wall":
-				cost = FactionManager.get_wall_cost(team)
-				max_count = FactionManager.get_wall_max_count(team)
+				cost = FactionManager.get_structure_cost(team, "wall")
+				max_count = FactionManager.get_structure_limit(team, "wall")
 				count = wall_count
-				can_afford = EconomyManager.can_afford(team, cost)
+				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
 				tooltip = "A barrier segment that blocks movement and projectiles (%d HP). Surface only, on your half. Placed next to another of your walls it links into a chain — posts with rails between them." % hud._Constants.PLACED_WALL_HP
+				if count >= max_count:
+					state = _CardState.CAPPED
+				elif not can_afford:
+					state = _CardState.UNAFFORDABLE
+				else:
+					state = _CardState.AVAILABLE
+			"lumber_camp":
+				cost = hud._Constants.LUMBER_CAMP_COST
+				count = LumberCamp.of_team(hud.get_tree(), team).size()
+				max_count = hud._Constants.LUMBER_CAMP_MAX_COUNT
+				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
+				tooltip = "Opens the forest within %d cells to your miners, who bring their timber here. Paid in gold. Surface only, on your half, near trees. Select miners and right-click a tree to start chopping." % hud._Constants.LUMBER_CAMP_RANGE_CELLS
 				if count >= max_count:
 					state = _CardState.CAPPED
 				elif not can_afford:
@@ -497,7 +516,7 @@ func _update_build_menu() -> void:
 					cost = hud._Constants.TRAP_COST
 					count = trap_count
 					max_count = hud._Constants.TRAP_MAX_COUNT
-					can_afford = EconomyManager.can_afford(team, cost)
+					can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
 					tooltip = "Hidden spike trap: %d damage to the first enemy unit that steps on it, then consumed. Any walkable cell. Enemies cannot see it in the fog." % roundi(hud._Constants.TRAP_DAMAGE)
 					if count >= max_count:
 						state = _CardState.CAPPED
@@ -538,6 +557,7 @@ func _update_build_menu() -> void:
 			card.count_label.text = ""
 		else:
 			card.cost_icon.visible = true
+			card.cost_icon.texture = timber_icon() if card.kind != "pigeon" and PlayerBuildPlacement.pays_in_timber(card.kind) else _ICON_COIN
 			card.cost_label.text = "%d" % cost
 			card.cost_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD if can_afford else UIThemeTokens.COLOR_TEXT_DIM)
 			card.count_label.text = "%d/%d" % [count, max_count]
@@ -556,10 +576,50 @@ func _scaled_icon(texture: Texture2D, max_height: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+static var _timber_icon: ImageTexture
+
+## Three stacked logs, pixel-art like the pigeon icon (no asset exists).
+static func timber_icon() -> ImageTexture:
+	if _timber_icon != null:
+		return _timber_icon
+	var pixels: Array[String] = [
+		"..............",
+		"....bbbbbb....",
+		"...bblllbbb...",
+		"...blrrrlbb...",
+		"...blrrrlbb...",
+		"...bblllbbb...",
+		"....bbbbbb....",
+		".bbbbb..bbbbb.",
+		"bblllbbbblllbb",
+		"blrrrlbblrrrlb",
+		"blrrrlbblrrrlb",
+		"bblllbbbblllbb",
+		".bbbbb..bbbbb.",
+		"..............",
+	]
+	_timber_icon = _pixel_icon(pixels, {
+		"b": Color(0.42, 0.26, 0.14),
+		"l": Color(0.88, 0.7, 0.45),
+		"r": Color(0.72, 0.5, 0.28),
+	})
+	return _timber_icon
+
+
+static func _pixel_icon(pixels: Array[String], palette: Dictionary) -> ImageTexture:
+	var img: Image = Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	for y in pixels.size():
+		for x in mini(pixels[y].length(), 14):
+			var key: String = pixels[y].substr(x, 1)
+			if palette.has(key):
+				img.set_pixel(x, y, palette[key])
+	return ImageTexture.create_from_image(img)
+
+
 ## The pigeon has no sprite asset (the in-game unit is code-drawn), so the
 ## build-card icon is a tiny pixel-art bird generated here. 14x14 so the
 ## nearest-neighbor upscale to _ICON_SIZE (42) lands on an exact 3x factor.
-func _make_pigeon_icon() -> ImageTexture:
+static func pigeon_icon() -> ImageTexture:
 	var pixels: Array[String] = [
 		"..............",
 		"....ww........",
@@ -585,14 +645,7 @@ func _make_pigeon_icon() -> ImageTexture:
 		"t": Color(0.55, 0.58, 0.68),  # tail
 		"l": Color(0.85, 0.60, 0.25),  # legs
 	}
-	var img: Image = Image.create(14, 14, false, Image.FORMAT_RGBA8)
-	for y in pixels.size():
-		var row: String = pixels[y]
-		for x in mini(row.length(), 14):
-			var key: String = row.substr(x, 1)
-			if palette.has(key):
-				img.set_pixel(x, y, palette[key])
-	return ImageTexture.create_from_image(img)
+	return _pixel_icon(pixels, palette)
 
 
 func _apply_card_style(card: _BuildCard, state: _CardState, selected: bool) -> void:

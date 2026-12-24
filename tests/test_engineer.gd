@@ -42,6 +42,7 @@ func before_each() -> void:
 	while _building.call("cancel_queue", 0):
 		pass
 	EconomyManager.reset()
+	EconomyManager.add_timber(PLAYER, 500)
 	ResearchManager.reset()
 	_cleanup_structures()
 	# Heal the base and age its damage stamp so repair tests start clean.
@@ -61,21 +62,7 @@ func _cleanup_engineers() -> void:
 
 
 func _cleanup_structures() -> void:
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
-	for wall in get_tree().get_nodes_in_group("walls"):
-		if wall.is_built():
-			# Free the whole sealed column (surface cell + dug cells beneath).
-			for y in range(GridWorld.Y_MIN, GridWorld.Y_MAX + 1):
-				var pos := Vector2i(wall.get_cell().x, y)
-				if not _grid._astar.is_in_boundsv(pos):
-					continue
-				var cell = _grid.get_cell(pos)
-				if pos.y == wall.get_cell().y or cell == null or cell.type == GridWorld.CellType.EMPTY:
-					_grid._astar.set_point_solid(pos, false)
-		wall.free()
+	MatchFixture.free_structures(get_tree())
 
 
 func _spawn_engineer(team: int, pos: Vector2) -> Node2D:
@@ -116,17 +103,17 @@ func test_engineer_trains_with_correct_cost_time_and_pop() -> void:
 	assert_eq(EconomyManager.get_population(PLAYER), pop_before + 2, "engineer takes 2 population")
 
 
-func test_repair_restores_hp_and_drains_coin() -> void:
+func test_repair_restores_hp_and_uses_timber() -> void:
 	var tower: Node2D = await _build_damaged_tower(100)
 	tower.set("_last_damage_time", GameManager.match_time - 10.0)  # age past the lockout
 	var engineer: Node2D = _spawn_engineer(PLAYER, tower.global_position + Vector2(64, 0))
 	engineer.call("repair_structure", tower)
 	assert_eq(engineer.get("_state"), Unit.State.REPAIR, "repair order accepted")
 	var hp_before: int = tower.get("hp")
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var timber_before: int = EconomyManager.get_timber(PLAYER)
 	await wait_seconds(2.0)
 	assert_gt(tower.get("hp"), hp_before, "repair restores structure HP")
-	assert_lt(EconomyManager.get_coin(PLAYER), coin_before, "repair drains coin as HP lands")
+	assert_lt(EconomyManager.get_timber(PLAYER), timber_before, "repair uses timber as HP lands")
 
 
 func test_repair_blocked_during_recent_damage_lockout() -> void:
@@ -135,10 +122,10 @@ func test_repair_blocked_during_recent_damage_lockout() -> void:
 	var engineer: Node2D = _spawn_engineer(PLAYER, tower.global_position + Vector2(64, 0))
 	engineer.call("repair_structure", tower)
 	var hp_damaged: int = tower.get("hp")
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var timber_before: int = EconomyManager.get_timber(PLAYER)
 	await wait_seconds(1.5)
 	assert_eq(tower.get("hp"), hp_damaged, "no repairs inside the 3s lockout")
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before, "no coin drained while locked out")
+	assert_eq(EconomyManager.get_timber(PLAYER), timber_before, "no timber used while locked out")
 	await wait_seconds(2.5)  # the lockout window passes
 	assert_gt(tower.get("hp"), hp_damaged, "repair resumes once the lockout expires")
 
@@ -151,9 +138,9 @@ func test_repair_never_exceeds_max_hp_and_stops() -> void:
 	await wait_seconds(2.0)
 	assert_eq(tower.get("hp"), tower.get("max_hp"), "repair caps at max HP")
 	assert_eq(engineer.get("_state"), Unit.State.IDLE, "engineer goes idle once the structure is full")
-	var coin_at_full: int = EconomyManager.get_coin(PLAYER)
+	var timber_at_full: int = EconomyManager.get_timber(PLAYER)
 	await wait_seconds(1.0)
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_at_full, "no coin drained at full HP")
+	assert_eq(EconomyManager.get_timber(PLAYER), timber_at_full, "no timber used at full HP")
 
 
 func test_idle_engineer_auto_seeks_damaged_structure() -> void:

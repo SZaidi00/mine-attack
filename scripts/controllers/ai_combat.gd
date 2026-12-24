@@ -54,7 +54,9 @@ func _launch_wave_if_ready(threshold_override: int = -1) -> void:
 	# loss — hold and keep massing. Only organic threshold launches can be
 	# vetoed (counter-attacks/timing attacks already picked their moment),
 	# and the all-in against a nearly-dead enemy base always goes.
-	if GameManager.get_ai_smarts() >= 2 and threshold_override < 0:
+	# The war clock drops the veto too: once war is open, waves march.
+	if GameManager.get_ai_smarts() >= 2 and threshold_override < 0 \
+			and GameManager.war_level < _Constants.FP_WAR_COMMIT_LEVEL:
 		var hp_ratio: float = float(target.get("_hp")) / maxf(1.0, float(target.get("max_hp")))
 		if not desperate and not capped and hp_ratio >= 0.25 and ai._smart._simulate_combat() < _Constants.ENEMY_WAVE_VETO_SIM_RATIO:
 			return
@@ -127,7 +129,7 @@ func _wave_structure_assignments(free_count: int) -> Dictionary:
 	var home: Node2D = _get_building()
 	# Towers first (they shoot back), then walls (they block), then lanterns
 	# (vision); nearest-to-our-base first within each group.
-	for group: String in ["towers", "walls", "lanterns"]:
+	for group: StringName in Structure.GROUPS:
 		var found: Array = []
 		for s in ai.get_tree().get_nodes_in_group(group):
 			if s.get("team") == ai.team or not s.is_built():
@@ -161,8 +163,13 @@ func _wave_threshold(target: Node2D) -> int:
 			base = 7
 		_:
 			base = 12  # defend: only march with a real army
-	var opener_mult: float = float(GameManager.get_ai_opener_data().wave_threshold_mult)
-	return maxi(3, int(round(base * GameManager.get_ai_wave_multiplier() * opener_mult)))
+	var opener_mult: float = float(GameManager.get_ai_opener_data(ai.team).wave_threshold_mult)
+	# First-person war clock: from open war on nobody masses behind a wall.
+	if GameManager.war_level >= _Constants.FP_WAR_COMMIT_LEVEL:
+		base = mini(base, 7)
+		opener_mult = minf(opener_mult, 1.0)
+	return maxi(3, int(round(base * GameManager.get_ai_wave_multiplier() * opener_mult \
+		* float(_Constants.FP_WAR_WAVE_MULT[GameManager.war_level]))))
 
 
 ## Base defense lives in AIBaseDefense (proportional split + base leash).

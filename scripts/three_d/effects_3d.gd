@@ -191,7 +191,7 @@ func play_wall_breach(center: Vector2i) -> void:
 	if _breach_crack == null:
 		return
 	_breach_crack.position = Presentation3D.to_3d(
-		_grid.grid_to_world(center), Presentation3D.ROCK_HEIGHT + Presentation3D.GROUND_LIFT)
+		_grid.grid_to_world(center), Presentation3D.rock_height + Presentation3D.GROUND_LIFT)
 	_breach_crack_left = BREACH_CRACK_LIFETIME
 	_breach_crack_material.albedo_color.a = 0.92
 	_breach_crack.visible = true

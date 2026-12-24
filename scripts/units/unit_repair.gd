@@ -5,7 +5,7 @@ extends RefCounted
 ## lanterns, and the team's main building) — never units (units regen out of
 ## combat via UNIT_REGEN_*). The channel restores
 ## Constants.ENGINEER_REPAIR_HP_PER_SEC and charges
-## Constants.ENGINEER_REPAIR_COIN_PER_HP from the team's wallet as each point
+## Constants.ENGINEER_REPAIR_TIMBER_PER_HP from the team's wallet as each point
 ## lands; it pauses in place when the team cannot afford the next point, and
 ## holds while the structure sits inside the recent-damage lockout
 ## (ENGINEER_REPAIR_LOCKOUT_SEC — a live siege can never be out-repaired).
@@ -14,11 +14,11 @@ extends RefCounted
 
 var unit: Unit
 
-# Channel accumulators: fractional HP/coin carried between frames (the wallet
-# is integer coin, so sub-coin repair debt accumulates until a full coin is
+# Channel accumulators: fractional HP/timber carried between frames (the wallet
+# is integer timber, so repair debt accumulates until a full point is
 # due).
 var _hp_accum: float = 0.0
-var _coin_owed: float = 0.0
+var _timber_owed: float = 0.0
 # Throttle for the channel work sound.
 var _sound_timer: float = 0.0
 
@@ -40,14 +40,14 @@ func _handle_idle_engineer() -> void:
 	if unit.is_underground:
 		unit._commands.climb_up_ladder()
 		return
-	if Time.get_ticks_msec() - _seek_failed_ms < 2000:
+	if GameManager.game_msec() - _seek_failed_ms < 2000:
 		return
 	var target: Node2D = _find_repair_target()
 	if target == null:
 		return
 	unit._commands.repair_structure(target)
 	if unit._state != Unit.State.REPAIR:
-		_seek_failed_ms = Time.get_ticks_msec()
+		_seek_failed_ms = GameManager.game_msec()
 
 
 ## Nearest damaged friendly structure (placeables and the main building) on
@@ -61,7 +61,7 @@ func _find_repair_target() -> Node2D:
 	var best: Node2D = null
 	var best_d2: float = INF
 	var own_side: float = -1.0 if unit.team == GameManager.Team.PLAYER else 1.0
-	for group: String in ["towers", "walls", "lanterns", "buildings"]:
+	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for structure in unit.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != unit.team:
 				continue
@@ -81,7 +81,7 @@ func _find_repair_target() -> Node2D:
 ## Fresh channel state for a new repair order (called by the command).
 func _reset_channel() -> void:
 	_hp_accum = 0.0
-	_coin_owed = 0.0
+	_timber_owed = 0.0
 	_seek_failed_ms = -10000
 
 
@@ -115,17 +115,17 @@ func _process_repair(delta: float) -> void:
 		return
 
 	# Channel: fractional HP accrues; each whole point costs COIN_PER_HP,
-	# charged from the team's wallet as it lands. Out of coin -> pause in place.
+	# charged from the team's wallet as it lands. Out of timber -> pause in place.
 	_hp_accum += Constants.ENGINEER_REPAIR_HP_PER_SEC * delta
 	var whole: int = int(_hp_accum)
 	var healed: int = 0
 	while whole > 0 and target.needs_repair():
-		_coin_owed += Constants.ENGINEER_REPAIR_COIN_PER_HP
-		if _coin_owed >= 1.0:
-			if not EconomyManager.spend_coin(unit.team, 1):
-				_coin_owed -= Constants.ENGINEER_REPAIR_COIN_PER_HP
+		_timber_owed += Constants.ENGINEER_REPAIR_TIMBER_PER_HP
+		if _timber_owed >= 1.0:
+			if not EconomyManager.spend_timber(unit.team, 1):
+				_timber_owed -= Constants.ENGINEER_REPAIR_TIMBER_PER_HP
 				break  # paused until the team can afford the next point
-			_coin_owed -= 1.0
+			_timber_owed -= 1.0
 		healed += target.repair(1)
 		_hp_accum -= 1.0
 		whole -= 1

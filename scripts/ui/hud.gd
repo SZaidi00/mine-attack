@@ -96,6 +96,8 @@ var _threats: Array = []  # { pos: Vector2, kind: String, age: float }
 var last_threat_pos: Variant = null
 var _threat_layer: ThreatAlertLayer = null
 var _last_ping_msec: int = -100000
+const _TRAPPED_TOAST_COOLDOWN: float = 20.0
+var _last_trapped_toast: float = -1000.0
 var _ping_count: int = 0  # test hook: how many pings have actually sounded
 var _ui_scale: float = 1.0
 # Last seen player-building HP, so hp_changed can tell damage from regen.
@@ -142,6 +144,7 @@ func _ready() -> void:
 	_styling._style_upgrade_button()
 	_styling._style_fighter_upgrade_buttons()
 	_styling._style_stance_buttons()
+	_add_timber_label()
 	_style_top_bar()
 	_style_game_over_buttons()
 	_stance_buttons = {
@@ -156,6 +159,7 @@ func _ready() -> void:
 	_build_spawn_point_button()
 	_build_possess_controls()
 	_build_endless_pill()
+	_build_worker_row()
 	var touch_pc: PlayerController = _get_player_controller()
 	if touch_pc != null:
 		add_child(TouchBar.create(touch_pc))
@@ -185,6 +189,7 @@ func _ready() -> void:
 		_speed_buttons[speed].pressed.connect(func(): AudioManager.play("click"))
 
 	EconomyManager.coin_changed.connect(_on_economy_changed)
+	EconomyManager.timber_changed.connect(_on_economy_changed)
 	EconomyManager.population_changed.connect(_on_economy_changed)
 	EconomyManager.miner_level_changed.connect(_on_economy_changed)
 
@@ -258,7 +263,20 @@ func _apply_ui_scale() -> void:
 	_ui_scale = s
 
 
+var _timber_label: Label = null
+
+
+func _add_timber_label() -> void:
+	_timber_label = Label.new()
+	_timber_label.name = "TimberLabel"
+	_timber_label.tooltip_text = "Timber: pays for towers, walls, lanterns and repairs"
+	_timber_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_coin_label.add_sibling(_timber_label)
+
+
 func _style_top_bar() -> void:
+	_timber_label.add_theme_color_override("font_color", Color(0.87, 0.68, 0.42))
+	_timber_label.add_theme_font_size_override("font_size", 16)
 	# Resource readouts.
 	_coin_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
 	_coin_label.add_theme_font_size_override("font_size", 16)
@@ -282,7 +300,7 @@ func _style_top_bar() -> void:
 	_selection_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_DIM)
 	_selection_label.add_theme_font_size_override("font_size", 13)
 
-	var display_labels: Array[Label] = [_coin_label, _miner_level_label, _unit_count_label, _player_hp_label, _enemy_hp_label]
+	var display_labels: Array[Label] = [_coin_label, _timber_label, _miner_level_label, _unit_count_label, _player_hp_label, _enemy_hp_label]
 	display_labels.append_array(_unit_count_labels.values())
 	for label: Label in display_labels:
 		UIThemeTokens.apply_display_font(label)
@@ -316,10 +334,10 @@ func _build_raise_button() -> void:
 	_apply_ui_scale.call_deferred()
 
 
-## Spawn-point arm toggle ("Set Spawn"): the next left-click on a surface
-## cell becomes the building's muster point for newly trained fighters and
-## engineers. Miners and crawlers still head straight into the mine. Sits
-## with the stance buttons, before Kill, like the Raise toggle.
+## Spawn-point arm toggle ("Set Spawn"): the next left-click points newly
+## trained units there (PlayerCommands.set_rally_at) — the same as selecting
+## the base and right-clicking. Sits with the stance buttons, before Kill,
+## like the Raise toggle.
 func _build_spawn_point_button() -> void:
 	_spawn_point_button = Button.new()
 	_spawn_point_button.custom_minimum_size = Vector2(100, 70)
@@ -327,7 +345,7 @@ func _build_spawn_point_button() -> void:
 	_spawn_point_button.toggle_mode = true
 	UIThemeTokens.apply_button_theme(_spawn_point_button, UIThemeTokens.ButtonVariant.SECONDARY)
 	_spawn_point_button.text = "Set\nSpawn"
-	_spawn_point_button.tooltip_text = "Set a spawn point: newly trained fighters and engineers walk there automatically; miners and crawlers still head into the mine. Left-click a surface cell to place it, right-click or Esc to cancel. Place it again elsewhere to move it."
+	_spawn_point_button.tooltip_text = "Choose where newly trained units go. Click open ground for the army, your mine to send new miners to work, or Shift + ground for a miner waiting spot. Click your base to clear both. Same as selecting your base and right-clicking."
 	_command_row.add_child(_spawn_point_button)
 	_command_row.move_child(_spawn_point_button, _kill_button.get_index())
 	_spawn_point_button.pressed.connect(_toggle_spawn_point_armed)
@@ -385,6 +403,7 @@ func _process(delta: float) -> void:
 	_update_weather_banner()
 	_update_volcano_banner()
 	_update_endless_pill()
+	_update_worker_row(pc)
 	# Formation-mode readout: brief label, hidden again after ~2s.
 	if _formation_label != null and _formation_label_timer > 0.0:
 		_formation_label_timer -= delta
@@ -453,6 +472,7 @@ func _toggle_soft_pause() -> void:
 
 func _add_stat_icons() -> void:
 	_add_icon_before_label(_coin_label, _ICON_COIN)
+	_add_icon_before_label(_timber_label, HUDMenus.timber_icon())
 	_add_icon_before_label(_miner_level_label, _ICON_MINER)
 	_add_icon_before_label(_unit_count_label, _ICON_SWORDSMAN)
 	_add_icon_before_label(_player_hp_label, _ICON_HP)
@@ -484,7 +504,7 @@ func _add_unit_breakdown_icons() -> void:
 		"Dragon": _ICON_DRAGON,
 		# No sprite asset exists for the pigeon; reuse the build menu's
 		# generated pixel-art bird so the trailing count reads as the pigeon.
-		"Pigeon": _menus._make_pigeon_icon(),
+		"Pigeon": HUDMenus.pigeon_icon(),
 	}
 	for unit_name: String in _unit_count_labels:
 		var label: Label = _unit_count_labels[unit_name]
@@ -551,6 +571,7 @@ func _on_economy_changed(team: GameManager.Team) -> void:
 	if team != GameManager.Team.PLAYER:
 		return
 	_coin_label.text = "%d" % EconomyManager.get_coin(team)
+	_timber_label.text = "%d" % EconomyManager.get_timber(team)
 	_miner_level_label.text = "L%d" % EconomyManager.get_miner_level(team)
 	_unit_count_label.text = "%d/%d" % [EconomyManager.get_population(team), _Constants.MAX_UNITS]
 
@@ -610,6 +631,17 @@ func report_threat(world_pos: Vector2, kind: String) -> void:
 		_ping_count += 1
 		AudioManager.play("alert_ping", Vector2.INF, -2.0)
 	_threat_layer.queue_redraw()
+
+
+## Distress call from the mine (MineRescue): an edge arrow to every trapped
+## miner, one toast per incident.
+func _on_miner_trapped(unit: Unit) -> void:
+	if unit.team != GameManager.Team.PLAYER:
+		return
+	report_threat(unit.global_position, "trapped")
+	if GameManager.match_time - _last_trapped_toast >= _TRAPPED_TOAST_COOLDOWN:
+		_last_trapped_toast = GameManager.match_time
+		show_toast("Miners trapped! Digging them out", "Mine")
 
 
 func _update_threat_layer(delta: float) -> void:
@@ -705,6 +737,7 @@ func _build_lava_banner() -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid != null:
 		grid.lava_warning_started.connect(_on_lava_warning_started)
+		grid.miner_trapped.connect(_on_miner_trapped)
 		grid.lava_risen.connect(_on_lava_risen)
 
 
@@ -1046,6 +1079,77 @@ func _build_endless_pill() -> void:
 	add_child(_endless_pill)
 
 
+## Workers, under the top bar: how many miners are waiting for an order
+## (click or I selects them), and what a right-click does while the base is
+## selected.
+var _job_panel: JobPanel = null
+var _idle_miner_button: Button = null
+var _base_hint: Label = null
+
+
+func _build_worker_row() -> void:
+	var column := VBoxContainer.new()
+	column.name = "WorkerRow"
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.position = Vector2(12, 104)
+	column.add_theme_constant_override("separation", 6)
+	_job_panel = JobPanel.create(self)
+	column.add_child(_job_panel)
+	_idle_miner_button = Button.new()
+	_idle_miner_button.icon = _ICON_MINER
+	_idle_miner_button.expand_icon = true
+	_idle_miner_button.custom_minimum_size = Vector2(176, 40)
+	_idle_miner_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_idle_miner_button.focus_mode = Control.FOCUS_NONE
+	_idle_miner_button.tooltip_text = "Miners waiting for an order. Click (or press I) to select them, then right-click your mine or a forest."
+	UIThemeTokens.apply_button_theme(_idle_miner_button, UIThemeTokens.ButtonVariant.PRIMARY)
+	_idle_miner_button.visible = false
+	_idle_miner_button.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		var pc: PlayerController = _get_player_controller()
+		if pc != null:
+			pc.select_idle_miners())
+	column.add_child(_idle_miner_button)
+	_base_hint = Label.new()
+	_base_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_base_hint.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
+	_base_hint.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	var hint_style := UIThemeTokens.make_panel_style()
+	hint_style.set_content_margin_all(10)
+	_base_hint.add_theme_stylebox_override("normal", hint_style)
+	_base_hint.visible = false
+	column.add_child(_base_hint)
+	add_child(column)
+
+
+func _update_worker_row(pc: PlayerController) -> void:
+	if _idle_miner_button == null or pc == null:
+		return
+	var playing: bool = GameManager.game_active and not GameManager.is_ai_team(GameManager.Team.PLAYER)
+	_job_panel.visible = playing
+	if playing:
+		_job_panel.refresh(pc)
+	var waiting: int = pc.idle_miners().size() if playing else 0
+	_idle_miner_button.visible = waiting > 0
+	if waiting > 0:
+		_idle_miner_button.text = "%d idle miner%s" % [waiting, "" if waiting == 1 else "s"]
+	_base_hint.visible = playing and pc.is_base_selected()
+	# The base panel opens over the tip card's corner.
+	var tips := get_node_or_null("TutorialHints") as Control
+	if tips != null:
+		tips.visible = not _base_hint.visible
+	if _base_hint.visible:
+		_base_hint.text = _base_rally_text(pc._selected_base)
+
+
+func _base_rally_text(base: Node2D) -> String:
+	var verb: String = "Tap" if PlatformInfo.touch_controls_enabled() else "Right-click"
+	var miners: String = ["wait at the base", "go to the mine", "wait at the green flag", "chop timber"][base.call("get_miner_rally")]
+	var army: String = "gathers at the gold flag" if base.call("has_spawn_point") else "waits at the base"
+	return "New miners %s\nNew army %s\n\n%s your mine: send new miners to dig\n%s a forest by your lumber camp: send them to chop\n%s open ground: gather the army there" % [miners, army, verb, verb, verb] \
+		+ ("" if PlatformInfo.touch_controls_enabled() else "\nShift + right-click ground: miners wait there\nRight-click your base: clear both")
+
+
 func _endless_director() -> EndlessDirector:
 	return get_node_or_null("/root/Main/EndlessDirector") as EndlessDirector
 
@@ -1146,6 +1250,12 @@ func _wire_production_toasts() -> void:
 func _on_node_added_toast_wiring(node: Node) -> void:
 	if node is Lantern:
 		_wire_lantern_toast(node)
+	elif node is LumberCamp and (node as LumberCamp).team == GameManager.Team.PLAYER:
+		node.construction_complete.connect(func(_camp: LumberCamp) -> void:
+			show_toast("Lumber camp ready. Send miners to its trees", "STRUCTURE"))
+		node.destroyed.connect(func(camp: LumberCamp) -> void:
+			if camp.hp <= 0:
+				show_toast("Lumber camp lost. Its loggers have stopped", "TIMBER"))
 
 
 func _wire_lantern_toast(lantern: Lantern) -> void:
@@ -1222,6 +1332,14 @@ func show_toast(title: String, eyebrow: String = "") -> void:
 	title_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_BODY)
 	title_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_GOLD)
 	vbox.add_child(title_label)
+	# Below the worker panel, however tall that is right now.
+	var column: Control = _job_panel.get_parent() as Control if _job_panel != null else null
+	if column != null:
+		_toast_container.position.y = column.position.y + column.get_combined_minimum_size().y + 12.0
+		# Below the tutorial tip too while one is up.
+		var tips := get_node_or_null("TutorialHints") as Control
+		if tips != null and tips.call("has_active_hint"):
+			_toast_container.position.y = tips.position.y + float(tips.call("card_height")) + 12.0
 	_toast_container.add_child(toast)
 	toast.modulate.a = 0.0
 	var tween := create_tween()

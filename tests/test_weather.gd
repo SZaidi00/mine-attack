@@ -46,10 +46,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
+	MatchFixture.free_structures(get_tree())
 	WeatherManager.reset()
 
 

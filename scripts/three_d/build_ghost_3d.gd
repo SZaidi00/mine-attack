@@ -39,6 +39,10 @@ static func create(kind: String) -> BuildGhost3D:
 			g.add_child(ArtStyle3D.make_box(Vector3(CELL * 0.92, 0.08, CELL * 0.46), Color.WHITE, Vector3(0.0, 0.54, 0.0)))
 		"trap":
 			g.add_child(ArtStyle3D.make_box(Vector3(CELL * 0.8, 0.05, CELL * 0.8), Color.WHITE, Vector3(0.0, 0.02, 0.0)))
+		"lumber_camp":
+			# Shed with a pitched roof (LumberCampModel3D's silhouette).
+			g.add_child(ArtStyle3D.make_box(Vector3(CELL * 1.5, 0.3, CELL * 1.1), Color.WHITE, Vector3(0.0, 0.15, 0.0)))
+			g.add_child(ArtStyle3D.make_box(Vector3(CELL * 1.7, 0.07, CELL * 1.3), Color.WHITE, Vector3(0.0, 0.34, 0.0)))
 		_:
 			# Lanterns (surface + underground): post, arm, head.
 			g.add_child(ArtStyle3D.make_cylinder(0.03, 0.6, Color.WHITE, 5, Vector3(0.0, 0.3, 0.0)))

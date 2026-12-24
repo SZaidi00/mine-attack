@@ -18,6 +18,8 @@ signal view_mode_changed(mode: ViewMode)
 
 var _selected_units: Array = []
 var _selected_structures: Array = []
+## The player's own base while it is selected (right-click sets rallies).
+var _selected_base: Node2D = null
 ## Last enemy unit left-clicked for inspection — enemies can't be selected,
 ## but the HUD top bar shows the inspected unit's name and live HP.
 var _inspected_enemy: Unit = null
@@ -68,6 +70,7 @@ var _selection: PlayerSelection
 var _commands: PlayerCommands
 var _camera_helper: PlayerCamera
 var _build_placement: PlayerBuildPlacement
+var workers: PlayerWorkers
 ## "Play as a unit" (V): direct control of one selected unit.
 var possession: PlayerPossession
 ## Phone/tablet gestures (tap / drag-pan / pinch / long-press box select).
@@ -81,6 +84,7 @@ func _init() -> void:
 	_commands = PlayerCommands.new(self)
 	_camera_helper = PlayerCamera.new(self)
 	_build_placement = PlayerBuildPlacement.new(self)
+	workers = PlayerWorkers.new(self)
 
 
 func _ready() -> void:
@@ -241,6 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# before the action chain so they can't fall through to the train_* hotkeys
 	# (digits 1-8 are bound there). Intentionally not remappable.
 	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.ctrl_pressed or event.alt_pressed) \
 			and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		_handle_control_group_key(event)
 		return
@@ -284,6 +289,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_selection._select_units(get_tree().get_nodes_in_group("player"))
 	elif event.is_action_pressed(_Constants.INPUT_SELECT_MINERS):
 		_selection._select_units(_selection._filter_miners(get_tree().get_nodes_in_group("player")))
+	elif event.is_action_pressed(_Constants.INPUT_SELECT_IDLE_MINERS):
+		select_idle_miners()
 	elif event.is_action_pressed(_Constants.INPUT_SELECT_FIGHTERS):
 		_selection._select_units(_selection._filter_fighters(get_tree().get_nodes_in_group("player")))
 	elif event.is_action_pressed(_Constants.INPUT_SELECT_DRAGONS):
@@ -410,6 +417,36 @@ func toggle_attack_move() -> void:
 ## Touch bar: cycle line -> column -> spread (desktop F).
 func cycle_formation() -> void:
 	_cycle_formation()
+
+
+## HUD toast from the input layer: says why an order was turned down.
+func notify(title: String, eyebrow: String = "") -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", title, eyebrow)
+
+
+func is_base_selected() -> bool:
+	return is_instance_valid(_selected_base)
+
+
+## Miners standing on the surface with no work order.
+func idle_miners() -> Array:
+	return _selection._filter_miners(get_tree().get_nodes_in_group("player")).filter(func(u: Unit) -> bool:
+		return u._state == Unit.State.IDLE and not u.is_underground and u.job == Unit.Job.NONE and not u.possessed)
+
+
+## HUD "Idle miners" button / I: select them all and look at them.
+func select_idle_miners() -> void:
+	var idle: Array = idle_miners()
+	if idle.is_empty():
+		return
+	_selection._select_units(idle)
+	var shell: Node3D = Presentation3D.shell(get_tree())
+	if shell != null:
+		if is_underground_view():
+			set_view(false)
+		shell.call("focus_on_world", idle[0].global_position)
 
 
 ## Touch bar: select every living player fighter (desktop Ctrl+F).

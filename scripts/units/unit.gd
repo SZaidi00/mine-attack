@@ -3,7 +3,7 @@ extends Node2D
 
 signal died(unit)
 
-enum State { IDLE, MOVE, ATTACK, MINE, DEPOSIT, ENTER_MINE, EXIT_MINE, CLIMB_UP, CLIMB_DOWN, DEAD, REPAIR }
+enum State { IDLE, MOVE, ATTACK, MINE, DEPOSIT, ENTER_MINE, EXIT_MINE, CLIMB_UP, CLIMB_DOWN, DEAD, REPAIR, CHOP }
 
 const _COIN_PICKUP_SCENE: PackedScene = preload("res://scenes/effects/coin_pickup.tscn")
 const _REJECT_POPUP_SCENE: PackedScene = preload("res://scenes/effects/reject_popup.tscn")
@@ -19,6 +19,7 @@ const UnitVisionTargeting = preload("res://scripts/units/unit_vision_targeting.g
 const UnitRendering = preload("res://scripts/units/unit_rendering.gd")
 const UnitIdle = preload("res://scripts/units/unit_idle.gd")
 const UnitRepair = preload("res://scripts/units/unit_repair.gd")
+const UnitLumber = preload("res://scripts/units/unit_lumber.gd")
 const UnitNecromancy = preload("res://scripts/units/unit_necromancy.gd")
 const UnitPigeon = preload("res://scripts/units/unit_pigeon.gd")
 
@@ -27,6 +28,13 @@ const UnitPigeon = preload("res://scripts/units/unit_pigeon.gd")
 
 var hp: int = 0
 var carried_coin: int = 0
+var carried_timber: int = 0
+## Miners only: what they do by themselves. MINE climbs down and keeps finding
+## ore, TIMBER keeps chopping around a lumber camp (UnitLumber), NONE waits
+## where it stands. The player's miners spawn with NONE (building.gd); AI-run
+## miners always have work.
+enum Job { NONE, MINE, TIMBER }
+var job: Job = Job.MINE
 var is_underground: bool = false
 var selected: bool = false
 var hovered: bool = false
@@ -37,6 +45,13 @@ var shelter_in_place: bool = false
 ## suspended and pigeons fly along possess_dir instead of patrolling.
 var possessed: bool = false
 var possess_dir: Vector2 = Vector2.ZERO
+## First-person mode: this unit is the player's own body, driven entirely by
+## AvatarController. It joins "units" (so enemies see and fight it) but not
+## the team-name group, which is how commanders find their army: nobody can
+## order, count, garrison or cull the player. No idle AI, no state machine,
+## no team research on its stats. Set before the unit enters the tree.
+var avatar: bool = false
+var avatar_damage_mult: float = 1.0
 
 var _state: State = State.IDLE
 var _path: PackedVector2Array = PackedVector2Array()
@@ -45,6 +60,8 @@ var _target_unit = null
 var _target_building: Node2D = null
 # Engineer repair channel target (a friendly structure; see unit_repair.gd).
 var _repair_target: Node2D = null
+# Where a loaded logger is heading (camp or keep); null means the keep.
+var _deposit_target: Node2D = null
 var _target_cell: Vector2i = Vector2i(-9999, -9999)
 var _target_position: Vector2 = Vector2.ZERO
 var _attack_timer: float = 0.0
@@ -58,12 +75,16 @@ var _flee_target: Vector2 = Vector2.ZERO
 # Set when the miner still has cargo but nothing left to dig; the next surface
 # idle tick sends it to the building deposit point instead of back down.
 var _deposit_requested: bool = false
-# Phase 3.3: cells this miner failed to path to (Vector2i -> Time.get_ticks_msec()
+# Phase 3.3: cells this miner failed to path to (Vector2i -> GameManager.game_msec()
 # when marked). Forgotten after a cooldown so newly connected pockets are retried.
 var _unreachable_cells: Dictionary = {}
 # Set when a seek scan found no diggable target; the miner waits near the
 # surface entry and retries periodically instead of thrashing down and up.
 var _mine_exhausted: bool = false
+## Cut off from the ladder and calling for help (MineRescue).
+var trapped: bool = false
+## The trapped miner this one is digging toward.
+var rescuing: Unit = null
 var _exhausted_retry_timer: float = 0.0
 # Set when a mine command arrives while the miner is on the surface: digging
 # is only allowed from inside the mine, so the miner rides the ladder down
@@ -206,6 +227,7 @@ var _vision: UnitVisionTargeting
 var _rendering: UnitRendering
 var _idle: UnitIdle
 var _repair: UnitRepair
+var _lumber: UnitLumber
 var _necromancy: UnitNecromancy
 var _pigeon: UnitPigeon
 
@@ -240,25 +262,26 @@ func _ready() -> void:
 	# Undead are factionless by design: no faction abilities or stat bonuses
 	# (every ability in unit_abilities.gd and every bonus in
 	# _apply_faction_bonuses gates on _faction != null / is_undead).
-	if data.is_undead:
+	if data.is_undead or avatar:
 		_faction = null
 	else:
 		_faction = FactionManager.get_faction(team)
 		# AI necromancers raise troops by default; the player toggles per
 		# selection via the HUD (inert until the Necromancy research completes).
-		if team == GameManager.Team.ENEMY and data.unit_name.to_lower() == "wizard":
+		if GameManager.is_ai_team(team) and data.unit_name.to_lower() == "wizard":
 			_raise_mode = "troops"
-	if data.is_miner:
-		_apply_miner_upgrade()
-	# Faction bonuses run first: they capture _base_speed/_base_max_hp that
-	# _apply_research_bonuses recomputes from.
-	_apply_faction_bonuses()
-	_apply_research_bonuses()
+	if not avatar:
+		if data.is_miner:
+			_apply_miner_upgrade()
+		# Faction bonuses run first: they capture _base_speed/_base_max_hp that
+		# _apply_research_bonuses recomputes from.
+		_apply_faction_bonuses()
+		_apply_research_bonuses()
 	hp = data.max_hp
 	add_to_group("units")
 	_roster_dirty = true
 	_add_hover_area()
-	add_to_group(team_name())
+	add_to_group(&"fp_avatar" if avatar else StringName(team_name()))
 	_movement_offset = Vector2(randf_range(-8, 8), randf_range(-6, 6))
 	_post_point = global_position
 	_connect_view_mode()
@@ -266,8 +289,9 @@ func _ready() -> void:
 	# Spawners (the building) are responsible for issuing the first command.
 	# This avoids double-ordering a miner before its first _process tick.
 	# Deferred safety net: if a surface miner is still idle after spawn, send it in.
-	if data.is_scout:
-		# Pigeons are autonomous scouts; no spawn command needed.
+	if data.is_scout or avatar:
+		# Pigeons are autonomous scouts; no spawn command needed. The player's
+		# avatar takes no commands at all.
 		return
 	if data.is_miner:
 		# Any destroyed tile can open a new path or ore pocket; wake up immediately.
@@ -286,6 +310,7 @@ func _init_helpers() -> void:
 	_rendering = UnitRendering.new(self)
 	_idle = UnitIdle.new(self)
 	_repair = UnitRepair.new(self)
+	_lumber = UnitLumber.new(self)
 	_necromancy = UnitNecromancy.new(self)
 	_pigeon = UnitPigeon.new(self)
 
@@ -356,6 +381,10 @@ func _process(delta: float) -> void:
 		if _hit_flash_timer <= 0:
 			queue_redraw()
 
+	# The player's own body: AvatarController does the rest.
+	if avatar:
+		return
+
 	if _flee_timer > 0:
 		_flee_timer -= delta
 		if _state == State.IDLE:
@@ -403,7 +432,12 @@ func _process(delta: float) -> void:
 			if _exhausted_retry_timer <= 0.0:
 				_mine_exhausted = false
 		if _state == State.IDLE and not shelter_in_place and not possessed:
-			_mining._handle_idle_miner()
+			if trapped:
+				_mining.rescue.process_trapped(delta)
+			elif job == Job.TIMBER:
+				_lumber.handle_idle(delta)
+			else:
+				_mining._handle_idle_miner()
 	elif data.is_fighter:
 		_apply_fighter_upgrade()
 		# Swarm (Industrial): swordsmen move faster in groups of 3+.
@@ -460,6 +494,8 @@ func _process(delta: float) -> void:
 			_combat._process_attack(delta)
 		State.MINE:
 			_mining._process_mine(delta)
+		State.CHOP:
+			_lumber.process_chop(delta)
 		State.DEPOSIT:
 			_commands._process_deposit(delta)
 		State.ENTER_MINE:
@@ -501,6 +537,10 @@ func attack_building(target: Node2D) -> void:
 
 func mine_cell(grid_pos: Vector2i) -> void:
 	_commands.mine_cell(grid_pos)
+
+
+func chop_tree(grid_pos: Vector2i) -> bool:
+	return _lumber.chop_tree(grid_pos)
 
 
 func deposit_coin() -> void:
@@ -620,6 +660,8 @@ func get_vision_layer() -> int:
 ## unlocks layers 5-7 immediately (level 3); Surface War caps miners at
 ## layer 4 (level 2). Used for every miner-level dig gate.
 func get_effective_miner_level() -> int:
+	if avatar:
+		return data.miner_level
 	if ResearchManager.has_branch(team, "deep_delve"):
 		return 3
 	if ResearchManager.has_branch(team, "surface_war"):
@@ -728,6 +770,7 @@ func _clear_target() -> void:
 	_target_unit = null
 	_target_building = null
 	_repair_target = null
+	_deposit_target = null
 	_target_cell = Vector2i(-9999, -9999)
 	_pending_mine_cell = Vector2i(-9999, -9999)
 	_target_position = Vector2.ZERO
@@ -819,7 +862,7 @@ func _spawn_undead_from(corpse: Corpse) -> void:
 func _deferred_enter_mine_check() -> void:
 	if data == null or not data.is_miner:
 		return
-	if not is_underground and _state == State.IDLE:
+	if job == Job.MINE and not is_underground and _state == State.IDLE:
 		climb_down_ladder()
 
 
@@ -849,7 +892,7 @@ func team_name() -> String:
 
 func _nearest_friendly_mine_entry() -> Node2D:
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for entry in get_tree().get_nodes_in_group("mine_entries"):
 		if entry.get("team") == team:
 			var d: float = global_position.distance_squared_to(entry.global_position)
@@ -868,7 +911,7 @@ func _friendly_building() -> Node2D:
 
 func _nearest_friendly_tower() -> Node2D:
 	var best: Node2D = null
-	var best_dist: float = 999999.0
+	var best_dist: float = INF
 	for tower in get_tree().get_nodes_in_group("towers"):
 		if tower.get("team") == team:
 			var d: float = global_position.distance_squared_to(tower.global_position)
@@ -955,7 +998,10 @@ func _apply_fighter_upgrade() -> void:
 	# Keep the research recompute base authoritative (unit_hp_mult rides on top).
 	_base_max_hp = new_max_hp
 	data.damage_per_hit = stats.damage * dmg_mult
-	_base_fighter_damage = data.damage_per_hit
+	if unit_id == "dragon":
+		_base_dragon_damage = data.damage_per_hit
+	else:
+		_base_fighter_damage = data.damage_per_hit
 	hp += hp_gain
 	_fighter_level_applied = level
 	queue_redraw()

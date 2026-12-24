@@ -35,6 +35,10 @@ func station_at(world_pos: Vector2) -> void:
 	move_to(world_pos)
 	if unit.data.is_fighter and unit._state == Unit.State.MOVE:
 		unit._hold_post = true
+	# Moving a miner around the surface takes it off the job; moving it inside
+	# the mine does not.
+	if unit.data.is_miner and not unit.is_underground and not GameManager.is_ai_team(unit.team):
+		unit.job = Unit.Job.NONE
 
 
 func attack_unit(target) -> void:
@@ -138,6 +142,7 @@ func mine_cell(grid_pos: Vector2i) -> void:
 	if unit.data == null or not unit.data.is_miner:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "mine_cell", "not a miner")
 		return
+	unit.job = Unit.Job.MINE
 	if not unit.is_underground:
 		# Digging is only allowed from inside the mine. Ride the ladder down
 		# first; _handle_idle_miner re-issues this cell once underground.
@@ -170,6 +175,7 @@ func deposit_coin() -> void:
 		DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "deposit_coin", "cargo empty")
 		return
 	unit._clear_target()
+	unit.rescuing = null  # off home: another miner may answer that call
 	if unit.is_underground:
 		# Deposits happen at the building on the surface; climb the ladder out,
 		# then _handle_idle_miner sends us to the deposit point.
@@ -190,6 +196,7 @@ func deposit_coin() -> void:
 
 func enter_mine() -> void:
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "enter_mine")
+	unit.job = Unit.Job.MINE
 	unit._clear_target()
 	unit._set_state(Unit.State.ENTER_MINE, "enter_mine command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()
@@ -210,6 +217,9 @@ func exit_mine() -> void:
 		unit._spawn_reject_popup(unit.global_position)
 		return
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "exit_mine")
+	# Called out of the mine: wait at the top for the next order.
+	if not GameManager.is_ai_team(unit.team):
+		unit.job = Unit.Job.NONE
 	unit._clear_target()
 	unit._set_state(Unit.State.EXIT_MINE, "exit_mine command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()
@@ -238,6 +248,7 @@ func climb_up_ladder() -> void:
 
 func climb_down_ladder() -> void:
 	DebugLog.log_command("Unit %d" % unit.get_instance_id(), "climb_down_ladder")
+	unit.job = Unit.Job.MINE
 	unit._clear_target()
 	unit._set_state(Unit.State.CLIMB_DOWN, "climb_down_ladder command")
 	var entry: Node2D = unit._nearest_friendly_mine_entry()
@@ -383,6 +394,8 @@ func execute_next_queued_order() -> bool:
 					DebugLog.log_command("Unit %d" % unit.get_instance_id(), "queue_skip", kind + " target gone")
 			"mine_cell":
 				mine_cell(order["cell"])
+			"chop_tree":
+				unit.chop_tree(order["cell"])
 			_:
 				DebugLog.log_reject("Unit %d" % unit.get_instance_id(), "queue_pop", "unknown order " + kind)
 		unit._executing_queued_order = false
@@ -458,6 +471,10 @@ func _process_climb_up(delta: float) -> void:
 		if unit._path.is_empty():
 			unit._navigation._repath(ladder_bottom)
 			if unit._path.is_empty():
+				# Miners dig themselves out. Nobody else can, so they squeeze by.
+				if unit.data.is_miner and not unit.avatar:
+					unit._mining.rescue.call_for_help()
+					return
 				unit._path.append(ladder_bottom)
 		unit._navigation._follow_path(delta)
 		return
@@ -530,7 +547,8 @@ func _process_climb_down(delta: float) -> void:
 
 
 func _process_deposit(delta: float) -> void:
-	var building: Node2D = unit._friendly_building()
+	# A camp that fell on the way leaves the keep as the fallback.
+	var building: Node2D = unit._deposit_target if is_instance_valid(unit._deposit_target) else unit._friendly_building()
 	if building == null:
 		unit._set_state(Unit.State.IDLE, "no building for deposit")
 		return

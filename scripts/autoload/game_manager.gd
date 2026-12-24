@@ -50,13 +50,13 @@ const DIFFICULTY_MODIFIERS: Dictionary = {
 #                        smaller armies, boom/turtle mass longer).
 #   miner_delta:         shifts the miner training quota (boom expands first).
 #   tower_first:         turtle openers build towers before lantern upgrades.
-#   tower_save:          rush openers never save for a tower (army first);
-#                        towers still come organically from surplus.
+#   logger_share:        part of the crew that chops timber. Rushers want
+#                        gold for bodies, turtles want walls and towers.
 const AI_OPENERS: Dictionary = {
-	"balanced": { "wave_threshold_mult": 1.0, "miner_delta": 0, "tower_first": false },
-	"rush": { "wave_threshold_mult": 0.7, "miner_delta": -1, "tower_first": false, "tower_save": false },
-	"boom": { "wave_threshold_mult": 1.2, "miner_delta": 2, "tower_first": false },
-	"turtle": { "wave_threshold_mult": 1.3, "miner_delta": 0, "tower_first": true },
+	"balanced": { "wave_threshold_mult": 1.0, "miner_delta": 0, "tower_first": false, "logger_share": 0.28 },
+	"rush": { "wave_threshold_mult": 0.7, "miner_delta": -1, "tower_first": false, "logger_share": 0.18 },
+	"boom": { "wave_threshold_mult": 1.2, "miner_delta": 2, "tower_first": false, "logger_share": 0.25 },
+	"turtle": { "wave_threshold_mult": 1.3, "miner_delta": 0, "tower_first": true, "logger_share": 0.38 },
 }
 const _AI_OPENER_WEIGHTS: Dictionary = {
 	"": { "balanced": 25, "rush": 25, "boom": 25, "turtle": 25 },
@@ -128,6 +128,16 @@ var endless_mode: bool = false
 var endless_grace_active: bool = false
 var endless_wave: int = 0
 var endless_survived: float = 0.0
+# First-person mode (main-menu pick): the player walks the map as one unit
+# while an AI commander runs EACH side (FirstPersonDirector). Survives reset()
+# like endless_mode so Play Again replays the same mode.
+var first_person_mode: bool = false
+# The PLAYER-side commander's opener in first-person mode (ai_opener stays the
+# enemy's); rolled together with it by roll_ai_opener().
+var friendly_opener: String = "balanced"
+# War clock level (0-4, WarClock.Phase), driven by FirstPersonDirector and
+# cleared by reset(). 0 everywhere else, so other modes never escalate.
+var war_level: int = 0
 # Soft pause (separate from the tree-pausing pause menu): a temporary 0x speed
 # the player can toggle from the HUD without bringing up the exit menu. It is
 # cleared on match reset so Play Again does not start paused.
@@ -138,6 +148,12 @@ var _slowmo_end_msec: int = -1
 # dragon Crush); -1 = no hit-stop. Kept separate from the win slow-mo so the
 # two never restore over each other.
 var _hitstop_end_msec: int = -1
+
+
+## Match time in milliseconds. Units time their retries with this, not with the
+## real clock, so they behave the same at every game speed and while paused.
+func game_msec() -> int:
+	return roundi(match_time * 1000.0)
 
 
 func _process(delta: float) -> void:
@@ -208,7 +224,14 @@ func reset_after_scene_switch() -> void:
 ## the main menu's Play flow and after every restart/quit scene switch, so no
 ## two matches play out identically; tests keep the "balanced" default.
 func roll_ai_opener() -> void:
-	var faction: FactionData = FactionManager.get_faction(Team.ENEMY)
+	ai_opener = _roll_opener_for(Team.ENEMY)
+	if first_person_mode:
+		friendly_opener = _roll_opener_for(Team.PLAYER)
+	DebugLog.log_command("GameManager", "roll_ai_opener", ai_opener)
+
+
+func _roll_opener_for(team: Team) -> String:
+	var faction: FactionData = FactionManager.get_faction(team)
 	var faction_id: String = faction.faction_id if faction != null else ""
 	var weights: Dictionary = _AI_OPENER_WEIGHTS.get(faction_id, _AI_OPENER_WEIGHTS[""])
 	var total: int = 0
@@ -218,15 +241,25 @@ func roll_ai_opener() -> void:
 	for opener_id in weights:
 		roll -= int(weights[opener_id])
 		if roll < 0:
-			ai_opener = opener_id
-			DebugLog.log_command("GameManager", "roll_ai_opener", ai_opener)
-			return
-	ai_opener = "balanced"
+			return opener_id
+	return "balanced"
+
+
+## The opener a team's commander is playing.
+func get_ai_opener(team: Team = Team.ENEMY) -> String:
+	return friendly_opener if team == Team.PLAYER else ai_opener
 
 
 ## The active opener's effect table (see AI_OPENERS).
-func get_ai_opener_data() -> Dictionary:
-	return AI_OPENERS.get(ai_opener, AI_OPENERS["balanced"])
+func get_ai_opener_data(team: Team = Team.ENEMY) -> Dictionary:
+	return AI_OPENERS.get(get_ai_opener(team), AI_OPENERS["balanced"])
+
+
+## True when an AI commander runs this team: always the enemy, and the
+## player's own side too in first-person mode. Rate scaling (income, training,
+## retaliation) keys off this so two commanders fight on equal terms.
+func is_ai_team(team: Team) -> bool:
+	return team == Team.ENEMY or first_person_mode
 
 
 func reset() -> void:
@@ -241,6 +274,7 @@ func reset() -> void:
 	endless_grace_active = false
 	endless_wave = 0
 	endless_survived = 0.0
+	war_level = 0
 	# Note: difficulty, adaptive_difficulty and game_speed are intentionally
 	# kept so Play Again preserves all three choices. soft_paused is cleared so
 	# Play Again never starts in a paused state. world_profile_request is launch
@@ -303,6 +337,12 @@ func clear_map_seed() -> void:
 func set_endless_mode(on: bool) -> void:
 	endless_mode = on
 	DebugLog.log_command("GameManager", "set_endless_mode", str(on))
+
+
+## Picks first-person mode (true) for the next Play.
+func set_first_person_mode(on: bool) -> void:
+	first_person_mode = on
+	DebugLog.log_command("GameManager", "set_first_person_mode", str(on))
 
 
 func set_map_theme_request(request: String) -> void:
@@ -377,8 +417,20 @@ func _interpolate_modifiers(base: Difficulty, offset: float) -> Dictionary:
 
 
 ## AI deposit income multiplier (applied at the AI building's deposit point).
-func get_ai_coin_multiplier() -> float:
-	return get_difficulty_modifiers().coin
+## First-person mode: both commanders share the tier's rate, the enemy with a
+## per-difficulty edge on top, and the war clock raises both.
+func get_ai_coin_multiplier(team: Team = Team.ENEMY) -> float:
+	var mult: float = get_difficulty_modifiers().coin
+	if first_person_mode:
+		mult *= float(Constants.FP_WAR_INCOME_MULT[war_level])
+		if team == Team.ENEMY:
+			mult *= float(Constants.FP_ENEMY_INCOME_EDGE[difficulty])
+	return mult
+
+
+## Damage multiplier on the two keeps (first-person war clock; 1.0 elsewhere).
+func get_siege_multiplier() -> float:
+	return float(Constants.FP_WAR_SIEGE_MULT[war_level]) if first_person_mode else 1.0
 
 
 ## AI training duration multiplier (lower = faster training).

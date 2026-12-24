@@ -29,6 +29,7 @@ func after_all() -> void:
 
 func before_each() -> void:
 	EconomyManager.add_coin(PLAYER, 5000)
+	EconomyManager.add_timber(PLAYER, 5000)
 	ResearchManager.reset()
 	# Tests place structures at fixed cells — start each test with a clean map.
 	_cleanup_structures()
@@ -42,18 +43,7 @@ func after_each() -> void:
 
 
 func _cleanup_structures() -> void:
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
-	for wall in get_tree().get_nodes_in_group("walls"):
-		wall.free()
-	# Walls seal their whole column through the surface band plus dug cells
-	# beneath; free every sealed cell regardless of which wall owned it.
-	for pos in _grid._wall_sealed_cells.keys():
-		if _grid._astar.is_in_boundsv(pos):
-			_grid._astar.set_point_solid(pos, false)
-	_grid._wall_sealed_cells.clear()
+	MatchFixture.free_structures(get_tree())
 
 
 func _player_building() -> Node2D:
@@ -77,6 +67,9 @@ func _spawn_unit(tres_path: String, team: int, pos: Vector2) -> Node2D:
 func _finish_construction(structure: Node2D) -> void:
 	structure.set("_build_progress", structure.get("build_time"))
 	await wait_seconds(0.2)
+	# Vision is updated one side per frame: count frames too, a busy
+	# machine draws few of them in 0.2 seconds.
+	await wait_process_frames(6)
 
 
 func _count_pickups() -> int:
@@ -90,10 +83,12 @@ func _count_pickups() -> int:
 # ─── Tower placement ───
 
 func test_tower_placement_valid_on_own_surface_half() -> void:
-	var before: int = EconomyManager.get_coin(PLAYER)
+	var before: int = EconomyManager.get_timber(PLAYER)
+	var gold: int = EconomyManager.get_coin(PLAYER)
 	assert_true(_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0))))
 	assert_eq(get_tree().get_nodes_in_group("towers").size(), 1, "tower spawns")
-	assert_eq(EconomyManager.get_coin(PLAYER), before - 300, "tower costs 300")
+	assert_eq(EconomyManager.get_timber(PLAYER), before - 300, "tower costs 300 timber")
+	assert_eq(EconomyManager.get_coin(PLAYER), gold, "and no gold")
 	var tower: Node2D = get_tree().get_nodes_in_group("towers")[0]
 	assert_false(tower.is_built(), "tower starts under construction")
 	assert_eq(tower.total_cost, 300)
@@ -127,7 +122,7 @@ func test_tower_invulnerable_while_building_then_fires() -> void:
 	assert_eq(tower.hp, tower.max_hp, "under-construction tower takes no damage")
 	# Under construction the tower reveals nothing: the cell at its built
 	# vision edge (4 cells away) stays dark while it builds.
-	await wait_seconds(0.1)
+	await wait_process_frames(6)
 	assert_false(_grid.is_visible_to(PLAYER, _grid.grid_to_world(Vector2i(-8, 0))),
 		"under-construction tower must not light fog")
 	await _finish_construction(tower)
@@ -204,7 +199,7 @@ func test_fighters_auto_attack_enemy_tower() -> void:
 	tower.team = ENEMY  # pretend the enemy built it here
 	await _finish_construction(tower)
 	var swordsman: Node2D = _spawn_unit("res://scripts/resources/units/swordsman.tres", PLAYER, tower.global_position + Vector2(-128, 16))
-	await wait_seconds(0.1)  # let the swordsman's vision register on the fog map
+	await wait_process_frames(6)  # let the swordsman's vision register on the fog map
 	var pick = swordsman.call("_nearest_visible_enemy_structure")
 	assert_eq(pick, tower, "fighters auto-attack visible enemy towers")
 
@@ -346,7 +341,7 @@ func test_sealed_base_path_redirects_to_wall_breach() -> void:
 	attacker.call("attack_building", _player_building())
 	assert_eq(attacker.get("_target_building"), wall, "unreachable base redirects to a wall breach")
 	assert_eq(attacker.get("_state"), Unit.State.ATTACK, "the unit sieges instead of going idle")
-	await wait_seconds(2.5)
+	await wait_until(func() -> bool: return wall.hp < wall.max_hp, 15.0)
 	assert_lt(wall.hp, wall.max_hp, "the breach actually damages the wall")
 
 
@@ -410,16 +405,16 @@ func test_wave_peels_fighters_onto_remembered_structures() -> void:
 
 # ─── Player demolition ───
 
-func test_demolish_tower_refunds_coin_and_removes_it() -> void:
+func test_demolish_tower_refunds_timber_and_removes_it() -> void:
 	_pc.try_place_structure("tower", _grid.grid_to_world(Vector2i(-12, 0)))
 	var tower: Node2D = get_tree().get_nodes_in_group("towers")[0]
 	await _finish_construction(tower)
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var timber_before: int = EconomyManager.get_timber(PLAYER)
 	var pickups_before: int = _count_pickups()
 	_pc._select_structures([tower])
 	_pc.kill_selected()
 	assert_eq(get_tree().get_nodes_in_group("towers").size(), 0, "demolished tower removed")
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before + roundi(300 * Constants.STRUCTURE_DEMOLISH_REFUND_RATIO), "25% refund")
+	assert_eq(EconomyManager.get_timber(PLAYER), timber_before + roundi(300 * Constants.STRUCTURE_DEMOLISH_REFUND_RATIO), "25% refund")
 	assert_eq(_count_pickups(), pickups_before, "demolition does not drop a salvage pickup")
 
 
@@ -442,11 +437,11 @@ func test_demolish_lantern_refunds_upgrade_cost() -> void:
 	_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-10, 0)))
 	_pc.try_place_structure("lantern", _grid.grid_to_world(Vector2i(-10, 0)))
 	var total_cost: int = lantern.total_cost
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var timber_before: int = EconomyManager.get_timber(PLAYER)
 	_pc._select_structures([lantern])
 	_pc.kill_selected()
 	assert_eq(get_tree().get_nodes_in_group("lanterns").size(), 0, "demolished lantern removed")
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before + roundi(total_cost * Constants.STRUCTURE_DEMOLISH_REFUND_RATIO), "25% of total spent cost refunded")
+	assert_eq(EconomyManager.get_timber(PLAYER), timber_before + roundi(total_cost * Constants.STRUCTURE_DEMOLISH_REFUND_RATIO), "25% of total spent cost refunded")
 
 
 func test_demolish_trap_refunds_coin() -> void:

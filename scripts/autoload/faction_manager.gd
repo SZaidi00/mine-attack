@@ -60,20 +60,42 @@ func get_starting_miners(team: GameManager.Team) -> int:
 	return Constants.STARTING_MINERS + (faction.starting_miner_bonus if faction else 0)
 
 
-## Revamp Phase 3: faction-modified structure prices/limits.
-func get_tower_cost(team: GameManager.Team) -> int:
+## What a structure costs this team right now, after faction pricing and
+## research. The one place structure prices are worked out: the build menu, the
+## placement check and the AI all ask here. Lanterns are priced per tier
+## (Lantern.cost_for).
+func get_structure_cost(team: GameManager.Team, kind: String) -> int:
 	var faction := get_faction(team)
-	return faction.tower_cost if faction else Constants.TOWER_COST
+	match kind:
+		"tower":
+			var cost: int = faction.tower_cost if faction else Constants.TOWER_COST
+			if ResearchManager.has_branch(team, "siege_master"):
+				cost = roundi(cost * Constants.SIEGE_MASTER_TOWER_COST_MULT)
+			return cost
+		"wall":
+			var price: int = faction.wall_cost if faction else Constants.PLACED_WALL_COST
+			return maxi(1, roundi(price * maxf(0.1, 1.0 - ResearchManager.get_stat_bonus(team, "wall_cost_mult"))))
+		"trap":
+			return Constants.TRAP_COST
+		"lumber_camp":
+			return Constants.LUMBER_CAMP_COST
+	return 0
 
 
-func get_wall_cost(team: GameManager.Team) -> int:
-	var faction := get_faction(team)
-	return faction.wall_cost if faction else Constants.PLACED_WALL_COST
-
-
-func get_wall_max_count(team: GameManager.Team) -> int:
-	var faction := get_faction(team)
-	return faction.wall_max_count if faction else Constants.PLACED_WALL_MAX_COUNT
+## How many of a structure the team may own, research bonuses included.
+func get_structure_limit(team: GameManager.Team, kind: String) -> int:
+	match kind:
+		"tower":
+			return Constants.TOWER_MAX_COUNT + int(ResearchManager.get_stat_bonus(team, "tower_max_count_bonus"))
+		"wall":
+			var faction := get_faction(team)
+			return (faction.wall_max_count if faction else Constants.PLACED_WALL_MAX_COUNT) \
+				+ int(ResearchManager.get_stat_bonus(team, "wall_max_count_bonus"))
+		"trap":
+			return Constants.TRAP_MAX_COUNT
+		"lumber_camp":
+			return Constants.LUMBER_CAMP_MAX_COUNT
+	return 0
 
 
 ## Hidden information: the opponent's faction is only revealed by scouting

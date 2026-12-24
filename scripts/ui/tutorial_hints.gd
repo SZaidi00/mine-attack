@@ -31,6 +31,10 @@ func has_active_hint() -> bool:
 	return is_instance_valid(_current_card) and _current_id != ""
 
 
+func card_height() -> float:
+	return _current_card.size.y if is_instance_valid(_current_card) else 0.0
+
+
 ## Evaluates the hint table and shows the first unseen, satisfied hint when
 ## none is on screen. Called by the poll timer (and directly by tests).
 func poll_hints() -> void:
@@ -80,6 +84,7 @@ func _build_card(hint: Dictionary) -> PanelContainer:
 	var style := UIThemeTokens.make_panel_style()
 	style.border_color = UIThemeTokens.COLOR_TEXT_GOLD
 	style.border_width_left = 3
+	style.set_content_margin_all(10)
 	card.add_theme_stylebox_override("panel", style)
 
 	var row := HBoxContainer.new()
@@ -125,6 +130,12 @@ func _build_card(hint: Dictionary) -> PanelContainer:
 func _build_hints() -> void:
 	_hints = [
 		{
+			"id": "send_miners",
+			"title": "Put your miners to work",
+			"body": "Your miners are waiting. Click the idle miner button (or press I), then right-click your mine. To send every new miner there, click your base and right-click the mine.",
+			"condition": _cond_idle_miners,
+		},
+		{
 			"id": "first_miner",
 			"title": "Miners fuel everything",
 			"body": "Your miners dig underground ore and haul it home. Click the Miner button (or press 1) to train more — a bigger crew means a faster economy.",
@@ -135,6 +146,12 @@ func _build_hints() -> void:
 			"title": "Coin keeps flowing",
 			"body": "Deposited ore becomes spendable coin, and both sides also trickle a small baseline income — so you always have some cash coming in. Spend it on miners early.",
 			"condition": _cond_first_deposit,
+		},
+		{
+			"id": "lumber_camp",
+			"title": "Timber builds your defenses",
+			"body": "Towers, walls and lanterns cost timber. Build a Lumber Camp (150 gold, Build menu) beside a forest, then select miners and right-click a tree. The Gold / Timber panel moves workers between the two jobs.",
+			"condition": _cond_lumber_camp,
 		},
 		{
 			"id": "train_army",
@@ -189,12 +206,24 @@ func _build_hints() -> void:
 
 # ─── Conditions ───
 
+func _cond_idle_miners() -> bool:
+	if GameManager.is_ai_team(GameManager.Team.PLAYER):
+		return false
+	var pc := get_node_or_null("/root/Main/PlayerController") as PlayerController
+	return pc != null and not pc.idle_miners().is_empty()
+
+
 func _cond_first_miner() -> bool:
 	return EconomyManager.get_units_trained(GameManager.Team.PLAYER) >= 1
 
 
 func _cond_first_deposit() -> bool:
 	return EconomyManager.get_coin_mined(GameManager.Team.PLAYER) > 0
+
+
+func _cond_lumber_camp() -> bool:
+	return GameManager.match_time > 45.0 and EconomyManager.can_afford(GameManager.Team.PLAYER, Constants.LUMBER_CAMP_COST) \
+		and LumberCamp.of_team(get_tree(), GameManager.Team.PLAYER).is_empty()
 
 
 func _cond_train_army() -> bool:

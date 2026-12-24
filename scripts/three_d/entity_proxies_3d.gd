@@ -13,7 +13,7 @@ signal structure_set_changed  # a reconcile spawned/culled structure proxies
 
 const RECONCILE_INTERVAL: float = 0.2
 const STRUCTURE_GROUPS: Array[StringName] = [
-	&"buildings", &"towers", &"lanterns", &"walls", &"traps", &"mine_entries", &"ladders",
+	&"buildings", &"towers", &"lanterns", &"walls", &"traps", &"lumber_camps", &"mine_entries", &"ladders",
 ]
 
 var _units_container: Node3D

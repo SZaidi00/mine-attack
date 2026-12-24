@@ -106,16 +106,20 @@ func _update_selection_label(pc: PlayerController) -> void:
 			hud._selection_label.text = "%s — HP %d/%d" % [data.unit_name, unit.get("hp"), data.max_hp]
 			if data.is_miner:
 				hud._selection_label.text += " — Gold %d/%d" % [unit.get("carried_coin"), data.carry_capacity]
+				if unit.get("job") == Unit.Job.TIMBER or unit.get("carried_timber") > 0:
+					hud._selection_label.text += " — Timber %d/%d" % [unit.get("carried_timber"), unit._lumber.capacity()]
 			return
 	if selected_structures.size() == 1 and selected_units.is_empty():
 		var structure = selected_structures[0]
 		var name: String = _structure_display_name(structure)
 		var hp: int = structure.get("hp") if structure.get("max_hp") != null else 0
 		var max_hp: int = structure.get("max_hp") if structure.get("max_hp") != null else 0
-		var refund: int = _total_demolish_refund(selected_structures)
-		hud._selection_label.text = "%s — HP %d/%d — Demolish for %dg" % [name, hp, max_hp, refund]
+		hud._selection_label.text = "%s — HP %d/%d — Demolish for %s" % [name, hp, max_hp, _refund_text(selected_structures)]
 		return
 	if selected_units.is_empty() and selected_structures.is_empty():
+		if pc.is_base_selected():
+			hud._selection_label.text = "Your base — HP %d/%d" % [pc._selected_base.get("_hp"), pc._selected_base.get("max_hp")]
+			return
 		# Enemy inspection: left-clicking an enemy unit shows its name and live
 		# HP here until the player selects something else or it dies.
 		var inspected = pc._inspected_enemy
@@ -127,12 +131,12 @@ func _update_selection_label(pc: PlayerController) -> void:
 		hud._selection_label.text = "Selected: 0"
 		return
 	# Mixed or multi-selection: show counts and total structure refund.
-	var refund: int = _total_demolish_refund(selected_structures)
+	var refund: String = _refund_text(selected_structures)
 	var text: String = "Selected: %d units" % selected_units.size()
 	if not selected_structures.is_empty():
 		text += ", %d structures" % selected_structures.size()
-	if refund > 0:
-		text += " — Demolish for %dg" % refund
+	if refund != "":
+		text += " — Demolish for %s" % refund
 	hud._selection_label.text = text
 
 
@@ -147,15 +151,30 @@ func _structure_display_name(structure: Node) -> String:
 		return "Wall"
 	if structure.is_in_group("traps"):
 		return "Trap"
+	if structure.is_in_group("lumber_camps"):
+		return "Lumber Camp"
 	return "Structure"
 
 
-func _total_demolish_refund(structures: Array) -> int:
-	var total: int = 0
+## "75 timber", "38 gold" or both: camps and traps pay back in gold, the wooden
+## structures in timber.
+func _refund_text(structures: Array) -> String:
+	var gold: int = 0
+	var timber: int = 0
 	for s in structures:
-		if is_instance_valid(s):
-			total += roundi(s.get("total_cost") * hud._Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
-	return total
+		if not is_instance_valid(s):
+			continue
+		var refund: int = s.get_demolish_refund()
+		if s is Structure and s.pays_in_timber():
+			timber += refund
+		else:
+			gold += refund
+	var parts: PackedStringArray = []
+	if timber > 0:
+		parts.append("%d timber" % timber)
+	if gold > 0:
+		parts.append("%d gold" % gold)
+	return " + ".join(parts)
 
 
 func _update_unit_breakdown() -> void:

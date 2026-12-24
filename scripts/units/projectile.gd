@@ -1,5 +1,7 @@
 extends Node2D
 
+signal landed(victims: Array, structure: Node2D, damage: int)
+
 const _ARROW_TEXTURE: Texture2D = preload("res://frost_mines_assets/effects/projectile_arrow.png")
 const _BLAST_TEXTURE: Texture2D = preload("res://frost_mines_assets/effects/projectile_blast.png")
 const _BURNING_GROUND_SCENE: PackedScene = preload("res://scenes/effects/burning_ground.tscn")
@@ -29,6 +31,12 @@ var homing_building: Node2D = null
 # The unit that fired this projectile; passed to take_damage so AI targets can
 # retaliate against ranged attackers too.
 var source: Node2D = null
+## First-person shots: the structure the player aimed at. The shot carries no
+## damage rule of its own for it; `landed` tells AvatarController what was hit
+## (units damaged, that structure or null, the shot's damage) so it can apply
+## siege damage and pay bounties.
+var struck_structure: Node2D = null
+var _victims: Array = []  # units this shot damaged, for `landed`
 
 # Flame trail: recent global positions with an age, drawn as fading embers
 # behind the flame head (code-drawn, no particle nodes to churn).
@@ -66,6 +74,7 @@ func _process(delta: float) -> void:
 		# frame rates the last step is longer than the hit radius.
 		global_position = target_position
 		_impact()
+		landed.emit(_victims, struck_structure if is_instance_valid(struck_structure) else null, damage)
 		queue_free()
 		return
 	global_position += dir.normalized() * step
@@ -96,6 +105,10 @@ func _update_target_position() -> void:
 
 
 func _impact() -> void:
+	# The shooter may have died (and been freed) while the shot was in flight;
+	# take_damage() is typed, so a stale reference must become null.
+	if not is_instance_valid(source):
+		source = null
 	var hit_radius: float = aoe_radius if is_fireball else 8.0
 	var pos: Vector2 = global_position
 	var source_faction: FactionData = null
@@ -103,7 +116,7 @@ func _impact() -> void:
 	# projectile was in flight, and `is` on a freed instance is an error.
 	if source != null and is_instance_valid(source) and source is Unit and source.data != null:
 		source_faction = FactionManager.get_faction(source.team)
-	var hit_units: Array = []
+	var hit_units: Array = _victims
 	for unit in get_tree().get_nodes_in_group("units"):
 		if unit.get("team") == team:
 			continue
@@ -141,6 +154,7 @@ func _impact() -> void:
 				best = unit
 		if best != null:
 			best.take_damage(damage, source)
+			hit_units.append(best)
 	# Artillery splash: tower shots (and fireballs by default) damage enemies in
 	# a radius around the impact. Splash does not apply source faction debuffs.
 	if splash_radius > 0.0:
@@ -155,11 +169,22 @@ func _impact() -> void:
 				unit.take_damage(splash_damage, source)
 				hit_units.append(unit)
 
+	# The structure this shot was fired at takes the hit, whatever the shot is.
+	# (First-person shots settle their own structure, see struck_structure.)
+	var aimed_at: Node2D = homing_building if is_instance_valid(homing_building) else null
+	if aimed_at != null and aimed_at != struck_structure and aimed_at.get("team") != team:
+		aimed_at.call("take_damage", damage)
+
 	if not is_fireball:
 		return
+	# Dragon breath sets the forest alight, whoever's half it stands on.
+	if is_dragon_flame:
+		var grid := get_node_or_null("/root/Main/World/GridWorld") as GridWorld
+		if grid != null:
+			grid.forest.ignite_at(pos, aoe_radius)
 	# Splash also damages buildings within the same area.
 	for building in get_tree().get_nodes_in_group("buildings"):
-		if building.get("team") == team:
+		if building.get("team") == team or building == struck_structure or building == aimed_at:
 			continue
 		if building.global_position.distance_to(pos) <= hit_radius:
 			building.call("take_damage", damage)

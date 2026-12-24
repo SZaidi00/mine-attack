@@ -59,7 +59,12 @@ static func defenders_needed(threat_count: int) -> int:
 func threats_near(building: Node2D) -> Array:
 	var result: Array = []
 	var r2: float = _Constants.ENEMY_DEFENSE_RADIUS * _Constants.ENEMY_DEFENSE_RADIUS
-	for u in ai.get_tree().get_nodes_in_group(_other_team_name()):
+	# The first-person player is in no team group; a lone raider still counts.
+	var raiders: Array = ai.get_tree().get_nodes_in_group(_other_team_name())
+	for avatar in ai.get_tree().get_nodes_in_group("fp_avatar"):
+		if avatar.team != ai.team:
+			raiders.append(avatar)
+	for u in raiders:
 		if u._state == Unit.State.DEAD or u.is_underground:
 			continue
 		if not u.data.is_fighter and u._target_building != building:

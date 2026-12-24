@@ -116,3 +116,11 @@ func test_echo_repeat_is_ignored() -> void:
 	_pc._select_units([])
 	_pc._unhandled_input(echo_recall)
 	assert_eq(_pc.get_selected_units().size(), 0, "echo events do not recall a group")
+
+
+func test_plain_digit_still_trains() -> void:
+	EconomyManager.reset()
+	var base: Node2D = _pc._commands._player_building()
+	var queued: int = base.call("get_queue").size()
+	_pc._unhandled_input(_key_event(KEY_1, false, false))
+	assert_eq(base.call("get_queue").size(), queued + 1, "1 trains a miner; only Ctrl/Alt make it a group key")

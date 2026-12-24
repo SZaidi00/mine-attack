@@ -2,7 +2,7 @@
 ## anchors a run, dragging previews every cell of a straight (horizontal or
 ## vertical) line, and releasing places each valid cell in order. Cells that
 ## fail validation (occupied, reserved, past the wall cap) are skipped; the
-## run stops when coin runs out.
+## run stops when timber runs out.
 class_name PlayerWallDrag
 extends RefCounted
 
@@ -47,7 +47,7 @@ static func line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 
 ## Refreshes the preview for the cursor cell; returns the hint text
-## ("3 walls · 150g", or the reason nothing would be placed).
+## ("3 walls · 150 timber", or the reason nothing would be placed).
 func update(cell: Vector2i) -> String:
 	if not _active:
 		return ""
@@ -60,7 +60,7 @@ func update(cell: Vector2i) -> String:
 	_sync_ghosts()
 	if valid == 0:
 		return placement._placement_error("wall", _anchor)
-	return "%d wall%s · %dg" % [valid, "" if valid == 1 else "s", valid * placement._structure_cost("wall")]
+	return "%d wall%s · %d timber" % [valid, "" if valid == 1 else "s", valid * FactionManager.get_structure_cost(GameManager.Team.PLAYER, "wall")]
 
 
 ## Places the run ending at cell; returns how many walls were built.

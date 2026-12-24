@@ -1,5 +1,5 @@
 class_name WallSegment
-extends Node2D
+extends Structure
 
 ## Placeable wall segment (Revamp Phase 3): a single-cell surface barrier.
 ## Once construction finishes the cell becomes A*-solid (blocking movement)
@@ -8,10 +8,6 @@ extends Node2D
 ## construction; a destroyed wall frees its cell and drops half its build
 ## cost as a coin pickup.
 
-signal hp_changed(current: int, maximum: int)
-signal destroyed(wall: WallSegment)
-signal construction_complete(wall: WallSegment)
-
 const _Constants = preload("res://scripts/autoload/constants.gd")
 
 const _TEXTURES: Dictionary = {
@@ -19,53 +15,25 @@ const _TEXTURES: Dictionary = {
 	GameManager.Team.ENEMY: preload("res://frost_mines_assets/props/wall_enemy.png"),
 }
 
-var team: GameManager.Team = GameManager.Team.PLAYER
-
-var max_hp: int = _Constants.PLACED_WALL_HP
-var hp: int = 0
-var build_time: float = _Constants.PLACED_WALL_BUILD_TIME
-# Coin spent on this wall (salvage pays half).
-var total_cost: int = 0
-# match_time of the last hit taken (drives the engineer repair lockout).
-var _last_damage_time: float = -999.0
-
-var _build_progress: float = 0.0
-var _is_built: bool = false
 var _cell: Vector2i = Vector2i(-9999, -9999)
 # Chain state: which of the 4 adjacent cells hold a same-team wall. Drives
 # the post-and-rails look in _draw and the 3D proxy's link meshes. Refreshed
 # group-wide whenever a wall spawns or leaves (refresh_group).
 var _connections: Dictionary = {"left": false, "right": false, "up": false, "down": false}
-# Post-spawn base stats; research bonuses recompute from these so already-
-# placed walls update on research changes without compounding.
-var _base_max_hp: int = 0
-var _base_build_time: float = 0.0
-
-# Selection highlight (set by PlayerController when the player clicks this
-# structure; drawn as a gold outline around the segment).
-var selected: bool = false
-
-@onready var _grid: GridWorld = get_node("/root/Main/World/GridWorld")
-
-
 func _ready() -> void:
-	add_to_group("walls")
-	hp = max_hp
-	_base_max_hp = max_hp
-	_base_build_time = build_time
+	max_hp = _Constants.PLACED_WALL_HP
+	build_time = _Constants.PLACED_WALL_BUILD_TIME
 	_cell = _grid.world_to_grid(global_position)
-	_apply_research_bonuses()
+	super()
 	# A cell dug out beneath the finished wall stays blocked — the wall seals
 	# its whole column, so enemies can't tunnel underneath it.
-	if not _grid.cell_destroyed.is_connected(_on_cell_destroyed):
-		_grid.cell_destroyed.connect(_on_cell_destroyed)
-	if not ResearchManager.research_completed.is_connected(_on_research_completed):
-		ResearchManager.research_completed.connect(_on_research_completed)
-	if not ResearchManager.research_changed.is_connected(_on_research_changed):
-		ResearchManager.research_changed.connect(_on_research_changed)
-	queue_redraw()
+	_grid.cell_destroyed.connect(_on_cell_destroyed)
 	# A freshly placed wall links any adjacent same-team walls (and they it).
 	refresh_group(get_tree())
+
+
+func _group() -> StringName:
+	return &"walls"
 
 
 ## Recomputes this wall's chain links from the live "walls" group and redraws
@@ -105,53 +73,31 @@ func get_connections() -> Dictionary:
 	return _connections.duplicate()
 
 
-func _on_research_completed(completed_team: GameManager.Team, _tech_id: String) -> void:
-	if completed_team == team:
-		_apply_research_bonuses()
-
-
-func _on_research_changed(changed_team: GameManager.Team) -> void:
-	if changed_team == team:
-		_apply_research_bonuses()
-
-
 ## Fortification / Stone Masonry research: HP and build-time bonuses.
 func _apply_research_bonuses() -> void:
 	var hp_mult: float = (1.0 + ResearchManager.get_stat_bonus(team, "structure_hp_mult")) \
 		* (1.0 + ResearchManager.get_stat_bonus(team, "wall_hp_mult"))
-	var new_max: int = roundi(_base_max_hp * hp_mult)
-	if new_max != max_hp:
-		var hp_delta: int = new_max - max_hp
-		max_hp = new_max
-		if hp_delta > 0:
-			hp += hp_delta
-		else:
-			hp = clampi(hp, 0, max_hp)
-		hp_changed.emit(hp, max_hp)
+	_set_max_hp(roundi(_base_max_hp * hp_mult))
 	build_time = _base_build_time * maxf(0.1, 1.0 - ResearchManager.get_stat_bonus(team, "structure_build_time_mult"))
 	queue_redraw()
-
-
-func is_built() -> bool:
-	return _is_built
 
 
 func get_cell() -> Vector2i:
 	return _cell
 
 
-func _process(delta: float) -> void:
-	if not GameManager.game_active:
-		return
-	if not _is_built:
-		_build_progress += delta
-		if _build_progress >= build_time:
-			_is_built = true
-			# The barrier only exists once built — block the column now.
-			_seal_column()
-			_repath_units_crossing_cell()
-			construction_complete.emit(self)
-		queue_redraw()
+## The barrier only exists once built.
+func _on_built() -> void:
+	_seal_column()
+	_repath_units_crossing_cell()
+
+
+func _on_removed() -> void:
+	refresh_group(get_tree())
+	for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
+		var pos := Vector2i(_cell.x, y)
+		if _is_sealable(pos):
+			_grid.unseal_wall_cell(pos)
 
 
 ## Blocks the whole surface band and every dug cell directly below it. Walls
@@ -196,93 +142,11 @@ func _repath_units_crossing_cell() -> void:
 				break
 
 
-func take_damage(amount: int) -> void:
-	# Invulnerable while under construction (guide rule, same as lanterns).
-	if not _is_built:
-		return
-	hp -= amount
-	_last_damage_time = GameManager.match_time
-	hp_changed.emit(hp, max_hp)
-	queue_redraw()
-	if hp <= 0:
-		_destroy()
-
-
-## Engineer repair support: true while damaged (under-construction walls are
-## invulnerable, so they can never need repairs).
-func needs_repair() -> bool:
-	return _is_built and hp < max_hp
-
-
-## True while an engineer may channel repairs: damaged and not hit within the
-## lockout window (a live siege can never be out-repaired).
-func can_be_repaired() -> bool:
-	return needs_repair() and GameManager.match_time - _last_damage_time >= _Constants.ENGINEER_REPAIR_LOCKOUT_SEC
-
-
-## Engineer repair: restores up to amount HP, clamped to max. Returns the HP
-## actually applied so the engineer only charges coin for real repairs.
-func repair(amount: int) -> int:
-	var applied: int = mini(amount, max_hp - hp)
-	if applied <= 0:
-		return 0
-	hp += applied
-	hp_changed.emit(hp, max_hp)
-	queue_redraw()
-	return applied
-
-
-## Player-initiated demolition: refunds 25% of the total cost directly as
-## coin, frees the sealed column, and removes the wall (no salvage pickup).
-func demolish() -> void:
-	remove_from_group("walls")
-	refresh_group(get_tree())
-	if _grid != null:
-		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
-			var pos := Vector2i(_cell.x, y)
-			if _is_sealable(pos):
-				_grid.unseal_wall_cell(pos)
-	destroyed.emit(self)
-	AudioManager.play("blast", global_position, -6.0)
-	var refund: int = roundi(total_cost * _Constants.STRUCTURE_DEMOLISH_REFUND_RATIO)
-	if refund > 0 and team == GameManager.Team.PLAYER:
-		EconomyManager.add_coin(team, refund)
-	queue_free()
-
-
-func _destroy() -> void:
-	remove_from_group("walls")
-	refresh_group(get_tree())
-	# Free the cells this wall sealed: the surface band and dug cells beneath
-	# it. Undug dirt stays A*-solid on its own.
-	if _grid != null:
-		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MAX + 1):
-			var pos := Vector2i(_cell.x, y)
-			if _is_sealable(pos):
-				_grid.unseal_wall_cell(pos)
-	destroyed.emit(self)
-	AudioManager.play("blast", global_position, -6.0)
-	var salvage: int = roundi(total_cost * _Constants.STRUCTURE_SALVAGE_RATIO)
-	if salvage > 0:
-		var pickup: Node2D = preload("res://scenes/effects/coin_pickup.tscn").instantiate()
-		pickup.global_position = global_position
-		pickup.set("coin_value", salvage)
-		get_tree().current_scene.add_child(pickup)
-	queue_free()
-
-
-## Interaction rect for unit.attack_building(): a zero-height strip at the
-## wall's own cell row so the stand point lands on a walkable band cell.
-func get_bounds_rect() -> Rect2:
-	var top: float = floorf(global_position.y / GridWorld.CELL_SIZE) * GridWorld.CELL_SIZE
-	return Rect2(global_position.x - 16.0, top, 32.0, 0.0)
-
-
 func _draw() -> void:
 	var texture: Texture2D = _TEXTURES[team]
 	var tex_size: Vector2 = texture.get_size()
 	var alpha: float = 1.0 if _is_built else 0.55
-	var team_color: Color = GameManager.COLOR_PLAYER if team == GameManager.Team.PLAYER else GameManager.COLOR_ENEMY
+	var team_color: Color = _team_color()
 
 	# Chained-wall look: a narrow post (the old texture squished to 16px) at
 	# the cell center, with rails running to each connected neighbor's post.
@@ -320,14 +184,4 @@ func _draw() -> void:
 	if selected:
 		draw_rect(Rect2(-tex_size.x / 2.0 - 2.0, -tex_size.y / 2.0 - 2.0, tex_size.x + 4.0, tex_size.y + 4.0), Color(1.0, 0.9, 0.25), false, 2.0)
 
-	# Construction progress bar / HP bar.
-	if not _is_built:
-		var pct: float = clampf(_build_progress / build_time, 0.0, 1.0)
-		var bar_rect := Rect2(-12, -tex_size.y / 2.0 - 8, 24, 4)
-		draw_rect(bar_rect, Color(0, 0, 0, 0.7), true)
-		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * pct, bar_rect.size.y)), Color(0.5, 0.8, 1.0), true)
-	elif hp < max_hp:
-		var pct: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
-		var bar_rect := Rect2(-12, -tex_size.y / 2.0 - 8, 24, 4)
-		draw_rect(bar_rect, Color(0, 0, 0, 0.7), true)
-		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * pct, bar_rect.size.y)), Color.GREEN if pct >= 0.5 else Color.ORANGE, true)
+	_draw_status_bar(-tex_size.y / 2.0 - 8.0)

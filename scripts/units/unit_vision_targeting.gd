@@ -261,7 +261,7 @@ func _nearest_enemy_wall() -> Node2D:
 func _nearest_visible_enemy_structure() -> Node2D:
 	var best: Node2D = null
 	var best_dist: float = INF
-	for group: String in ["lanterns", "towers"]:
+	for group: String in ["lanterns", "towers", "lumber_camps"]:
 		for structure in unit.get_tree().get_nodes_in_group(group):
 			if structure.team == unit.team or not structure.is_built():
 				continue

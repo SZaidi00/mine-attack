@@ -113,12 +113,12 @@ func _run_economy() -> void:
 	var queue: Array = building.call("get_queue")
 	if queue.size() < 3 and population < _Constants.MAX_UNITS:
 		coin = EconomyManager.get_coin(ai.team)
-		var miner_target: int = 5 + level * 2 + int(GameManager.get_ai_opener_data().miner_delta)
+		var miner_target: int = 5 + level * 2 + int(GameManager.get_ai_opener_data(ai.team).miner_delta)
 		miner_target = maxi(3, miner_target)
 		# Industrial (Revamp Phase 8): fast expand — a bigger mining crew.
 		var faction: FactionData = FactionManager.get_faction(ai.team)
 		if faction != null and faction.faction_id == "industrial":
-			miner_target += 2
+			miner_target += 1
 		# Interleave: never queue a miner behind another queued miner —
 		# economy and army grow in parallel. The old miners-first-then-
 		# fighters rule starved the early army for minutes on a fresh match's
@@ -155,26 +155,17 @@ func _run_economy() -> void:
 
 
 ## The price the AI is currently saving toward (0 = free spending). One goal
-## at a time, in build order: first lantern → L2 miners → first tower. Turtle
-## openers lead with the tower; rush openers never save for one (theirs come
-## organically from surplus). L3 miners is deliberately NOT a goal — it buys
-## from surplus whenever the wallet is fat. The structure goals mirror the
-## placement gates in ai_awareness (non-turtle towers wait for miner level 2),
-## or the goal would never complete and fighter spending would hold forever.
+## at a time, in build order: lumber camp (a lost one is replaced first) → L2
+## miners. Lanterns and towers cost timber, which nothing else competes for, so
+## they need no gold saved. L3 miners is deliberately NOT a goal — it buys from
+## surplus whenever the wallet is fat.
 func _current_save_goal(miners: int, level: int) -> int:
 	if miners <= 1 or ai._aggression_level == "defend":
 		return 0  # triage / fighting for its life: every coin is a body
-	var opener: Dictionary = GameManager.get_ai_opener_data()
-	var has_lantern: bool = not ai._awareness._own_surface_lanterns().is_empty()
-	var has_tower: bool = ai._awareness._own_tower_count() > 0
-	if bool(opener.tower_first) and not has_tower:
-		return ai._awareness._tower_cost()
-	if not has_lantern:
-		return Lantern.cost_for(false, 1)
+	if ai._lumber._wants_camp():
+		return _Constants.LUMBER_CAMP_COST
 	if level == 1 and miners >= _Constants.ENEMY_MINER_UPGRADE_MIN_CREW:
 		return int(_Constants.MINER_UPGRADE_COSTS[2])
-	if not has_tower and bool(opener.get("tower_save", true)) and (bool(opener.tower_first) or level >= 2):
-		return ai._awareness._tower_cost()
 	return 0
 
 
@@ -273,7 +264,10 @@ func _pick_research() -> String:
 		var has_deep: bool = ResearchManager.has_branch(ai.team, "deep_delve")
 		var has_war: bool = ResearchManager.has_branch(ai.team, "surface_war")
 		if not has_deep and not has_war:
-			return "surface_war" if _count_fighters() > _count_miners() else "deep_delve"
+			var side: String = "surface_war" if _count_fighters() > _count_miners() else "deep_delve"
+			var pending: bool = ResearchManager._is_research_pending(ai.team, "surface_war") \
+				or ResearchManager._is_research_pending(ai.team, "deep_delve")
+			return "" if pending else side
 		# Build a generic plan now that a side is committed.
 		if has_war:
 			plan = [
@@ -313,7 +307,7 @@ func _research_open(tech_id: String) -> bool:
 ## Arcane Deep Delve capstone choice (see _pick_research): the rush opener
 ## commits to Crystal Forge damage; the other openers take Necromancy.
 func _arcane_capstone() -> String:
-	return "crystal_forge" if GameManager.ai_opener == "rush" else "necromancy"
+	return "crystal_forge" if GameManager.get_ai_opener(ai.team) == "rush" else "necromancy"
 
 
 ## Disbands n miners (emptiest bags first) to free population slots when the
@@ -422,7 +416,7 @@ func _count_engineers() -> int:
 ## design and don't count toward the second-engineer threshold).
 func _count_own_structures() -> int:
 	var n: int = 0
-	for group: String in ["towers", "walls", "lanterns"]:
+	for group: StringName in Structure.GROUPS:
 		for structure in ai.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != ai.team:
 				continue
@@ -436,7 +430,7 @@ func _count_own_structures() -> int:
 ## ENEMY_ENGINEER_DAMAGE_FRACTION of max HP and past the recent-damage lockout
 ## (a live siege can't be out-repaired, so don't hire for one).
 func _has_damaged_structure() -> bool:
-	for group: String in ["towers", "walls", "lanterns", "buildings"]:
+	for group: StringName in Structure.GROUPS + [&"buildings"]:
 		for structure in ai.get_tree().get_nodes_in_group(group):
 			if structure.get("team") != ai.team:
 				continue

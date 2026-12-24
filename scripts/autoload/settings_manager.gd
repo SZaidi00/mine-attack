@@ -274,6 +274,17 @@ func set_reduced_flash(enabled: bool) -> void:
 	setting_changed.emit(&"reduced_flash")
 
 
+## First-person mouse sensitivity (1 = default).
+func get_look_sensitivity() -> float:
+	return clampf(float(_load_value("control", "look_sensitivity", 1.0)), 0.2, 3.0)
+
+
+## First-person mouse look (the - and = keys in that mode).
+func set_look_sensitivity(value: float) -> void:
+	_save_value("control", "look_sensitivity", clampf(value, 0.2, 3.0))
+	setting_changed.emit(&"look_sensitivity")
+
+
 ## Whether first-match tutorial hints may show at all.
 func get_show_tutorial() -> bool:
 	return _load_value("tutorial", "show", true)

@@ -54,9 +54,7 @@ func after_each() -> void:
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 	GameManager.ai_opener = "balanced"
 	# Structure and engineer fixtures are added to the scene, not autofree'd.
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		if lantern.team == ENEMY:
-			lantern.free()
+	MatchFixture.free_structures(get_tree(), ENEMY)
 	for u in get_tree().get_nodes_in_group("enemy"):
 		if u.data != null and u.data.is_engineer:
 			u.free()
@@ -123,8 +121,8 @@ func _damage_enemy_building(fraction: float) -> void:
 	building.set("_last_damage_time", GameManager.match_time - 10.0)
 
 
-## A standing surface lantern clears the first-lantern save goal, so the
-## economy ticks below run in free-spending mode unless a test says otherwise.
+## Two miners are too few for a camp or L2 save goal, so the economy ticks
+## below run in free-spending mode; the lantern keeps timber out of the way.
 func _clear_save_goal() -> void:
 	_spawn_lantern(ENEMY, Vector2(_building_for(ENEMY).global_position.x - 160, 16))
 
@@ -158,10 +156,12 @@ func test_ai_skips_engineer_when_coin_is_tight() -> void:
 
 
 func test_engineer_never_buys_into_a_save_goal() -> void:
-	# No lantern standing: the build order is saving for the first lantern.
+	# A full crew on L1 picks: the build order is saving for the camp and L2.
+	for i in range(4):
+		_spawn_unit("res://scripts/resources/units/miner.tres", ENEMY, Vector2(430 + i * 8, 16))
 	_damage_enemy_building(0.5)
 	_set_enemy_coin(2000)
-	assert_gt(_ai._economy._current_save_goal(2, 1), 0, "sanity: a save goal is active")
+	assert_gt(_ai._economy._current_save_goal(6, 1), 0, "sanity: a save goal is active")
 	_ai._run_economy()
 	assert_false(_queued_ids().has("engineer"),
 		"repairs wait for the save goal — the fund must complete")

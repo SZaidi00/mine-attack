@@ -15,8 +15,12 @@ func _run_mining() -> void:
 			continue
 		# Revamp Phase 8: miners under shelter orders (storm/lava) hold their
 		# position until the awareness module releases them.
-		if unit.shelter_in_place:
+		if unit.shelter_in_place or unit.trapped or is_instance_valid(unit.rescuing):
 			continue
+		if unit.job == Unit.Job.TIMBER:
+			continue  # AILumber's worker
+		# A commander never leaves a miner waiting for an order.
+		unit.job = Unit.Job.MINE
 		if _is_busy(unit):
 			continue
 		if unit.carried_coin >= unit.data.carry_capacity:

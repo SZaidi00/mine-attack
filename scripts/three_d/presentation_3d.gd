@@ -19,6 +19,17 @@ const GROUND_LIFT: float = 0.05
 ## where every underground unit stands). Terrain3D extrudes the blocks; decals
 ## that mark solid cells must sit above this.
 const ROCK_HEIGHT: float = 0.22
+## Height actually drawn. First-person mode raises it over the player's head
+## (Constants.FP_ROCK_HEIGHT) and closes the tunnels with a ceiling; main_3d
+## sets both before anything is built.
+static var rock_height: float = ROCK_HEIGHT
+static var first_person: bool = false
+
+
+static func set_first_person(on: bool) -> void:
+	first_person = on
+	rock_height = Constants.FP_ROCK_HEIGHT if on else ROCK_HEIGHT
+
 
 ## Resolution cache: shell()/terrain()/effects_parent() used to re-walk the
 ## scene tree (has_node + get_node_or_null string lookups) on EVERY call, and

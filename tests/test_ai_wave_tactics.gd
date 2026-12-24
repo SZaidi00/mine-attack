@@ -39,15 +39,14 @@ func after_all() -> void:
 func before_each() -> void:
 	for u in _units.get_children():
 		u.free()
-	for group in ["towers", "walls"]:
-		for s in get_tree().get_nodes_in_group(group):
-			s.free()
+	MatchFixture.free_structures(get_tree())
 	_ai._waves.members.clear()
 	_ai._pickets.posts.clear()
 	_ai._defense.defenders.clear()
 	_ai._raiders.clear()
 	_ai._base_threatened = false
 	EconomyManager.add_coin(PLAYER, 5000)
+	EconomyManager.add_timber(PLAYER, 5000)
 
 
 func _spawn(tres: String, team: int, pos: Vector2) -> Unit:

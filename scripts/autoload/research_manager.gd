@@ -200,12 +200,13 @@ func start_research(team: GameManager.Team, tech_id: String) -> bool:
 	if data.is_empty():
 		DebugLog.log_reject("ResearchManager", "start_research", tech_id + " already maxed")
 		return false
+	# Checked before paying: a refund would emit coin_changed, and the AI
+	# economy answers that signal with another purchase in the same frame.
+	if _is_research_pending(team, tech_id):
+		DebugLog.log_reject("ResearchManager", "start_research", tech_id + " already active or queued")
+		return false
 	if not EconomyManager.spend_coin(team, data.cost):
 		DebugLog.log_reject("ResearchManager", "start_research", "cannot afford " + tech_id)
-		return false
-	if _is_research_pending(team, tech_id):
-		EconomyManager.add_coin(team, data.cost)
-		DebugLog.log_reject("ResearchManager", "start_research", tech_id + " already active or queued")
 		return false
 
 	var entry: Dictionary = {

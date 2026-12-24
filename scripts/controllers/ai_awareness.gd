@@ -31,7 +31,7 @@ func _run_awareness(delta: float) -> void:
 		_lantern_tick = 0.0
 		# One structure decision per tick. Turtle openers lead with towers;
 		# everyone else secures lantern vision first and towers second.
-		if GameManager.get_ai_opener_data().tower_first:
+		if GameManager.get_ai_opener_data(ai.team).tower_first:
 			if not _run_tower_placement():
 				_run_lantern_placement()
 		else:
@@ -144,22 +144,20 @@ func _run_lantern_placement() -> bool:
 	if building == null:
 		return false
 	var lanterns: Array = _own_surface_lanterns()
-	var reserve: int = 0
-	var level: int = EconomyManager.get_miner_level(ai.team)
-	if _Constants.MINER_UPGRADE_COSTS.has(level + 1):
-		reserve = _Constants.MINER_UPGRADE_COSTS[level + 1]
-	var coin: int = EconomyManager.get_coin(ai.team)
+	# Timber: the first tower comes before a second lantern.
+	var reserve: int = FactionManager.get_structure_cost(ai.team, "tower") if PlacementRules.count(ai._grid, ai.team, "towers") == 0 and _tower_allowed() else 0
+	var timber: int = EconomyManager.get_timber(ai.team)
 	if lanterns.size() < _Constants.LANTERN_MAX_COUNT:
 		var cost: int = Lantern.cost_for(false, 1)
 		var needed: int = cost
 		if not lanterns.is_empty():
-			needed += _Constants.ENEMY_LANTERN_BUFFER + int(reserve * 0.6)
-		if coin < needed:
+			needed += _Constants.ENEMY_LANTERN_BUFFER + reserve
+		if timber < needed:
 			return false
 		var cell: Vector2i = _pick_lantern_cell(building)
 		if cell == Vector2i(-9999, -9999):
 			return false
-		if not EconomyManager.spend_coin(ai.team, cost):
+		if not EconomyManager.spend_timber(ai.team, cost):
 			return false
 		var lantern: Lantern = _LANTERN_SCENE.instantiate()
 		lantern.team = ai.team
@@ -169,7 +167,7 @@ func _run_lantern_placement() -> bool:
 		ai.get_node("/root/Main/Structures").add_child(lantern)
 		DebugLog.log_command("AIController", "build", "lantern at %s" % str(cell))
 		return true
-	elif coin - reserve >= Lantern.cost_for(false, 2) + _Constants.ENEMY_LANTERN_UPGRADE_BUFFER:
+	elif timber - reserve >= Lantern.cost_for(false, 2) + _Constants.ENEMY_LANTERN_UPGRADE_BUFFER:
 		# All slots filled: upgrade the lowest-tier built lantern first (T1 → T2,
 		# then T2 → T3), spreading investment across coverage rather than maxing
 		# one lantern early.
@@ -177,7 +175,7 @@ func _run_lantern_placement() -> bool:
 			for lantern: Lantern in lanterns:
 				if lantern.tier == tier and lantern.can_upgrade():
 					var upgrade_cost: int = Lantern.cost_for(false, tier + 1)
-					if not EconomyManager.spend_coin(ai.team, upgrade_cost):
+					if not EconomyManager.spend_timber(ai.team, upgrade_cost):
 						return false
 					lantern.total_cost += upgrade_cost
 					lantern.upgrade()
@@ -189,8 +187,7 @@ func _run_lantern_placement() -> bool:
 # ─── Tower placement ───
 
 ## Static defense: the AI builds towers guarding its base and mine entrance,
-## mirroring the player-side placement rules (_tower_placement_error in
-## player_build_placement.gd) on the AI's half of the map. Turtle openers
+## under the same PlacementRules as the player. Turtle openers
 ## build immediately; other openers wait for a lantern and the L2 economy
 ## (mirroring the save-goal build order in ai_economy). The first tower is a
 ## save-goal purchase (cost only); later towers are surplus buys. Towers also
@@ -200,33 +197,23 @@ func _run_tower_placement() -> bool:
 	var building: Node2D = ai._combat._get_building()
 	if building == null:
 		return false
-	var max_count: int = _Constants.TOWER_MAX_COUNT \
-		+ int(ResearchManager.get_stat_bonus(ai.team, "tower_max_count_bonus"))
-	var count: int = _own_tower_count()
+	var max_count: int = FactionManager.get_structure_limit(ai.team, "tower")
+	var count: int = PlacementRules.count(ai._grid, ai.team, "towers")
 	if count >= max_count:
 		return false
-	var opener: Dictionary = GameManager.get_ai_opener_data()
-	if not opener.tower_first:
-		if _own_surface_lanterns().is_empty():
-			return false  # vision before static defense
-		if EconomyManager.get_miner_level(ai.team) < 2:
-			return false  # economy before fortification (save-goal order)
-	var cost: int = _tower_cost()
-	var reserve: int = 0
-	var level: int = EconomyManager.get_miner_level(ai.team)
-	if _Constants.MINER_UPGRADE_COSTS.has(level + 1):
-		reserve = _Constants.MINER_UPGRADE_COSTS[level + 1]
-	# First tower: cost only (the economy saves for it). Later towers add the
-	# buffer and the 60% partial bank.
+	if not _tower_allowed():
+		return false
+	var cost: int = FactionManager.get_structure_cost(ai.team, "tower")
+	# First tower: cost only. Later towers leave a little for repairs.
 	var needed: int = cost
 	if count > 0:
-		needed += _Constants.ENEMY_TOWER_BUFFER + int(reserve * 0.6)
-	if EconomyManager.get_coin(ai.team) < needed:
+		needed += _Constants.ENEMY_TOWER_BUFFER
+	if EconomyManager.get_timber(ai.team) < needed:
 		return false
 	var cell: Vector2i = _pick_tower_cell(building)
 	if cell == Vector2i(-9999, -9999):
 		return false
-	if not EconomyManager.spend_coin(ai.team, cost):
+	if not EconomyManager.spend_timber(ai.team, cost):
 		return false
 	var tower: Tower = _TOWER_SCENE.instantiate()
 	tower.team = ai.team
@@ -235,6 +222,20 @@ func _run_tower_placement() -> bool:
 	ai.get_node("/root/Main/Structures").add_child(tower)
 	DebugLog.log_command("AIController", "build", "tower at %s" % str(cell))
 	return true
+
+
+## Turtle openers fortify at once; the others want a lantern first (vision
+## before static defense).
+func _tower_allowed() -> bool:
+	return bool(GameManager.get_ai_opener_data(ai.team).tower_first) or not _own_surface_lanterns().is_empty()
+
+
+## The shared rules, plus room to walk around the keep and the shaft and no
+## upgrade of a standing lantern (that is a separate decision).
+func may_build(kind: String, cell: Vector2i) -> bool:
+	return PlacementRules.error(ai._grid, ai.team, kind, cell) == "" \
+		and PlacementRules.structure_at(ai._grid, cell) == null \
+		and PlacementRules.base_error(ai._grid, cell, _Constants.TOWER_MIN_BUILDING_DISTANCE) == ""
 
 
 ## Best surface cell for the next tower: minimizes the worst-case distance to
@@ -252,39 +253,12 @@ func _pick_tower_cell(building: Node2D) -> Vector2i:
 	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
 		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			var cell := Vector2i(x, y)
-			if not _tower_cell_valid(cell):
-				continue
 			var score: float = maxf(cell.distance_to(base_cell), cell.distance_to(mine_cell)) \
 				- team_dir * cell.x * 0.05
-			if score < best_score:
+			if score < best_score and may_build("tower", cell):
 				best_score = score
 				best = cell
 	return best
-
-
-## Mirrors the player-side tower rules (_tower_placement_error), flipped to
-## the AI's half: surface band, own half, unoccupied, 2 cells clear of any
-## building or mine entry.
-func _tower_cell_valid(cell: Vector2i) -> bool:
-	if not ai._grid.is_surface_row(cell.y):
-		return false
-	if ai._grid.is_mountain(cell):
-		return false
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
-	if cell.x * team_dir < 2:
-		return false  # own half only (center wall columns are neutral)
-	for group: String in ["lanterns", "towers", "walls", "traps"]:
-		for structure in ai.get_tree().get_nodes_in_group(group):
-			if ai._grid.world_to_grid(structure.global_position) == cell:
-				return false
-	for b in ai.get_tree().get_nodes_in_group("buildings"):
-		if b.get_footprint_cell_rect().grow(_Constants.TOWER_MIN_BUILDING_DISTANCE).has_point(cell):
-			return false
-	for entry in ai.get_tree().get_nodes_in_group("mine_entries"):
-		var entry_cell: Vector2i = ai._grid.world_to_grid(entry.global_position)
-		if Vector2(entry_cell - cell).length() < _Constants.TOWER_MIN_BUILDING_DISTANCE:
-			return false
-	return true
 
 
 ## Best surface cell for the next lantern: minimizes the worst-case distance
@@ -302,38 +276,12 @@ func _pick_lantern_cell(building: Node2D) -> Vector2i:
 	for x in range(GridWorld.X_MIN, GridWorld.X_MAX + 1):
 		for y in range(GridWorld.SURFACE_TOP, GridWorld.Y_MIN + 1):
 			var cell := Vector2i(x, y)
-			if not _lantern_cell_valid(cell, base_cell, mine_cell):
-				continue
 			var score: float = maxf(cell.distance_to(base_cell), cell.distance_to(mine_cell)) \
 				- team_dir * cell.x * 0.1
-			if score < best_score:
+			if score < best_score and may_build("lantern", cell):
 				best_score = score
 				best = cell
 	return best
-
-
-## Mirrors the player-side placement rules (_lantern_placement_error in
-## player_build_placement.gd), flipped to the AI's half of the map.
-func _lantern_cell_valid(cell: Vector2i, base_cell: Vector2i, mine_cell: Vector2i) -> bool:
-	if not ai._grid.is_surface_row(cell.y):
-		return false
-	if ai._grid.is_mountain(cell):
-		return false
-	var team_dir: int = 1 if ai.team == GameManager.Team.ENEMY else -1
-	if cell.x * team_dir < 2:
-		return false  # own half only (center wall columns are neutral)
-	# Keep clear of the building sprite and the mine entry.
-	if cell.distance_to(base_cell) < 2.0 or cell.distance_to(mine_cell) < 1.5:
-		return false
-	for lantern: Lantern in _own_surface_lanterns():
-		var other: Vector2i = ai._grid.world_to_grid(lantern.global_position)
-		if other == cell or Vector2(other - cell).length() < _Constants.LANTERN_MIN_DISTANCE:
-			return false
-	for group in ["towers", "walls"]:
-		for structure in ai.get_tree().get_nodes_in_group(group):
-			if ai._grid.world_to_grid(structure.global_position) == cell:
-				return false
-	return true
 
 
 func _own_surface_lanterns() -> Array:
@@ -342,23 +290,6 @@ func _own_surface_lanterns() -> Array:
 		if lantern.team == ai.team and not lantern.is_underground_lantern:
 			result.append(lantern)
 	return result
-
-
-func _own_tower_count() -> int:
-	var n: int = 0
-	for tower in ai.get_tree().get_nodes_in_group("towers"):
-		if tower.team == ai.team:
-			n += 1
-	return n
-
-
-## Faction/research-adjusted tower price — single source for the placement
-## gate and the economy's save goal (_current_save_goal in ai_economy).
-func _tower_cost() -> int:
-	var cost: int = FactionManager.get_tower_cost(ai.team)
-	if ResearchManager.has_branch(ai.team, "siege_master"):
-		cost = roundi(cost * _Constants.SIEGE_MASTER_TOWER_COST_MULT)
-	return cost
 
 
 func _get_mine_entry() -> Node2D:

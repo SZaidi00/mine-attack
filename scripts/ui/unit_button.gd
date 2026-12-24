@@ -4,53 +4,37 @@ extends Button
 const UIThemeTokens = preload("res://scripts/ui/ui_theme_tokens.gd")
 const _Constants = preload("res://scripts/autoload/constants.gd")
 
-const _ICON_MINER: Texture2D = preload("res://frost_mines_assets/icons/icon_miner.png")
-const _ICON_SWORDSMAN: Texture2D = preload("res://frost_mines_assets/icons/icon_swordsman.png")
-const _ICON_ARCHER: Texture2D = preload("res://frost_mines_assets/icons/icon_archer.png")
-const _ICON_WIZARD: Texture2D = preload("res://frost_mines_assets/icons/icon_wizard.png")
-const _ICON_DRAGON: Texture2D = preload("res://frost_mines_assets/icons/icon_dragon.png")
-const _ICON_ENGINEER: Texture2D = preload("res://frost_mines_assets/icons/icon_engineer.png")
-const _ICON_CRAWLER: Texture2D = preload("res://frost_mines_assets/icons/icon_crawler.png")
-
-const _UNIT_ICONS: Dictionary = {
-	"miner": _ICON_MINER,
-	"swordsman": _ICON_SWORDSMAN,
-	"archer": _ICON_ARCHER,
-	"wizard": _ICON_WIZARD,
-	"dragon": _ICON_DRAGON,
-	"engineer": _ICON_ENGINEER,
-	"crawler": _ICON_CRAWLER,
-}
-
-const _UNIT_HOTKEYS: Dictionary = {
-	"miner": "1",
-	"swordsman": "2",
-	"archer": "3",
-	"wizard": "4",
-	"dragon": "5",
-	"engineer": "7",
-	"crawler": "8",
-}
-
 @export var unit_id: String = "miner"
 @export var player_controller: NodePath
 
 @onready var _cost_label: Label = $CostLabel
 @onready var _time_label: Label = $TimeLabel
 @onready var _icon: TextureRect = $Icon
+@onready var _key_label: Label = $KeyLabel
+
+const _SIZE := Vector2(132, 70)
 
 var _pc: PlayerController = null
+var _name_label: Label
+## "3" living units of this kind, "+2" in training.
+var _count_label: Label
+var _count_timer: float = 0.0
+## Why the unit cannot be trained right now; "" when it can.
+var _problem: String = ""
+var _styled: int = -1
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(100, 70)
+	custom_minimum_size = _SIZE
 	pressed.connect(_on_pressed)
 	_update_display()
 	_refresh_controller()
 	_setup_icon()
-	_reposition_labels()
-	_apply_style()
+	_add_labels()
+	_layout_labels()
+	UIThemeTokens.apply_button_theme(self, UIThemeTokens.ButtonVariant.SECONDARY)
 	_update_state()
+	_update_counts()
 	_ignore_child_mouse(_cost_label)
 	_ignore_child_mouse(_time_label)
 	_ignore_child_mouse(_icon)
@@ -80,7 +64,7 @@ func _update_display() -> void:
 	if not _Constants.COSTS.has(unit_id):
 		push_error("UnitButton: unknown unit_id '%s'" % unit_id)
 		return
-	text = ""  # Use child labels only; name is implied by icon/position.
+	text = ""  # child labels only
 	if _cost_label:
 		_cost_label.text = "%d" % _train_cost()
 	if _time_label:
@@ -127,75 +111,98 @@ func _on_pressed() -> void:
 		_shake()
 
 
-func _on_economy_changed(_team: GameManager.Team) -> void:
-	_update_state()
+func _on_economy_changed(team: GameManager.Team) -> void:
+	if team == GameManager.Team.PLAYER:
+		_update_state()
 
 
 func _on_queue_changed(_entries: Array) -> void:
 	_update_state()
+	_update_counts()
+
+
+func _process(delta: float) -> void:
+	_count_timer -= delta
+	if _count_timer <= 0.0:
+		_count_timer = 0.5
+		_update_counts()
+
+
+func _update_counts() -> void:
+	var living: int = 0
+	for unit: Node in get_tree().get_nodes_in_group("player"):
+		if unit is Unit and unit.data != null and unit.data.unit_name.to_lower() == unit_id and unit._state != Unit.State.DEAD:
+			living += 1
+	var queued: int = 0
+	var building: Node2D = _get_player_building()
+	if building:
+		for entry: Dictionary in building.get_queue():
+			queued += int(entry.id == unit_id)
+	_key_label.text = UnitCard.hotkey(unit_id)  # follows rebinding
+	_count_label.text = ("%d" % living if living > 0 else "") + (" +%d" % queued if queued > 0 else "")
 
 
 func _update_state() -> void:
-	var can_afford: bool = false
-	var has_space: bool = false
-	var pop_maxed: bool = false
-
-	var player_coin: int = EconomyManager.get_coin(GameManager.Team.PLAYER)
 	var cost: int = _train_cost()
-	can_afford = player_coin >= cost
+	var broke: bool = EconomyManager.get_coin(GameManager.Team.PLAYER) < cost
+	_problem = ""
+	if EconomyManager.get_population(GameManager.Team.PLAYER) >= _Constants.MAX_UNITS:
+		_problem = "Population full (%d/%d)" % [EconomyManager.get_population(GameManager.Team.PLAYER), _Constants.MAX_UNITS]
+	elif broke:
+		_problem = "Not enough gold (%d needed)" % cost
+	elif _get_player_building() == null:
+		_problem = "No base to train at"
+	disabled = _problem != ""
+	# Godot only asks for the hover card while there is some tooltip text.
+	tooltip_text = _problem if disabled else "Train %s [%s]" % [unit_id.capitalize(), UnitCard.hotkey(unit_id)]
+	# Gold ticks up many times a second: restyle only when something changed.
+	var look: int = int(disabled) + 2 * int(broke)
+	if look == _styled:
+		return
+	_styled = look
+	_icon.modulate.a = 0.45 if disabled else 1.0
+	_name_label.modulate.a = 0.55 if disabled else 1.0
+	_time_label.modulate.a = 0.55 if disabled else 1.0
+	_cost_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_SNOWSTORM_WARNING if broke else UIThemeTokens.COLOR_TEXT_GOLD)
 
-	var building: Node2D = _get_player_building()
-	if building:
-		var current_pop: int = EconomyManager.get_population(GameManager.Team.PLAYER)
-		# One more unit must still fit under the population cap (the queue
-		# itself is uncapped).
-		pop_maxed = current_pop >= _Constants.MAX_UNITS
-		has_space = not pop_maxed
 
-	disabled = not (can_afford and has_space)
-	# Explain why the button is disabled instead of going silently grey.
-	if pop_maxed:
-		tooltip_text = "POPULATION MAX (%d/%d)" % [EconomyManager.get_population(GameManager.Team.PLAYER), _Constants.MAX_UNITS]
-	elif not can_afford:
-		tooltip_text = "Not enough coin (%d needed)" % cost
-	else:
-		tooltip_text = "Train %s [%s]" % [unit_id.capitalize(), _UNIT_HOTKEYS.get(unit_id, "")]
-	_apply_style()
-
-
-func _apply_style() -> void:
-	add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
-	UIThemeTokens.apply_button_theme(self, UIThemeTokens.ButtonVariant.SECONDARY)
-
-	if disabled:
-		var disabled_style: StyleBoxFlat = UIThemeTokens.make_button_state_style(UIThemeTokens.ButtonVariant.SECONDARY, "disabled")
-		add_theme_stylebox_override("normal", disabled_style)
-		add_theme_stylebox_override("hover", disabled_style)
-		add_theme_stylebox_override("pressed", disabled_style)
-		modulate = Color(1, 1, 1, 0.55)
-	else:
-		modulate = Color(1, 1, 1, 1)
+func _make_custom_tooltip(_for_text: String) -> Object:
+	return UnitCard.build(unit_id, _problem)
 
 
 func _setup_icon() -> void:
-	if _icon == null:
-		return
-	if _UNIT_ICONS.has(unit_id):
-		_icon.texture = _UNIT_ICONS[unit_id]
-	_icon.custom_minimum_size = Vector2(28, 28)
+	_icon.texture = UnitCard.ICONS.get(unit_id)
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.expand_mode = TextureRect.EXPAND_FIT_HEIGHT
-	_icon.position = Vector2(36, 4)
-	_icon.size = Vector2(28, 28)
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.position = Vector2(6, 18)
+	_icon.size = Vector2(38, 38)
 
 
-func _reposition_labels() -> void:
-	if _cost_label:
-		_cost_label.position = Vector2(36, 34)
-		_cost_label.size = Vector2(28, 16)
-	if _time_label:
-		_time_label.position = Vector2(32, 52)
-		_time_label.size = Vector2(36, 16)
+func _add_labels() -> void:
+	_name_label = Label.new()
+	_name_label.text = unit_id.capitalize()
+	_count_label = Label.new()
+	for label: Label in [_name_label, _count_label]:
+		label.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(label)
+	_name_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_PRIMARY)
+	_count_label.add_theme_color_override("font_color", UIThemeTokens.COLOR_TEXT_DIM)
+	_count_label.add_theme_font_size_override("font_size", UIThemeTokens.FONT_SIZE_SMALL)
+
+
+## Icon on the left; name, price and train time on the right; how many you
+## have in the top right corner.
+func _layout_labels() -> void:
+	var rows: Array = [[_name_label, 18.0, 13], [_cost_label, 34.0, 14], [_time_label, 51.0, 10]]
+	for row: Array in rows:
+		var label: Label = row[0]
+		label.add_theme_font_size_override("font_size", row[2])
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.position = Vector2(48, row[1])
+		label.size = Vector2(_SIZE.x - 52, 16)
+	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_count_label.position = Vector2(48, 2)
+	_count_label.size = Vector2(_SIZE.x - 54, 14)
 
 
 func _shake() -> void:

@@ -261,6 +261,7 @@ func test_built_tower_clears_surface_fog_but_not_the_cell_below() -> void:
 	assert_eq(grid.fog_state_at(GameManager.Team.PLAYER, underground_probe), 0,
 		"setup: underground probe starts hidden")
 	EconomyManager.add_coin(GameManager.Team.PLAYER, 1000)
+	EconomyManager.add_timber(GameManager.Team.PLAYER, 1000)
 	assert_true(_pc().try_place_structure("tower", grid.grid_to_world(tower_cell)),
 		"placement accepted")
 	var tower: Tower = null

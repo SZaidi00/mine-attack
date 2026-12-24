@@ -43,6 +43,11 @@ func _draw_surface() -> void:
 				ground_color = ground_color.lerp(GameManager.COLOR_STEEL, 0.45)
 			grid.draw_rect(rect, ground_color, true)
 			grid.draw_rect(rect, GameManager.COLOR_STEEL, false, 1.0)
+	for pos: Vector2i in grid.forest.trees:
+		var at: Vector2 = grid.grid_to_world(pos)
+		var crown := Color(0.85, 0.4, 0.12) if grid.forest.is_burning(pos) else Color(0.18, 0.38, 0.26)
+		grid.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -26), at + Vector2(-13, 10), at + Vector2(13, 10)]), crown)
+		grid.draw_rect(Rect2(at + Vector2(-2, 10), Vector2(4, 5)), Color(0.35, 0.24, 0.16))
 
 
 func _draw_underground() -> void:

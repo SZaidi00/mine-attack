@@ -37,12 +37,19 @@ func after_all() -> void:
 	_main.free()
 
 
+## Enough frames for both sides' vision (one side per frame) and everything
+## that reads it. Frames, not seconds: a busy machine draws few per second.
+func _settle() -> void:
+	await wait_process_frames(6)
+
+
 func before_each() -> void:
 	EconomyManager.reset()
 	ResearchManager.reset()
 	GameManager.reset()
 	_grid.set_reveal_all(PLAYER, false)
 	_grid.set_reveal_all(ENEMY, false)
+	EconomyManager.add_timber(PLAYER, Constants.TOWER_COST)
 	# Fog maps persist in the scene across tests; wipe them so one test's
 	# revealed cells can't leak into the next as stale "remembered" tiles
 	# (match_time resets to 0 each test, so old memories would never expire).
@@ -54,10 +61,7 @@ func before_each() -> void:
 func after_each() -> void:
 	# Lanterns persist in the scene across tests; reset the slate so max-count
 	# and distance rules start clean for every test.
-	for lantern in get_tree().get_nodes_in_group("lanterns"):
-		lantern.free()
-	for tower in get_tree().get_nodes_in_group("towers"):
-		tower.free()
+	MatchFixture.free_structures(get_tree())
 	GameManager.set_difficulty(GameManager.Difficulty.NORMAL)
 
 
@@ -110,13 +114,13 @@ func _place_tower(cell: Vector2i, build_instantly: bool = true) -> Node2D:
 # ─── Vision maps ───
 
 func test_player_base_area_visible_at_match_start() -> void:
-	await wait_seconds(0.1)
+	await _settle()
 	var base_cell: Vector2i = _main.get("map_definition").player_building_cell
 	assert_eq(_grid.fog_state_at(PLAYER, base_cell), 2, "own building must light its surroundings")
 
 
 func test_own_mine_entry_lights_its_surroundings() -> void:
-	await wait_seconds(0.1)
+	await _settle()
 	var entry: Node2D = _main.get_node("World/PlayerMineEntry")
 	var cell: Vector2i = _grid.world_to_grid(entry.global_position)
 	assert_eq(_grid.fog_state_at(PLAYER, cell), 2, "the mine mouth is never in the dark")
@@ -128,7 +132,7 @@ func test_own_mine_entry_lights_its_surroundings() -> void:
 
 
 func test_enemy_base_area_fogged_at_match_start() -> void:
-	await wait_seconds(0.1)
+	await _settle()
 	var base_cell: Vector2i = _main.get("map_definition").enemy_building_cell
 	var base_pos: Vector2 = _grid.grid_to_world(base_cell)
 	assert_eq(_grid.fog_state_at(PLAYER, base_cell), 0, "enemy base must start in full fog")
@@ -138,13 +142,13 @@ func test_enemy_base_area_fogged_at_match_start() -> void:
 
 func test_vision_remembers_then_fades_to_fog() -> void:
 	var fighter: Node2D = _spawn_fighter(PLAYER, Vector2(16, 16))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(0, 0)), 2, "fighter must reveal its own cell")
 	fighter.position = Vector2(-1200, 16)  # far corner: the mid-map cell goes dark
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(0, 0)), 1, "recently seen cell must be remembered")
 	GameManager.match_time += Constants.FOG_MEMORY_DURATION + 1.0
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(0, 0)), 0, "memory must fade back to full fog")
 
 
@@ -168,22 +172,22 @@ func test_get_vision_radius_per_unit_type() -> void:
 func test_enemy_unit_hidden_in_fog_shown_in_vision() -> void:
 	_spawn_fighter(PLAYER, Vector2(0, 16))
 	var enemy: Node2D = _spawn_fighter(ENEMY, Vector2(1200, 16))  # deep in fog
-	await wait_seconds(0.1)
+	await _settle()
 	assert_false(enemy.visible, "enemy in fog must not be drawn")
 	enemy.position = Vector2(100, 16)  # inside the fighter's 8-cell vision
-	await wait_seconds(0.1)
+	await _settle()
 	assert_true(enemy.visible, "enemy inside vision must be drawn")
 
 
 func test_enemy_leaving_vision_leaves_ghost_silhouette() -> void:
 	_spawn_fighter(PLAYER, Vector2(0, 16))
 	var enemy: Node2D = _spawn_fighter(ENEMY, Vector2(100, 16))
-	await wait_seconds(0.1)
+	await _settle()
 	enemy.position = Vector2(1200, 16)  # slips into the fog
-	await wait_seconds(0.1)
+	await _settle()
 	assert_true(_grid._unit_ghosts.has(enemy.get_instance_id()), "lost contact must leave a frozen silhouette")
 	GameManager.match_time += Constants.FOG_MEMORY_DURATION + 1.0
-	await wait_seconds(0.1)
+	await _settle()
 	assert_false(_grid._unit_ghosts.has(enemy.get_instance_id()), "silhouette must fade with the memory")
 
 
@@ -193,7 +197,7 @@ func test_attack_lock_drops_when_target_enters_fog() -> void:
 	var fighter: Node2D = _spawn_fighter(PLAYER, Vector2(0, 16))
 	var enemy: Node2D = _spawn_fighter(ENEMY, Vector2(40, 16))
 	fighter.attack_unit(enemy)
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(fighter._state, Unit.State.ATTACK, "attack must start while the target is visible")
 	enemy.position = Vector2(1200, 16)  # target vanishes into the fog
 	fighter._process_attack(0.016)
@@ -204,9 +208,9 @@ func test_attack_lock_drops_when_target_enters_fog() -> void:
 # ─── Surface lanterns ───
 
 func test_surface_lantern_placement_spends_coin_and_spawns() -> void:
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var before: int = EconomyManager.get_timber(PLAYER)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))))
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before - Constants.LANTERN_T1_COST, "T1 lantern costs 200g")
+	assert_eq(EconomyManager.get_timber(PLAYER), before - Constants.LANTERN_T1_COST, "T1 lantern costs 200 timber")
 	var lanterns: Array = get_tree().get_nodes_in_group("lanterns")
 	assert_eq(lanterns.size(), 1, "lantern must spawn")
 	assert_false(lanterns[0].is_built(), "lantern starts under construction")
@@ -221,6 +225,7 @@ func test_surface_lantern_placement_rejects_invalid_cells() -> void:
 
 func test_lantern_min_distance_and_max_count() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))))
 	assert_false(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-21, 0))), "too close to another lantern")
 	for i in range(1, Constants.LANTERN_MAX_COUNT):
@@ -241,12 +246,13 @@ func test_built_lantern_is_a_vision_source() -> void:
 
 func test_lantern_upgrade_in_place() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	var lantern: Node2D = _place_built_lantern("lantern", Vector2i(-20, 0))
-	var coin_before: int = EconomyManager.get_coin(PLAYER)
+	var before: int = EconomyManager.get_timber(PLAYER)
 	assert_true(_pc.try_place_lantern("lantern", _grid.grid_to_world(Vector2i(-20, 0))), "placing on an own lantern upgrades it")
 	assert_eq(lantern.tier, 2, "upgrade must raise the tier")
 	assert_eq(lantern.vision_radius, Constants.LANTERN_T2_VISION, "T2 sees %d cells" % Constants.LANTERN_T2_VISION)
-	assert_eq(EconomyManager.get_coin(PLAYER), coin_before - Constants.LANTERN_T2_COST, "upgrade costs 600g")
+	assert_eq(EconomyManager.get_timber(PLAYER), before - Constants.LANTERN_T2_COST, "upgrade costs 600 timber")
 	assert_false(lantern.is_built(), "upgraded lantern rebuilds before providing vision")
 
 
@@ -266,7 +272,7 @@ func test_lantern_destruction_drops_salvage_and_loses_vision() -> void:
 		if child is CoinPickup:
 			salvage = child
 	assert_not_null(salvage, "destroyed lantern must drop a coin pickup")
-	assert_eq(salvage.coin_value, int(Constants.LANTERN_T1_COST * Constants.LANTERN_SALVAGE_RATIO), "salvage is half the build cost")
+	assert_eq(salvage.coin_value, int(Constants.LANTERN_T1_COST * Constants.STRUCTURE_SALVAGE_RATIO), "salvage is half the build cost")
 
 
 # ─── Underground lanterns ───
@@ -282,6 +288,7 @@ func test_underground_lantern_placement_rules() -> void:
 
 func test_underground_lantern_max_count() -> void:
 	EconomyManager.add_coin(PLAYER, 10000)
+	EconomyManager.add_timber(PLAYER, 10000)
 	var mine_x: int = _main.get("map_definition").player_mine_cell.x
 	var other_x: int = mine_x + 5
 	_grid.carve_shaft(other_x)  # second dug corridor for more valid cells
@@ -324,7 +331,7 @@ func test_underground_lantern_reveals_exposed_ore_only() -> void:
 func test_underground_lantern_lights_only_underground() -> void:
 	var mine_x: int = _main.get("map_definition").player_mine_cell.x
 	_place_built_lantern("underground_lantern", Vector2i(mine_x, 3))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(mine_x + 5, 3)), 2, "mine lantern must light its tunnel radius")
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(mine_x + 5, 0)), 0, "mine lantern must NOT light the surface above")
 
@@ -335,21 +342,21 @@ func test_surface_lantern_lights_only_surface() -> void:
 	# and the shaft crew).
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, 1)), 0, "precondition: the backfield tunnel is unseen")
 	_place_built_lantern("lantern", Vector2i(-18, 0))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-17, 0)), 2, "surface lantern lights the surface row")
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, 1)), 0, "surface lantern must NOT light the tunnels below")
 
 
 func test_miner_lights_only_current_layer() -> void:
 	_spawn_unit("res://scripts/resources/units/miner.tres", PLAYER, Vector2(0, 16))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(2, 0)), 2, "surface miner must light the surface around it")
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(0, 1)), 0, "surface miner must NOT light the underground below")
 
 
 func test_surface_fighter_does_not_light_underground() -> void:
 	_spawn_unit("res://scripts/resources/units/archer.tres", PLAYER, Vector2(0, 16))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(2, 0)), 2, "surface archer must light the surface around it")
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(0, 1)), 0, "surface archer must NOT light the underground below")
 
@@ -380,7 +387,7 @@ func test_built_tower_lights_only_surface() -> void:
 	# Same quiet-column hermetic setup as the lantern layer-lock test.
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, 1)), 0, "precondition: the backfield tunnel is unseen")
 	_place_tower(Vector2i(-18, 0))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, -4)), 2,
 		"tower lights a surface cell at its TOWER_VISION edge")
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-18, GridWorld.Y_MIN + 1)), 0,
@@ -389,7 +396,7 @@ func test_built_tower_lights_only_surface() -> void:
 
 func test_player_tower_does_not_reveal_enemy_fog() -> void:
 	_place_tower(Vector2i(-20, 0))
-	await wait_seconds(0.1)
+	await _settle()
 	# Probe 4 cells out at the tower's vision edge — clear of the centered
 	# base's 6-cell vision (plan 18 shrank TOWER_VISION below that reach).
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-16, 0)), 2,
@@ -401,7 +408,7 @@ func test_player_tower_does_not_reveal_enemy_fog() -> void:
 func test_enemy_tower_reveals_enemy_fog_only() -> void:
 	var tower: Node2D = _place_tower(Vector2i(-20, 0))
 	tower.team = ENEMY  # pretend the enemy built it here
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(ENEMY, Vector2i(-16, 0)), 2,
 		"enemy tower lifts ENEMY fog for its own team")
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-16, 0)), 0,
@@ -410,17 +417,17 @@ func test_enemy_tower_reveals_enemy_fog_only() -> void:
 
 func test_destroyed_tower_stops_revealing_but_stays_remembered() -> void:
 	var tower: Node2D = _place_tower(Vector2i(-20, 0))
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-16, 0)), 2,
 		"setup: the built tower lights the cell at its vision edge")
 	tower.take_damage(9999)
 	assert_eq(get_tree().get_nodes_in_group("towers").size(), 0,
 		"destroyed tower leaves the towers group immediately")
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-16, 0)), 1,
 		"live reveal stops on the next update, but the cell stays remembered")
 	GameManager.match_time += Constants.FOG_MEMORY_DURATION + 1.0
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(_grid.fog_state_at(PLAYER, Vector2i(-16, 0)), 0,
 		"the memory fades back to full fog")
 
@@ -439,5 +446,5 @@ func test_fighter_auto_attacks_visible_enemy_lantern() -> void:
 	autofree(lantern)
 	lantern._build_progress = 999.0
 	lantern._process(0.1)
-	await wait_seconds(0.1)
+	await _settle()
 	assert_eq(fighter._target_building, lantern, "fighters must auto-attack a visible enemy lantern")

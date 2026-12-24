@@ -79,6 +79,9 @@ func take_damage(amount: int, attacker: Node2D = null, environmental: bool = fal
 	if not can_be_damaged_by(attacker):
 		_spawn_immune_popup()
 		return
+	# First-person avatar: blocking soaks most of a hit.
+	if unit.avatar and not environmental:
+		amount = maxi(1, roundi(amount * unit.avatar_damage_mult))
 	# Bulwark research: flat damage reduction, but a hit always lands for 1+.
 	if unit._armor > 0:
 		amount = maxi(1, amount - unit._armor)
@@ -105,7 +108,7 @@ func take_damage(amount: int, attacker: Node2D = null, environmental: bool = fal
 		# Supply Drop (Industrial): a dragon kill generates coin for its team.
 		unit._abilities.on_kill_supply_drop(attacker)
 		unit._die()
-	elif not environmental:
+	elif not environmental and not unit.avatar:
 		if unit.data.is_miner:
 			unit._navigation._start_flee()
 		else:
@@ -199,7 +202,7 @@ func can_damage_unit(target: Node2D) -> bool:
 func _maybe_retaliate(attacker: Node2D) -> void:
 	if unit._state != Unit.State.ATTACK or unit._target_building == null:
 		return
-	if unit.team == GameManager.Team.ENEMY and randf() > GameManager.get_ai_retaliation_chance():
+	if GameManager.is_ai_team(unit.team) and randf() > GameManager.get_ai_retaliation_chance():
 		return
 	var target: Unit = _pick_retaliation_target(attacker)
 	if target != null:
@@ -295,7 +298,8 @@ func _process_attack(delta: float) -> void:
 		target_alive = true
 	elif unit._target_building != null and is_instance_valid(unit._target_building) \
 			and (unit._target_building.is_in_group("buildings") or unit._target_building.is_in_group("lanterns") \
-			or unit._target_building.is_in_group("towers") or unit._target_building.is_in_group("walls")):
+			or unit._target_building.is_in_group("towers") or unit._target_building.is_in_group("walls") \
+			or unit._target_building.is_in_group("lumber_camps")):
 		# Measure range to the closest point on the building's body rect, not
 		# its center, so melee units engage at the edge of the footprint.
 		var rect: Rect2 = unit._target_building.call("get_bounds_rect")

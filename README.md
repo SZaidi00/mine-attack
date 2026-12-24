@@ -78,18 +78,48 @@ This produces `build/MineAttack.html`, `build/MineAttack.app`, `build/MineAttack
 ## Controls
 
 - **Left-click / drag**: select units (Shift adds to selection).
-- **Right-click**: context order — move, attack, mine, breach the wall, enter/exit the mine.
+- **Right-click**: context order — move, attack, mine, chop trees, breach the wall, enter/exit the mine.
+- **Click your base, then right-click**: choose where new units go. Your mine sends new miners to dig, trees near a lumber camp send them to chop, open ground gathers the army, **Shift** + ground is a waiting spot for miners, and the base itself clears both.
+- **I**: select miners who are waiting for an order.
 - **1 / 2 / 3 / 4 / 5 / 6**: train Miner / Swordsman / Archer / Wizard / Dragon / Pigeon.
 - **Ctrl+A / Ctrl+M / Ctrl+F / Ctrl+D**: select all units / miners / fighters / dragons.
 - **R**: open the research panel. **K / Delete**: disband selected units.
 - **WASD / Arrow keys**: pan camera. **Mouse wheel**: zoom.
 - **Tab**: toggle surface / underground camera view.
-- **Space / Esc**: pause menu.
+- **Space / Esc**: pause menu, with a **unit guide** (what every unit does, its numbers and what beats it) and the how-to-play page. Hovering a training button shows the same card.
 - **F3**: debug overlay (debug builds).
+
+## First-person mode
+
+Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders fight the war; you are one body in it.
+
+- You start as a **miner**. Climb down the shaft, dig gold, carry it to your keep. Or walk up to a tree near a friendly lumber camp and chop: wood pays less, but your commander gets it for building. It goes in your own purse, and your commander gets a bonus on top.
+- At your keep, press **E** for the armory and buy a class: Soldier 120, Archer 240, Wizard 420, Dragon 800. Better picks cost 150 and 350.
+- A class stays yours until you die in it. Switching between miner and classes you own is free at the keep.
+- Die in a bought class and you lose it. Die as a miner and you wait: 12 seconds, and longer each time in a row.
+- Attack enemies whenever you like. Kills, structures and keep damage pay a little coin.
+- The war has five phases. Armies march more often, keeps crack faster, and in the **Last Stand** both keeps crumble, so every match ends.
+
+| Key | Action |
+| --- | --- |
+| **WASD**, mouse | Move, look |
+| **Shift** | Sprint |
+| **Left mouse** (hold) | Dig, swing, shoot |
+| **Right mouse** | Class ability: Prospect, Block, Steady aim, Blink, Dive |
+| **E** or **F** | Ladder, armory |
+| **1–5**, **6** | In the armory: pick a class, buy a better pick |
+| **-** and **=** | Mouse sensitivity |
+| **Esc** | Pause |
 
 ## Playing the game
 
 - Train units from the bottom bar and watch production in the queue panel on the right.
+- Miners wait at the base until you send them to the mine, including the ones you start with. After that they dig, deliver, and go back by themselves.
+- **Two resources.** Gold pays for units, research, traps and lumber camps. Timber pays for towers, walls, lanterns and engineer repairs.
+- **Lumber camp** (Build menu, 150 gold): miners can chop any tree within 8 cells of a finished camp. Right-click a tree with miners selected to send them. If the camp falls, its loggers stop.
+- The **Gold / Timber** panel at the top left shows who is on which job. **+** and **−** move a miner, a click on the row selects the crew, and the switch below sets what new miners do.
+- Wood is finite and equal for both sides. Trees block the way until they are felled. In Endless mode forests slowly grow back.
+- Dragon fire sets forests alight. Fire spreads from tree to tree, burned wood is lost, and units standing in it get hurt.
 - Miners dig blind: they don't know where ore is until a tile yields gold — then they remember it and come back.
 - Upgrade miners (layers, carry, speed) and each fighter type (HP, damage) from the bottom bar.
 - Stances: **Attack** (rush the enemy base), **Defend** (hold), **Garrison** (mine), **Rally** (right-click a point — fighters hunt everything on the surface, miners included).
@@ -125,7 +155,7 @@ The battlefield changes over time:
 - **Snowstorms** reduce vision and movement; surface units take frost damage. Get miners underground or back to the mine entry until the storm passes (underground units and buildings are safe).
 - **Volcano eruptions** rain meteors on the surface, leaving burning ground that damages units.
 - **Lava rises** from the bottom of the mine, forcing you upward and eventually turning flooded cells into new ore.
-- **Cave-ins** drop 3×3 rock blocks that deal damage and push units.
+- **Cave-ins** drop 3×3 rock blocks that deal damage and push units. A miner cut off from its ladder calls **SOS** and digs for the exit; up to two miners with room in their bags dig in to meet it.
 
 ### Research
 Open the research panel with **R** to advance along mutually-exclusive branches. Completing a tech locks its alternative, but you can respec once per match for 500 gold. Research unlocks traps, burning-ground spells, stronger surface combat, guerrilla tactics, and siege master upgrades.

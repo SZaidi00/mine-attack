@@ -4,6 +4,7 @@ extends RefCounted
 const _TOWER_SCENE: PackedScene = preload("res://scenes/tower.tscn")
 const _WALL_SCENE: PackedScene = preload("res://scenes/wall_segment.tscn")
 const _TRAP_SCENE: PackedScene = preload("res://scenes/trap.tscn")
+const _LUMBER_CAMP_SCENE: PackedScene = preload("res://scenes/lumber_camp.tscn")
 
 
 ## Code-drawn placement marker for traps (no texture asset exists); drawn in
@@ -63,8 +64,8 @@ func _update_ghost() -> void:
 		if _range_disc_3d != null:
 			_range_disc_3d.position = Presentation3D.to_3d(pc._build_ghost.global_position, _ground_y(pc._build_ghost.global_position))
 		var err: String = _placement_error(pc._build_mode, cell)
-		if err == "" and not _can_afford(pc._build_mode):
-			err = "not enough coin"
+		if err == "" and not _can_afford(pc._build_mode, cell):
+			err = "not enough " + currency_name(pc._build_mode)
 		var tint := Color(0.4, 1.0, 0.4, 0.55) if err == "" else Color(1.0, 0.35, 0.35, 0.55)
 		var visual: Node2D = pc._build_ghost.get_node_or_null("GhostVisual")
 		if visual != null:
@@ -130,7 +131,7 @@ static func keeps_build_mode(event: InputEvent) -> bool:
 
 ## Enters placement mode: a ghost follows the cursor until left-click
 ## confirms or right-click/Esc cancels. kind is "lantern" (surface),
-## "underground_lantern", "tower", "wall", or "trap".
+## "underground_lantern", "tower", "wall", "trap" or "lumber_camp".
 func start_build_placement(kind: String) -> void:
 	_cancel_build_mode()
 	pc._rally_armed = false
@@ -144,6 +145,8 @@ func start_build_placement(kind: String) -> void:
 			ring_radius_cells = _tower_attack_range_cells()
 		"lantern":
 			ring_radius_cells = pc._Constants.LANTERN_T1_VISION
+		"lumber_camp":
+			ring_radius_cells = pc._Constants.LUMBER_CAMP_RANGE_CELLS + 0.5
 	# 3D shell: the preview is a translucent 3D model at the snapped cell,
 	# centered in the gold disc. Standalone 2D keeps the tinted sprite/marker.
 	var parent3d := Presentation3D.effects_parent(pc.get_tree())
@@ -153,7 +156,7 @@ func start_build_placement(kind: String) -> void:
 			pc._commands._screen_to_world(pc.get_viewport().get_mouse_position())))
 		_ghost_3d.position = Presentation3D.to_3d(anchor, _ground_y(anchor))
 		parent3d.add_child(_ghost_3d)
-	elif kind == "trap":
+	elif kind == "trap" or kind == "lumber_camp":
 		var marker := _TrapGhostMarker.new()
 		marker.name = "GhostVisual"
 		pc._build_ghost.add_child(marker)
@@ -228,142 +231,52 @@ func is_build_mode_active() -> bool:
 ## Validates a placement cell for any build kind. Returns "" when valid,
 ## otherwise a human-readable reason (also used to tint the placement ghost).
 func _placement_error(kind: String, cell: Vector2i) -> String:
-	if pc._grid.is_mountain(cell):
-		return "blocked by the mountains"
-	match kind:
-		"tower":
-			return _tower_placement_error(cell)
-		"wall":
-			return _wall_placement_error(cell)
-		"trap":
-			return _trap_placement_error(cell)
-		_:
-			return _lantern_placement_error(kind, cell)
+	return PlacementRules.error(pc._grid, GameManager.Team.PLAYER, kind, cell)
 
 
-## Any placed structure standing on the given cell (any team — occupancy is
-## physical).
-func _structure_at_cell(cell: Vector2i) -> Node2D:
-	for group: String in ["lanterns", "towers", "walls", "traps"]:
-		for structure in pc.get_tree().get_nodes_in_group(group):
-			if pc._grid.world_to_grid(structure.global_position) == cell:
-				return structure
-	return null
+## Camps and traps cost gold; everything that is built from wood costs timber.
+static func pays_in_timber(kind: String) -> bool:
+	return kind != "trap" and kind != "lumber_camp"
 
 
-## Cells no placeable may claim: a base building's sealed footprint, and a
-## mine entry's mouth (the shaft cell and the surface cell over it), so a
-## wall or lantern never sinks into the keep or plugs the crew's ladder.
-func _reserved_cell_error(cell: Vector2i) -> String:
-	for b in pc.get_tree().get_nodes_in_group("buildings"):
-		if b.get_footprint_cell_rect().has_point(cell):
-			return "blocked by a building"
-	for entry in pc.get_tree().get_nodes_in_group("mine_entries"):
-		var entry_cell: Vector2i = pc._grid.world_to_grid(entry.global_position)
-		if cell.x == entry_cell.x and absi(cell.y - entry_cell.y) <= 1:
-			return "blocked by the mine entry"
-	return ""
+static func currency_name(kind: String) -> String:
+	return "timber" if pays_in_timber(kind) else "gold"
 
 
-## Coin price of a tower/wall/trap after faction pricing and research
-## discounts (Siege Master, Stone Masonry). Lanterns return 0: their price
-## depends on tier/upgrade and try_place_lantern checks it itself.
-func _structure_cost(kind: String) -> int:
+static func can_pay(kind: String, cost: int) -> bool:
+	if pays_in_timber(kind):
+		return EconomyManager.can_afford_timber(GameManager.Team.PLAYER, cost)
+	return EconomyManager.can_afford(GameManager.Team.PLAYER, cost)
+
+
+## Takes the price, or rejects the order with what is missing.
+func _pay(kind: String, cost: int, world_pos: Vector2) -> bool:
 	var team: GameManager.Team = GameManager.Team.PLAYER
-	match kind:
-		"tower":
-			var cost: int = FactionManager.get_tower_cost(team)
-			if ResearchManager.has_branch(team, "siege_master"):
-				cost = roundi(cost * pc._Constants.SIEGE_MASTER_TOWER_COST_MULT)
-			return cost
-		"wall":
-			var mult: float = maxf(0.1, 1.0 - ResearchManager.get_stat_bonus(team, "wall_cost_mult"))
-			return maxi(1, roundi(FactionManager.get_wall_cost(team) * mult))
-		"trap":
-			return pc._Constants.TRAP_COST
-	return 0
+	if EconomyManager.spend_timber(team, cost) if pays_in_timber(kind) else EconomyManager.spend_coin(team, cost):
+		return true
+	pc._commands._reject_command("build", "not enough %s (%d needed)" % [currency_name(kind), cost], world_pos)
+	return false
 
 
 ## Ghost-only affordability check (the click path rejects with its own
-## "not enough coin" popup), so the preview turns red before the player clicks.
-func _can_afford(kind: String) -> bool:
-	return EconomyManager.get_coin(GameManager.Team.PLAYER) >= _structure_cost(kind)
+## popup), so the preview turns red before the player clicks.
+func _can_afford(kind: String, cell: Vector2i = Vector2i(-9999, -9999)) -> bool:
+	return can_pay(kind, _price(kind, cell))
 
 
-## Tower rules (Revamp Phase 3): own half's surface band, not within 2 cells of
-## a building or mine entry, max TOWER_MAX_COUNT per team plus research bonuses.
-func _tower_placement_error(cell: Vector2i) -> String:
-	if not pc._grid.is_surface_row(cell.y):
-		return "must be placed on the surface"
-	if cell.x > -2:
-		return "own half of the map only"
-	if _structure_at_cell(cell) != null:
-		return "cell is occupied"
-	for b in pc.get_tree().get_nodes_in_group("buildings"):
-		if b.get_footprint_cell_rect().grow(pc._Constants.TOWER_MIN_BUILDING_DISTANCE).has_point(cell):
-			return "too close to a building"
-	for entry in pc.get_tree().get_nodes_in_group("mine_entries"):
-		var entry_cell: Vector2i = pc._grid.world_to_grid(entry.global_position)
-		if Vector2(entry_cell - cell).length() < pc._Constants.TOWER_MIN_BUILDING_DISTANCE:
-			return "too close to the mine entry"
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	var count: int = 0
-	for tower in pc.get_tree().get_nodes_in_group("towers"):
-		if tower.team == team:
-			count += 1
-	var max_count: int = pc._Constants.TOWER_MAX_COUNT + int(ResearchManager.get_stat_bonus(team, "tower_max_count_bonus"))
-	if count >= max_count:
-		return "max towers reached"
-	return ""
-
-
-## Wall rules (Revamp Phase 3): own half's surface band, unoccupied cell, at
-## most a couple of segments per team (faction-modified) plus research bonuses.
-func _wall_placement_error(cell: Vector2i) -> String:
-	if not pc._grid.is_surface_row(cell.y):
-		return "must be placed on the surface"
-	if cell.x > -2:
-		return "own half of the map only"
-	if _structure_at_cell(cell) != null:
-		return "cell is occupied"
-	var reserved: String = _reserved_cell_error(cell)
-	if reserved != "":
-		return reserved
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	var count: int = 0
-	for wall in pc.get_tree().get_nodes_in_group("walls"):
-		if wall.team == team:
-			count += 1
-	var max_count: int = FactionManager.get_wall_max_count(team) + int(ResearchManager.get_stat_bonus(team, "wall_max_count_bonus"))
-	if count >= max_count:
-		return "max walls reached"
-	return ""
-
-
-## Trap rules (Revamp Phase 6, Guerrilla Tactics branch): any walkable cell,
-## unoccupied, at most TRAP_MAX_COUNT per team. Requires the branch research.
-func _trap_placement_error(cell: Vector2i) -> String:
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	if not ResearchManager.has_branch(team, "guerrilla"):
-		return "requires Guerrilla Tactics research"
-	if not pc._grid.is_walkable(cell):
-		return "must be placed on a walkable cell"
-	if _structure_at_cell(cell) != null:
-		return "cell is occupied"
-	var reserved: String = _reserved_cell_error(cell)
-	if reserved != "":
-		return reserved
-	var count: int = 0
-	for trap in pc.get_tree().get_nodes_in_group("traps"):
-		if trap.team == team:
-			count += 1
-	if count >= pc._Constants.TRAP_MAX_COUNT:
-		return "max traps reached"
-	return ""
+## What a click on the cell would cost: on an own lantern, its next tier.
+func _price(kind: String, cell: Vector2i) -> int:
+	match kind:
+		"underground_lantern":
+			return Lantern.cost_for(true, 1)
+		"lantern":
+			var standing := PlacementRules.structure_at(pc._grid, cell) as Lantern
+			return Lantern.cost_for(false, standing.tier + 1 if standing != null else 1)
+	return FactionManager.get_structure_cost(GameManager.Team.PLAYER, kind)
 
 
 ## Validates and executes a tower/wall/trap placement (lanterns route to
-## try_place_lantern). Spends the coin and spawns the structure on success.
+## try_place_lantern). Takes the price and spawns the structure on success.
 ## Public so the HUD, tests, and (later) the AI can share one code path.
 func try_place_structure(kind: String, world_pos: Vector2) -> bool:
 	if kind == "lantern" or kind == "underground_lantern":
@@ -374,17 +287,18 @@ func try_place_structure(kind: String, world_pos: Vector2) -> bool:
 		pc._commands._reject_command("build", err, world_pos)
 		return false
 	var team: GameManager.Team = GameManager.Team.PLAYER
-	var cost: int = _structure_cost(kind)
+	var cost: int = FactionManager.get_structure_cost(GameManager.Team.PLAYER, kind)
 	var scene: PackedScene
 	match kind:
 		"tower":
 			scene = _TOWER_SCENE
 		"wall":
 			scene = _WALL_SCENE
+		"lumber_camp":
+			scene = _LUMBER_CAMP_SCENE
 		_:
 			scene = _TRAP_SCENE
-	if not EconomyManager.spend_coin(team, cost):
-		pc._commands._reject_command("build", "not enough coin (%d needed)" % cost, world_pos)
+	if not _pay(kind, cost, world_pos):
 		return false
 	var structure: Node2D = scene.instantiate()
 	structure.team = team
@@ -395,77 +309,23 @@ func try_place_structure(kind: String, world_pos: Vector2) -> bool:
 	return true
 
 
-## Validates a lantern placement cell. Returns "" when valid, otherwise a
-## human-readable reason (also used to tint the placement ghost).
-func _lantern_placement_error(kind: String, cell: Vector2i) -> String:
-	var underground: bool = kind == "underground_lantern"
-	var team: GameManager.Team = GameManager.Team.PLAYER
-	var same_kind: Array = []
-	for lantern in pc.get_tree().get_nodes_in_group("lanterns"):
-		if lantern.team == team and lantern.is_underground_lantern == underground:
-			same_kind.append(lantern)
-	if underground:
-		if cell.y < 1:
-			return "must be placed underground"
-		if cell.x > -2:
-			return "own half of the mine only"
-		# Carved tunnel cells are erased from the grid; anything still present
-		# (dirt/ore/wall) is solid and cannot hold a lantern.
-		if pc._grid.get_cell(cell) != null:
-			return "needs a dug-out tunnel cell"
-		if same_kind.size() >= pc._Constants.UNDERGROUND_LANTERN_MAX_COUNT:
-			return "max underground lanterns reached"
-		for lantern in same_kind:
-			if Vector2(pc._grid.world_to_grid(lantern.global_position) - cell).length() < pc._Constants.UNDERGROUND_LANTERN_MIN_DISTANCE:
-				return "too close to another lantern"
-	else:
-		if not pc._grid.is_surface_row(cell.y):
-			return "must be placed on the surface"
-		if pc._grid.is_mountain(cell):
-			return "blocked by the mountains"
-		if cell.x > -2:
-			return "own half of the map only"
-		var reserved: String = _reserved_cell_error(cell)
-		if reserved != "":
-			return reserved
-		for lantern in same_kind:
-			if pc._grid.world_to_grid(lantern.global_position) == cell:
-				return "" if lantern.can_upgrade() else "lantern fully upgraded"
-		if same_kind.size() >= pc._Constants.LANTERN_MAX_COUNT:
-			return "max lanterns reached"
-		for lantern in same_kind:
-			if Vector2(pc._grid.world_to_grid(lantern.global_position) - cell).length() < pc._Constants.LANTERN_MIN_DISTANCE:
-				return "too close to another lantern"
-	return ""
-
-
-## Own surface lantern standing on the given cell (upgrade target), if any.
-func _surface_lantern_at_cell(cell: Vector2i) -> Node2D:
-	for lantern in pc.get_tree().get_nodes_in_group("lanterns"):
-		if lantern.team == GameManager.Team.PLAYER and not lantern.is_underground_lantern \
-				and pc._grid.world_to_grid(lantern.global_position) == cell:
-			return lantern
-	return null
-
-
 ## Validates and executes a lantern placement (or in-place tier upgrade when
-## the cell already holds an own surface lantern). Spends the coin and spawns
+## the cell already holds an own surface lantern). Takes the price and spawns
 ## the structure on success. Public so the HUD, tests, and (later) the AI can
 ## share one code path.
 func try_place_lantern(kind: String, world_pos: Vector2) -> bool:
 	var cell: Vector2i = pc._grid.world_to_grid(world_pos)
-	var err: String = _lantern_placement_error(kind, cell)
+	var err: String = _placement_error(kind, cell)
 	if err != "":
 		pc._commands._reject_command("build", err, world_pos)
 		return false
 	var team: GameManager.Team = GameManager.Team.PLAYER
 	# In-place upgrade: T1 -> T2 -> T3 at the same location.
 	if kind == "lantern":
-		var existing: Node2D = _surface_lantern_at_cell(cell)
+		var existing: Node2D = PlacementRules.structure_at(pc._grid, cell)
 		if existing != null:
 			var upgrade_cost: int = Lantern.cost_for(false, existing.tier + 1)
-			if not EconomyManager.spend_coin(team, upgrade_cost):
-				pc._commands._reject_command("build", "not enough coin (%d needed)" % upgrade_cost, world_pos)
+			if not _pay(kind, upgrade_cost, world_pos):
 				return false
 			existing.total_cost += upgrade_cost
 			existing.upgrade()
@@ -473,8 +333,7 @@ func try_place_lantern(kind: String, world_pos: Vector2) -> bool:
 			return true
 	var underground: bool = kind == "underground_lantern"
 	var cost: int = Lantern.cost_for(underground, 1)
-	if not EconomyManager.spend_coin(team, cost):
-		pc._commands._reject_command("build", "not enough coin (%d needed)" % cost, world_pos)
+	if not _pay(kind, cost, world_pos):
 		return false
 	var lantern: Lantern = pc._LANTERN_SCENE.instantiate()
 	lantern.team = team
