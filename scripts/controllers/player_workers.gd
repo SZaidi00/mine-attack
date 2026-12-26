@@ -99,6 +99,9 @@ func cycle_new_miners() -> String:
 		Building.MinerRally.NONE, Building.MinerRally.POINT:
 			base.call("set_miner_rally_mine")
 		Building.MinerRally.MINE:
+			if not EconomyManager.has_timber():
+				base.call("clear_miner_rally")
+				return ""
 			var camp: LumberCamp = _best_camp()
 			if camp == null:
 				base.call("clear_miner_rally")

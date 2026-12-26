@@ -231,7 +231,8 @@ func _build_build_menu() -> void:
 	vbox.add_child(grid)
 
 	_build_cards.clear()
-	_build_cards.append(_add_build_card(grid, "lumber_camp", "Lumber Camp", timber_icon()))
+	if EconomyManager.has_timber():
+		_build_cards.append(_add_build_card(grid, "lumber_camp", "Lumber Camp", timber_icon()))
 	_build_cards.append(_add_build_card(grid, "lantern", "Lantern", _ICON_LANTERN))
 	_build_cards.append(_add_build_card(grid, "underground_lantern", "Mine Lantern", _ICON_MINE_LANTERN))
 	_build_cards.append(_add_build_card(grid, "tower", "Tower", _ICON_TOWER))
@@ -453,7 +454,10 @@ func _update_build_menu() -> void:
 				count = surface_count
 				max_count = hud._Constants.LANTERN_MAX_COUNT
 				can_afford = PlayerBuildPlacement.can_pay(card.kind, cost)
-				tooltip = "Static surface light: %d-cell vision. Click, then left-click a surface cell on your half (right-click cancels). Place on an existing lantern to upgrade it (T2 %d timber, T3 %d timber)." % [hud._Constants.LANTERN_T1_VISION, hud._Constants.LANTERN_T2_COST, hud._Constants.LANTERN_T3_COST]
+				tooltip = "Static surface light: %d-cell vision. Click, then left-click a surface cell on your half (right-click cancels). Place on an existing lantern to upgrade it (T2 %d %s, T3 %d %s)." % [
+					hud._Constants.LANTERN_T1_VISION,
+					hud._Constants.LANTERN_T2_COST, PlayerBuildPlacement.currency_name("lantern"),
+					hud._Constants.LANTERN_T3_COST, PlayerBuildPlacement.currency_name("lantern")]
 				if count >= max_count:
 					state = _CardState.CAPPED
 				elif not can_afford:

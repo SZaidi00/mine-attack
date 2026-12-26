@@ -115,7 +115,7 @@ Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders f
 
 - Train units from the bottom bar and watch production in the queue panel on the right.
 - Miners wait at the base until you send them to the mine, including the ones you start with. After that they dig, deliver, and go back by themselves.
-- **Two resources.** Gold pays for units, research, traps and lumber camps. Timber pays for towers, walls, lanterns and engineer repairs.
+- **Two resources.** Gold pays for units, research, traps and lumber camps. Timber pays for towers, walls, lanterns and engineer repairs. The **2D legacy** map (Mode in the main menu) has no forests, so everything costs gold there.
 - **Lumber camp** (Build menu, 150 gold, 90 for Wild): miners can chop any tree within 8 cells of a finished camp. Right-click a tree with miners selected to send them. If the camp falls, its loggers stop.
 - The **Gold / Timber** panel at the top left shows who is on which job. **+** and **−** move a miner, a click on the row selects the crew, and the switch below sets what new miners do.
 - Wood is finite and equal for both sides. Trees block the way until they are felled. In Endless mode forests slowly grow back.

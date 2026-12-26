@@ -56,6 +56,16 @@ static func icon(id: String) -> Texture2D:
 	return ICONS[id] if ICONS.has(id) else HUDMenus.pigeon_icon()
 
 
+## What the unit is for. Without forests nobody chops, and repairs cost gold.
+static func role(id: String) -> String:
+	if not EconomyManager.has_timber():
+		if id == "miner":
+			return "Digs gold in the mine."
+		if id == "engineer":
+			return "Repairs walls, towers, lanterns and the keep with gold."
+	return ROLES.get(id, "")
+
+
 static func data_for(id: String) -> UnitData:
 	return load("res://scripts/resources/units/%s.tres" % id)
 
@@ -169,7 +179,7 @@ static func facts(id: String) -> VBoxContainer:
 		grid.add_child(_label(row[0], Tokens.COLOR_TEXT_DIM, Tokens.FONT_SIZE_SMALL))
 		grid.add_child(_label(row[1], Tokens.COLOR_TEXT_PRIMARY, Tokens.FONT_SIZE_SMALL))
 	var special: String = faction.unit_notes.get(id, "") if faction != null else ""
-	for line: String in [ROLES.get(id, ""), TIPS.get(id, ""), special]:
+	for line: String in [role(id), TIPS.get(id, ""), special]:
 		if line != "":
 			var text: Label = _label(line, faction.menu_color if line == special else Tokens.COLOR_TEXT_PRIMARY, Tokens.FONT_SIZE_SMALL + 1)
 			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

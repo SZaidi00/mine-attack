@@ -89,6 +89,7 @@ func _apply_tier_stats() -> void:
 
 
 func _process(delta: float) -> void:
+	_mirror_fog()
 	if GameManager.game_active and _construct(delta):
 		queue_redraw()  # keep the glow halo flickering
 

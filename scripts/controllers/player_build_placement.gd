@@ -234,9 +234,10 @@ func _placement_error(kind: String, cell: Vector2i) -> String:
 	return PlacementRules.error(pc._grid, GameManager.Team.PLAYER, kind, cell)
 
 
-## Camps and traps cost gold; everything that is built from wood costs timber.
+## Camps and traps cost gold; everything that is built from wood costs timber,
+## on maps that have any.
 static func pays_in_timber(kind: String) -> bool:
-	return kind != "trap" and kind != "lumber_camp"
+	return kind != "trap" and kind != "lumber_camp" and EconomyManager.has_timber()
 
 
 static func currency_name(kind: String) -> String:

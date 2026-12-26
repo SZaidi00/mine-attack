@@ -374,9 +374,15 @@ func _draw_camera_view() -> void:
 		pts.append(pts[0])
 		draw_polyline(pts, Color(1.0, 1.0, 1.0, 0.7), 1.0)
 		return
-	if _camera == null:
-		return
+	if _camera != null:
+		draw_rect(view_frame(), Color(1.0, 1.0, 1.0, 0.55), false, 1.0)
+
+
+## What the 2D camera shows, in minimap pixels. The view can be larger than the
+## map (sky, wide windows), so it is clipped: the frame would be drawn over the
+## HUD next to the minimap.
+func view_frame() -> Rect2:
 	var view_size: Vector2 = _camera.get_viewport_rect().size / _camera.zoom
 	var tl := world_to_map(_camera.global_position - view_size * 0.5)
 	var br := world_to_map(_camera.global_position + view_size * 0.5)
-	draw_rect(Rect2(tl, (br - tl).max(Vector2(4.0, 4.0))), Color(1.0, 1.0, 1.0, 0.55), false, 1.0)
+	return Rect2(tl, (br - tl).max(Vector2(4.0, 4.0))).intersection(Rect2(Vector2.ZERO, size))

@@ -748,10 +748,8 @@ func refresh(underground_view: bool) -> void:
 			var gp: Vector2 = entity.global_position
 			position.y = float(_ground_terrain.call("world_height_at", gp.x * WORLD_SCALE, gp.y * WORLD_SCALE))
 	var layer_ok := _underground_structure == underground_view
-	# The 2D sim only flips .visible per fog on enemy buildings/traps; every
-	# other enemy structure stays visible and is merely covered by the fog
-	# overlay. Mirror the fog honestly here: unexplored hides, remembered
-	# dims (like building.gd's gray modulate), visible shows.
+	# Mirror the fog here like the 2D sim does (building.gd, structure.gd):
+	# unexplored hides, remembered dims, visible shows.
 	var fog_ok := true
 	var remembered := false
 	if _enemy and _grid != null and is_instance_valid(_grid):

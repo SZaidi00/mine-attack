@@ -126,12 +126,24 @@ func can_afford(team: GameManager.Team, amount: int) -> bool:
 	return _coin[team] >= amount
 
 
+## Timber only exists on maps with forests. On the one-row 2D board nobody could
+## ever earn any, so whatever is built or repaired with wood is paid in gold
+## there: the timber calls below then use the gold wallet.
+func has_timber() -> bool:
+	return GridWorld.SURFACE_ROWS >= GridForest.MIN_ROWS
+
+
 func add_timber(team: GameManager.Team, amount: int) -> void:
+	if not has_timber():
+		add_coin(team, amount)
+		return
 	_timber[team] += amount
 	timber_changed.emit(team)
 
 
 func spend_timber(team: GameManager.Team, amount: int) -> bool:
+	if not has_timber():
+		return spend_coin(team, amount)
 	if _timber[team] < amount:
 		return false
 	_timber[team] -= amount
@@ -140,11 +152,11 @@ func spend_timber(team: GameManager.Team, amount: int) -> bool:
 
 
 func get_timber(team: GameManager.Team) -> int:
-	return _timber[team]
+	return _timber[team] if has_timber() else _coin[team]
 
 
 func can_afford_timber(team: GameManager.Team, amount: int) -> bool:
-	return _timber[team] >= amount
+	return get_timber(team) >= amount
 
 
 ## Running total of wood delivered (match stats and the war simulation).

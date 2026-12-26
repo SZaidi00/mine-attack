@@ -167,15 +167,25 @@ func _run_economy() -> void:
 ## at a time, in build order: lumber camp (a lost one is replaced first) → L2
 ## miners. Lanterns and towers cost timber, which nothing else competes for, so
 ## they need no gold saved. L3 miners is deliberately NOT a goal — it buys from
-## surplus whenever the wallet is fat.
+## surplus whenever the wallet is fat. On a board without forests they do cost
+## gold: first lantern → L2 miners → first tower, and turtles start with the tower.
 func _current_save_goal(miners: int, level: int) -> int:
 	if miners <= 1 or ai._aggression_level == "defend":
 		return 0  # triage / fighting for its life: every coin is a body
+	var tower_goal: int = 0
+	if not EconomyManager.has_timber():
+		if PlacementRules.count(ai._grid, ai.team, "towers") == 0:
+			tower_goal = FactionManager.get_structure_cost(ai.team, "tower")
+		if tower_goal > 0 and bool(GameManager.get_ai_opener_data(ai.team).tower_first):
+			return tower_goal
+		if ai._awareness._own_surface_lanterns().is_empty():
+			return Lantern.cost_for(false, 1)
 	if ai._lumber._wants_camp():
 		return ai._lumber.camp_cost()
 	if level == 1 and miners >= _Constants.ENEMY_MINER_UPGRADE_MIN_CREW:
 		return int(_Constants.MINER_UPGRADE_COSTS[2])
-	return 0
+	# Same gate as the placement (_tower_allowed), or the AI would save forever.
+	return tower_goal if level >= 2 else 0
 
 
 ## Picks the fighter type furthest below its target share of the army that the

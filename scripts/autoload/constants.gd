@@ -1258,6 +1258,14 @@ const ENEMY_LANTERN_UPGRADE_BUFFER: int = 100
 # for repairs. Turtle openers build towers first; the others want a lantern
 # before that. Towers also unlock AI pigeon scouts (autonomous patrol).
 const ENEMY_TOWER_BUFFER: int = 100
+# The same three on a board without forests, where structures and units are
+# paid from one gold wallet: more has to stay behind for the army.
+const ENEMY_GOLD_LANTERN_BUFFER: int = 150
+const ENEMY_GOLD_LANTERN_UPGRADE_BUFFER: int = 400
+const ENEMY_GOLD_TOWER_BUFFER: int = 400
+# Share of the next miner upgrade that is also kept back there before a second
+# lantern or tower.
+const ENEMY_GOLD_BANK_SHARE: float = 0.6
 # Timber economy (AILumber): the first camp goes up once this many miners are
 # at work; another when the wood in reach drops below LOW_WOOD.
 const ENEMY_CAMP_MIN_MINERS: int = 4

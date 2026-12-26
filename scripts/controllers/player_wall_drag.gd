@@ -47,7 +47,7 @@ static func line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 
 ## Refreshes the preview for the cursor cell; returns the hint text
-## ("3 walls · 150 timber", or the reason nothing would be placed).
+## ("3 walls · 150 timber", gold on a map without forests, or the reason nothing would be placed).
 func update(cell: Vector2i) -> String:
 	if not _active:
 		return ""
@@ -60,7 +60,8 @@ func update(cell: Vector2i) -> String:
 	_sync_ghosts()
 	if valid == 0:
 		return placement._placement_error("wall", _anchor)
-	return "%d wall%s · %d timber" % [valid, "" if valid == 1 else "s", valid * FactionManager.get_structure_cost(GameManager.Team.PLAYER, "wall")]
+	return "%d wall%s · %d %s" % [valid, "" if valid == 1 else "s",
+		valid * FactionManager.get_structure_cost(GameManager.Team.PLAYER, "wall"), PlayerBuildPlacement.currency_name("wall")]
 
 
 ## Places the run ending at cell; returns how many walls were built.

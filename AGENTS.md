@@ -344,7 +344,11 @@ mine-attack/
 > `x=±15` on row 0, camera `(0,-150)`, and no road/region dressing. The
 > profile is applied to the `GridWorld` bounds statics before any child
 > `_ready`; same-seed ore layouts are deterministic only within one
-> profile (a legacy seed replays the legacy board, not the wide one). The Node3D
+> profile (a legacy seed replays the legacy board, not the wide one). The
+> legacy board has no forest and so no timber: `EconomyManager.has_timber()`
+> is false there, the timber calls use the gold wallet, the HUD leaves out
+> everything about wood, and the AI saves gold for structures. Ask it before
+> adding anything that needs wood. The Node3D
 > shell mounts the untouched `scenes/main.tscn` sim at `/root/Main` (so
 > every hard-coded path keeps working), hides its CanvasItem layers, and
 > renders the 3D presentation in `scenes/world_3d.tscn` (chunked terrain
@@ -499,7 +503,7 @@ First-person mode (main-menu "First Person" button → `GameManager.first_person
 - `mine_entry.gd` — ladder teleport positions.
 - `ladder.gd` — ladder visuals/positioning.
 - `corpse.gd` — raisable corpse marker (Necromancy): spawned where a surface swordsman/archer/dragon dies, self-expires after `NECRO_CORPSE_DURATION`, code-drawn with a necromantic shimmer; group `corpses`.
-- `structure.gd` — `Structure`, the base of towers, walls, lanterns and lumber camps: hit points, build timer, repair, demolish and salvage. A subclass names its group in `_group()` and its currency in `pays_in_timber()`. Loop over `Structure.GROUPS` (or `PLACEABLE_GROUPS`, which adds traps) instead of listing groups. Prices and limits with research applied come from `FactionManager.get_structure_cost(team, kind)` / `get_structure_limit(team, kind)`.
+- `structure.gd` — `Structure`, the base of towers, walls, lanterns and lumber camps: hit points, build timer, repair, demolish and salvage. A subclass names its group in `_group()` and its currency in `pays_in_timber()`. `_mirror_fog()` hides or dims a rival's structure by the player's fog; a subclass with its own `_process` must call it. Loop over `Structure.GROUPS` (or `PLACEABLE_GROUPS`, which adds traps) instead of listing groups. Prices and limits with research applied come from `FactionManager.get_structure_cost(team, kind)` / `get_structure_limit(team, kind)`.
 - `placement_rules.gd` — `PlacementRules.error(grid, team, kind, cell)`: the one place that decides where a side may build. The player's ghost and clicks and the AI commanders all use it.
 - `lantern.gd` / `tower.gd` / `wall_segment.gd` / `trap.gd` — placeable structures; a selected tower shows its attack range as a gold disc. Walls track chain links to 4-adjacent same-team walls (`_connections`, refreshed group-wide on spawn/destroy) that drive the post-and-rails look (plan 16).
 

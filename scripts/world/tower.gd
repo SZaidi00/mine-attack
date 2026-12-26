@@ -94,6 +94,7 @@ func _apply_research_bonuses() -> void:
 
 
 func _process(delta: float) -> void:
+	_mirror_fog()
 	if not GameManager.game_active:
 		return
 	if not _construct(delta):

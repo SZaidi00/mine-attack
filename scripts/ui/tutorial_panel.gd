@@ -35,7 +35,7 @@ const _PAGES: Array = [
 	},
 	{
 		"title": "ECONOMY & MINERS",
-		"intro": "Two resources. GOLD from the mine pays for units, upgrades, research, traps and lumber camps. TIMBER from the forests pays for towers, walls, lanterns and repairs. Miners do both jobs.",
+		"intro": "Two resources. GOLD from the mine pays for units, upgrades, research, traps and lumber camps. TIMBER from the forests pays for towers, walls, lanterns and repairs. Miners do both jobs. The 2D legacy map has no forests: there everything costs gold.",
 		"entries": [
 			{"icon": _ICON_MINER, "heading": "Miners (train with 1)", "text": "Your workforce, and they wait for your order. Select them (I picks the idle ones) and right-click your mine. From then on they dig, haul the gold home, and go back by themselves."},
 			{"icon": _ICON_COIN, "heading": "Miners dig gold", "text": "Right-click ore to order mining runs. Ore depletes over time, so keep pushing into deeper, richer veins."},

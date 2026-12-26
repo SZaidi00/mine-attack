@@ -61,9 +61,9 @@ func _group() -> StringName:
 	return &""
 
 
-## Lumber camps are the one kind bought with gold.
+## Lumber camps are the one kind always bought with gold.
 func pays_in_timber() -> bool:
-	return true
+	return EconomyManager.has_timber()
 
 
 ## Called when construction finishes, before construction_complete.
@@ -122,8 +122,20 @@ func _construct(delta: float) -> bool:
 
 
 func _process(delta: float) -> void:
+	_mirror_fog()
 	if GameManager.game_active:
 		_construct(delta)
+
+
+## Fog of war for the 2D view, like the keep's: a rival's structure is hidden
+## until the player's side has seen its cell and dimmed while only remembered.
+## (The 3D proxies read the fog map themselves and come to the same answer.)
+func _mirror_fog() -> void:
+	if team == GameManager.Team.PLAYER or _grid == null:
+		return
+	var fog: int = _grid.fog_state_at(GameManager.Team.PLAYER, get_cell())
+	visible = fog > 0
+	modulate = Color.WHITE if fog == 2 else Color(0.3, 0.3, 0.33, 1.0)
 
 
 func take_damage(amount: int) -> void:

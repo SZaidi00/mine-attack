@@ -277,6 +277,7 @@ func _add_timber_label() -> void:
 	_timber_label.name = "TimberLabel"
 	_timber_label.tooltip_text = "Timber: pays for towers, walls, lanterns and repairs"
 	_timber_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_timber_label.visible = EconomyManager.has_timber()
 	_coin_label.add_sibling(_timber_label)
 
 
@@ -478,7 +479,8 @@ func _toggle_soft_pause() -> void:
 
 func _add_stat_icons() -> void:
 	_add_icon_before_label(_coin_label, _ICON_COIN)
-	_add_icon_before_label(_timber_label, HUDMenus.timber_icon())
+	if EconomyManager.has_timber():
+		_add_icon_before_label(_timber_label, HUDMenus.timber_icon())
 	_add_icon_before_label(_miner_level_label, UnitCard.icon("miner"))
 	_add_icon_before_label(_unit_count_label, UnitCard.icon("swordsman"))
 	_add_icon_before_label(_player_hp_label, _ICON_HP)
@@ -1114,7 +1116,7 @@ func _build_worker_row() -> void:
 	_idle_miner_button.custom_minimum_size = Vector2(176, 40)
 	_idle_miner_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_idle_miner_button.focus_mode = Control.FOCUS_NONE
-	_idle_miner_button.tooltip_text = "Miners waiting for an order. Click (or press I) to select them, then right-click your mine or a forest."
+	_idle_miner_button.tooltip_text = "Miners waiting for an order. Click (or press I) to select them, then right-click your mine%s." % (" or a forest" if EconomyManager.has_timber() else "")
 	UIThemeTokens.apply_button_theme(_idle_miner_button, UIThemeTokens.ButtonVariant.PRIMARY)
 	_idle_miner_button.visible = false
 	_idle_miner_button.pressed.connect(func() -> void:
@@ -1159,7 +1161,8 @@ func _base_rally_text(base: Node2D) -> String:
 	var verb: String = "Tap" if PlatformInfo.touch_controls_enabled() else "Right-click"
 	var miners: String = ["wait at the base", "go to the mine", "wait at the green flag", "chop timber"][base.call("get_miner_rally")]
 	var army: String = "gathers at the gold flag" if base.call("has_spawn_point") else "waits at the base"
-	return "New miners %s\nNew army %s\n\n%s your mine: send new miners to dig\n%s a forest by your lumber camp: send them to chop\n%s open ground: gather the army there" % [miners, army, verb, verb, verb] \
+	var chop: String = "\n%s a forest by your lumber camp: send them to chop" % verb if EconomyManager.has_timber() else ""
+	return "New miners %s\nNew army %s\n\n%s your mine: send new miners to dig%s\n%s open ground: gather the army there" % [miners, army, verb, chop, verb] \
 		+ ("" if PlatformInfo.touch_controls_enabled() else "\nShift + right-click ground: miners wait there\nRight-click your base: clear both")
 
 

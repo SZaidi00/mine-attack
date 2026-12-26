@@ -1,7 +1,8 @@
-[gd_resource type="Resource" script_class="UnitData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="UnitData" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/unit_data.gd" id="1"]
-[ext_resource type="Texture2D" path="res://frost_mines_assets/icons/icon_treant.png" id="2"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/units/treant_player.png" id="2"]
+[ext_resource type="Texture2D" path="res://frost_mines_assets/units/treant_enemy.png" id="3_enemy"]
 
 [resource]
 script = ExtResource("1")
@@ -11,7 +12,7 @@ cost = 300
 train_time = 12.0
 population = 2
 player_textures = Array[Texture2D]([ExtResource("2")])
-enemy_textures = Array[Texture2D]([ExtResource("2")])
+enemy_textures = Array[Texture2D]([ExtResource("3_enemy")])
 max_hp = 400
 speed = 42.0
 attack_range = 34.0

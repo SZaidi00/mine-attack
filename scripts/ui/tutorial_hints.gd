@@ -222,7 +222,7 @@ func _cond_first_deposit() -> bool:
 
 
 func _cond_lumber_camp() -> bool:
-	return GameManager.match_time > 45.0 and EconomyManager.can_afford(GameManager.Team.PLAYER, FactionManager.get_structure_cost(GameManager.Team.PLAYER, "lumber_camp")) \
+	return EconomyManager.has_timber() and GameManager.match_time > 45.0 and EconomyManager.can_afford(GameManager.Team.PLAYER, FactionManager.get_structure_cost(GameManager.Team.PLAYER, "lumber_camp")) \
 		and LumberCamp.of_team(get_tree(), GameManager.Team.PLAYER).is_empty()
 
 

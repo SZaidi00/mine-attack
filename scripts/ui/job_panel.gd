@@ -33,6 +33,8 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 4)
 	add_child(column)
 	for job in _JOBS:
+		if job == Unit.Job.TIMBER and not EconomyManager.has_timber():
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 		column.add_child(row)
@@ -78,7 +80,7 @@ func _say(problem: String) -> void:
 
 
 func refresh(pc: PlayerController) -> void:
-	for job in _JOBS:
+	for job: Unit.Job in count_buttons:
 		var crew: int = pc.workers.on_job(job).size()
 		(count_buttons[job] as Button).text = "%s  %d" % [_NAMES[job], crew]
 		(minus_buttons[job] as Button).disabled = crew == 0
