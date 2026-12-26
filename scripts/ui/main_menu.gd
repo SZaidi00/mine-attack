@@ -651,6 +651,7 @@ func _on_play() -> void:
 	GameManager.set_adaptive_difficulty(_adaptive_check.button_pressed)
 	GameManager.set_endless_mode(_endless_pick)
 	GameManager.set_first_person_mode(_first_person_pick)
+	GameManager.set_game_speed(1.0)
 	# First of all: a different number of sides starts every manager's books
 	# afresh, factions and openers included.
 	GameManager.set_world_profile_request(_play_world_profile(), _side_count())

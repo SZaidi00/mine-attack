@@ -100,8 +100,8 @@ var _difficulty_offset: float = 0.0
 # for wave/economy ticks); rebuilt only when difficulty or the offset changes.
 var _cached_modifiers: Dictionary = {}
 var _cached_modifiers_key: String = ""
-# Player-chosen game speed (1x/2x/3x/5x/10x). Like difficulty, survives reset()
-# so Play Again keeps the choice. The win slow-mo overrides it temporarily.
+# Player-chosen game speed (1x/2x/3x/5x/10x), for the current match only: every
+# new game and every restart starts at 1x. The win slow-mo overrides it temporarily.
 var game_speed: float = 1.0
 # The AI's opener for the current match (key into AI_OPENERS). "balanced" is
 # the neutral default; real matches reroll it via roll_ai_opener().
@@ -295,6 +295,8 @@ func declare_winner(winner: Team) -> void:
 ## segfaulted macOS release builds on Quit to Menu / Restart.
 ## Difficulty and faction picks survive, as with the individual resets.
 func reset_after_scene_switch() -> void:
+	# Right away, so the new match's speed buttons already show 1x.
+	set_game_speed(1.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_reset_match_state()
@@ -361,22 +363,23 @@ func reset() -> void:
 	_slowmo_end_msec = -1
 	_hitstop_end_msec = -1
 	soft_paused = false
-	Engine.time_scale = game_speed
+	game_speed = 1.0
+	Engine.time_scale = 1.0
 	_difficulty_offset = 0.0
 	_cached_modifiers_key = ""
 	endless_grace_active = false
 	endless_wave = 0
 	endless_survived = 0.0
 	war_level = 0
-	# Note: difficulty, adaptive_difficulty and game_speed are intentionally
-	# kept so Play Again preserves all three choices. soft_paused is cleared so
-	# Play Again never starts in a paused state. world_profile_request is launch
+	# Note: difficulty and adaptive_difficulty are intentionally kept so Play
+	# Again preserves both choices. game_speed and soft_paused are cleared so it
+	# never starts fast-forwarded or paused. world_profile_request is launch
 	# intent (set by the menu/capture entry points), likewise not per-match
 	# state, so reset() leaves it alone too.
 
 
 ## Sets the player-chosen game speed. The value is always stored (so the win
-## slow-mo and reset() restore it), but only applied live outside the slow-mo.
+## slow-mo restores it), but only applied live outside the slow-mo.
 ## Selecting a speed also clears a temporary soft pause.
 func set_game_speed(speed: float) -> void:
 	game_speed = speed
@@ -433,13 +436,8 @@ func set_endless_mode(on: bool) -> void:
 
 
 ## Picks first-person mode (true) for the next Play.
-## First person hides the speed buttons, so a speed chosen in an earlier match
-## would stay on with nothing to show it or turn it off: a 5x match is over in
-## two or three minutes. The mode always starts at normal speed.
 func set_first_person_mode(on: bool) -> void:
 	first_person_mode = on
-	if on:
-		set_game_speed(1.0)
 	DebugLog.log_command("GameManager", "set_first_person_mode", str(on))
 
 

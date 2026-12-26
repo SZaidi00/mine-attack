@@ -99,7 +99,6 @@ Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders f
 - Die in a bought class and you lose it. Die as a miner and you wait: 12 seconds, and longer each time in a row.
 - Attack enemies whenever you like. Kills, structures and keep damage pay a little coin.
 - The war has five phases. Armies march more often, keeps crack faster, and in the **Last Stand** both keeps crumble, so every match ends. No keep can fall in the first ten minutes, before **Open War**.
-- First person always runs at normal speed.
 
 | Key | Action |
 | --- | --- |
@@ -126,7 +125,7 @@ Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders f
 - Stances: **Attack** (rush the enemy base), **Defend** (hold), **Garrison** (mine), **Rally** (right-click a point — fighters hunt everything on the surface, miners included).
 - Archers and wizards keep their standoff range automatically; units slowly heal when out of combat.
 - Dead miners drop their cargo where they fell — walk any miner over it to collect.
-- Use the **1×/2×/3×** buttons in the top bar to change game speed.
+- Use the **1×/2×/3×** buttons in the top bar to change game speed. Every new game starts at 1×.
 
 ## Layers
 

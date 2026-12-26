@@ -349,18 +349,6 @@ func test_the_commander_says_when_the_pick_is_on_the_house() -> void:
 	assert_eq(said.filter(func(t: String) -> bool: return t.contains("better pick")).size(), 1, "once")
 
 
-func test_the_mode_starts_at_normal_speed() -> void:
-	GameManager.set_game_speed(5.0)
-	GameManager.set_first_person_mode(true)
-	assert_eq(GameManager.game_speed, 1.0, "the speed buttons are hidden here")
-	assert_eq(Engine.time_scale, 1.0)
-	GameManager.set_game_speed(2.0)
-	GameManager.set_first_person_mode(false)
-	assert_eq(GameManager.game_speed, 2.0, "other modes keep the chosen speed")
-	GameManager.set_game_speed(1.0)
-	GameManager.set_first_person_mode(true)
-
-
 func test_better_sword_hits_harder() -> void:
 	var b := _wear("swordsman", _director.keep_spawn_point())
 	var before: int = b._hit_damage()
