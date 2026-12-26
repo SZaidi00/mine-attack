@@ -161,7 +161,7 @@ The map is hidden until your units or structures reveal it. **Lanterns** provide
 The battlefield changes over time:
 
 - **Snowstorms** reduce vision and movement; surface units take frost damage. Get miners underground or back to the mine entry until the storm passes (underground units and buildings are safe).
-- **Volcano eruptions** rain meteors on the surface, leaving burning ground that damages units.
+- **Volcano eruptions** rain meteors on the surface, leaving burning ground that damages units and structures. They fall at random, and every side gets its share.
 - **Lava rises** from the bottom of the mine, forcing you upward and eventually turning flooded cells into new ore.
 - **Cave-ins** drop 3×3 rock blocks that deal damage and push units. A miner cut off from its ladder calls **SOS** and digs for the exit; up to two miners with room in their bags dig in to meet it.
 

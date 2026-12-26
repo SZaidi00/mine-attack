@@ -46,6 +46,7 @@ var _volcano_next_at: float = 0.0
 var _volcano_warning_left: float = 0.0
 var _volcano_active_left: float = 0.0
 var _volcano_meteor_timer: float = 0.0
+var _meteor_scatter := MeteorScatter.new()
 var _volcano_rumble_player: AudioStreamPlayer = null
 
 # Exposure damage accrues fractionally and lands in 1-HP chunks; protection
@@ -343,22 +344,11 @@ func _start_volcano() -> void:
 	var duration_mult: float = GameManager.get_volcano_duration_multiplier()
 	_volcano_active_left = _Constants.VOLCANO_DURATION * duration_mult
 	_volcano_meteor_timer = 0.0
+	_meteor_scatter = MeteorScatter.new()
 	DebugLog.log_command("WeatherManager", "volcano_started", "duration=%.0fs" % _volcano_active_left)
 	_start_volcano_rumble()
 	volcano_started.emit()
 	_spawn_meteor()
-
-
-## A random built surface tower/wall/lantern, or null.
-func _random_meteor_structure() -> Node2D:
-	var pool: Array = []
-	for group: StringName in Structure.GROUPS:
-		for s in get_tree().get_nodes_in_group(group):
-			if s.get("is_underground_lantern") == true:
-				continue
-			if s.has_method("is_built") and s.is_built():
-				pool.append(s)
-	return null if pool.is_empty() else pool[randi() % pool.size()]
 
 
 func _end_volcano() -> void:
@@ -369,19 +359,12 @@ func _end_volcano() -> void:
 	_volcano_next_at = _clock + _seconds_to_next_volcano()
 
 
-## Spawns a single meteor at a random surface cell anywhere in the band.
+## Spawns a single meteor somewhere on the open surface (MeteorScatter).
 func _spawn_meteor() -> void:
 	var grid: GridWorld = get_node_or_null("/root/Main/World/GridWorld")
 	if grid == null:
 		return
-	var target_pos: Vector2 = grid.grid_to_world(GridWorld.layout.random_surface_cell())
-	# A share of the rain homes in on built surface structures (either team).
-	if randf() < _Constants.VOLCANO_STRUCTURE_AIM_CHANCE:
-		var aimed: Node2D = _random_meteor_structure()
-		if aimed != null:
-			var cell: Vector2i = grid.world_to_grid(aimed.global_position) + Vector2i(randi_range(-1, 1), randi_range(-1, 1))
-			cell.y = clampi(cell.y, GridWorld.SURFACE_TOP, GridWorld.Y_MIN)
-			target_pos = grid.grid_to_world(cell)
+	var target_pos: Vector2 = grid.grid_to_world(_meteor_scatter.next_cell(grid))
 	var meteor: Node = _METEOR_SCENE.instantiate()
 	meteor.setup(target_pos, GameManager.get_volcano_damage_multiplier(), GameManager.get_volcano_duration_multiplier())
 	# During a snowstorm, meteors deal impact damage but do not leave fire.

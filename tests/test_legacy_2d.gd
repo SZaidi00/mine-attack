@@ -208,3 +208,16 @@ func test_faction_units_have_their_own_sprite_per_team() -> void:
 		assert_ne(data.player_textures[0], data.enemy_textures[0], "%s: friend and foe differ" % id)
 		assert_eq(data.player_textures[0].get_height(), 48, "%s is as tall as the other units" % id)
 		assert_eq(data.enemy_textures[0].get_height(), 48)
+
+
+# ─── Volcano ───
+
+func test_meteors_keep_their_size_on_the_one_row_board() -> void:
+	var meteor: Meteor = load("res://scenes/effects/meteor.tscn").instantiate()
+	meteor.setup(Vector2.ZERO)
+	assert_eq(meteor.impact_radius, Constants.VOLCANO_METEOR_RADIUS_CELLS * GridWorld.CELL_SIZE)
+	assert_eq(meteor.burn_radius, Constants.VOLCANO_BURN_RADIUS_CELLS * GridWorld.CELL_SIZE)
+	meteor.free()
+	var scatter := MeteorScatter.new()
+	for i in range(20):
+		assert_eq(scatter.next_cell(_grid).y, 0)

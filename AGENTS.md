@@ -44,7 +44,8 @@ mine-attack/
 │                      # match_graph, minimap, tutorial_hints, tutorial_panel,
 │                      # coaching_hints
 │   ├── effects/       # coin_popup, damage_popup, coin_pickup, reject_popup,
-│                      # order_marker, burning_ground, meteor, volcano_background
+│                      # order_marker, burning_ground, meteor, meteor_scatter,
+│                      # volcano_background
 │   ├── units/         # unit.gd + helper modules, projectile.gd, unit_pigeon.gd
 │   ├── three_d/       # Phase 1 2.5D port + Phase 2 art pass presentation layer
 │   │                  # (sim -> render only): main_3d.gd (shell + 45deg-FOV camera
@@ -610,7 +611,7 @@ Open with `R`. The tree has multiple discipline roots; tier-2 branches can both 
 ### Weather and dynamic terrain
 
 - **Snowstorms** reduce vision and movement; surface units take frost damage (underground units and buildings are safe). In 3D there is no countdown: a few seeded mist streams roll off the ridges into the valley (Backdrop3D `_build_mist_streams`), calm wisps that swell, lengthen and speed up over the last `STREAM_LEAD_SEC` (30 s) before a storm (`WeatherManager.get_snowstorm_eta()` → `Backdrop3D.storm_surge`); the 2D legacy board keeps the countdown banner. The capture driver's `--mist-surge 0..1` pins the surge for screenshots. The Survival research discipline reduces environmental damage.
-- **Volcano eruptions** rain meteors on the surface, leaving burning ground (extinguished by overlapping snowstorms). Each meteor rolls its blast radius (`VOLCANO_METEOR_RADIUS_MULT_MIN`–`MAX` × the base, fire patch scaled alike); `VOLCANO_STRUCTURE_AIM_CHANCE` of meteors aim at a random built surface tower/wall/lantern, and structures take `VOLCANO_STRUCTURE_IMPACT_MULT` / `VOLCANO_STRUCTURE_BURN_MULT` damage (HQs and mine entries stay protected).
+- **Volcano eruptions** rain meteors on the surface, leaving burning ground (extinguished by overlapping snowstorms). Each meteor rolls its blast radius (`VOLCANO_METEOR_RADIUS_MULT_MIN`–`MAX` × the base, fire patch scaled alike); `MeteorScatter` picks where they land: at random on open ground, spaced out, every side's ground in turn, never aimed. Structures take `VOLCANO_STRUCTURE_IMPACT_MULT` / `VOLCANO_STRUCTURE_BURN_MULT` damage (HQs and mine entries stay protected).
 - **Lava rises** from the bottom of the mine, forcing units upward and eventually turning flooded cells into magma rock/fresh ore.
 - **Cave-ins** drop 3×3 rock blocks that deal damage and push units, after a short tremor.
 - **Treasure caves** — 3–4 sealed, mirrored caverns per side hold caches (shallow) or gem veins (deep); breaking in reveals the treasure to the digger's team. In 3D, opened caves glow (CaveAmbience3D) and are dressed with gem clusters, glowing fungus and dripstones (CaveDetail3D).

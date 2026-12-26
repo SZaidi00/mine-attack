@@ -469,19 +469,18 @@ const VOLCANO_METEOR_INTERVAL_BASE: float = 0.9
 const VOLCANO_METEOR_IMPACT_DAMAGE_BASE: int = 35
 const VOLCANO_METEOR_RADIUS_CELLS: float = 1.5
 # Each meteor rolls its blast size: the base radius times a random factor in
-# [MIN, MAX], so impacts (and their fire patches, scaled alike) vary.
+# [MIN, MAX], so impacts (and their fire patches, scaled alike) vary. The
+# one-row 2D board keeps the base radius: everything on it is in one line.
 const VOLCANO_METEOR_RADIUS_MULT_MIN: float = 2.0
 const VOLCANO_METEOR_RADIUS_MULT_MAX: float = 3.0
 const VOLCANO_BURN_DPS_BASE: float = 6.0
 const VOLCANO_BURN_DURATION_BASE: float = 9.0
 const VOLCANO_BURN_RADIUS_CELLS: float = 1.0
-# Structures (towers, walls, lanterns) take extra volcano damage so an
-# eruption visibly batters a defensive line, and a share of each eruption's
-# meteors aims at a random built surface structure (either team) instead of
-# a random cell. HQs and mine entries stay protected.
+# Structures (towers, walls, lanterns) take extra volcano damage, so one that
+# happens to be hit is visibly battered. Nothing is aimed at (MeteorScatter).
+# HQs and mine entries stay protected.
 const VOLCANO_STRUCTURE_IMPACT_MULT: float = 3.0
 const VOLCANO_STRUCTURE_BURN_MULT: float = 2.0
-const VOLCANO_STRUCTURE_AIM_CHANCE: float = 0.4
 
 # ─── RESEARCH TREE (Revamp Phase 6+) ───
 # Timed research bought through ResearchManager (one active research per team,

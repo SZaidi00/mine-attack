@@ -42,7 +42,8 @@ func setup(target_position: Vector2, damage_multiplier: float = 1.0, duration_mu
 	impact_damage = maxi(1, roundi(_Constants.VOLCANO_METEOR_IMPACT_DAMAGE_BASE * damage_multiplier))
 	burn_dps = _Constants.VOLCANO_BURN_DPS_BASE * damage_multiplier
 	burn_duration = _Constants.VOLCANO_BURN_DURATION_BASE * duration_multiplier
-	var size: float = randf_range(_Constants.VOLCANO_METEOR_RADIUS_MULT_MIN, _Constants.VOLCANO_METEOR_RADIUS_MULT_MAX)
+	var size: float = 1.0 if GridWorld.SURFACE_ROWS == 1 \
+		else randf_range(_Constants.VOLCANO_METEOR_RADIUS_MULT_MIN, _Constants.VOLCANO_METEOR_RADIUS_MULT_MAX)
 	impact_radius = _Constants.VOLCANO_METEOR_RADIUS_CELLS * GridWorld.CELL_SIZE * size
 	burn_radius = _Constants.VOLCANO_BURN_RADIUS_CELLS * GridWorld.CELL_SIZE * size
 

@@ -283,20 +283,38 @@ func test_meteor_batters_structures_harder_than_units() -> void:
 		"structures take the structure multiplier on impact")
 
 
-func test_meteors_can_aim_at_built_structures() -> void:
+func test_meteors_are_not_drawn_to_structures() -> void:
 	var tower := _built_tower(Vector2i(-28, -10))
-	var unbuilt: Tower = load("res://scenes/tower.tscn").instantiate()
-	unbuilt.team = GameManager.Team.PLAYER
-	_structures.add_child(unbuilt)
-	autofree(unbuilt)
-	var hit_tower := false
-	for i in range(60):
-		var pick: Node2D = WeatherManager._random_meteor_structure()
-		assert_not_null(pick)
-		assert_ne(pick, unbuilt, "unbuilt structures are never aimed at")
-		assert_true(pick.is_built(), "only built structures are aimed at")
-		hit_tower = hit_tower or pick == tower
-	assert_true(hit_tower, "a built tower is in the aim pool")
+	var scatter := MeteorScatter.new()
+	var near: int = 0
+	for i in range(600):
+		if Vector2(scatter.next_cell(_grid) - _grid.world_to_grid(tower.global_position)).length() <= 4.5:
+			near += 1
+	assert_lt(near, 30, "a lone tower is hit by chance only (%d of 600)" % near)
+
+
+func test_every_side_gets_its_share_of_an_eruption() -> void:
+	var scatter := MeteorScatter.new()
+	var share: Dictionary = {}
+	for i in range(20):
+		var cell := scatter.next_cell(_grid)
+		assert_false(_grid.is_mountain(cell), "no meteor is wasted on the mountains")
+		assert_true(_grid.is_surface_row(cell.y))
+		var side: int = GridWorld.layout.ground_owner(cell)
+		share[side] = share.get(side, 0) + 1
+	assert_eq(share, { PLAYER: 10, ENEMY: 10 })
+
+
+func test_meteors_do_not_fall_on_the_same_spot_twice_in_a_row() -> void:
+	var scatter := MeteorScatter.new()
+	var last := scatter.next_cell(_grid)
+	var gaps: float = 0.0
+	for i in range(100):
+		var cell := scatter.next_cell(_grid)
+		gaps += Vector2(cell - last).length()
+		assert_ne(cell, last)
+		last = cell
+	assert_gt(gaps / 100.0, 20.0, "they wander over the whole valley")
 
 
 func test_burn_patch_does_not_damage_hq() -> void:

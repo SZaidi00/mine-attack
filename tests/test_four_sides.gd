@@ -156,3 +156,15 @@ func test_the_last_of_four_keeps_wins() -> void:
 	assert_signal_emitted_with_parameters(GameManager, "game_over", [FOURTH])
 	GameManager.fallen_teams.clear()
 	GameManager.game_active = true
+
+
+func test_meteors_visit_all_four_sides() -> void:
+	var scatter := MeteorScatter.new()
+	var grid: GridWorld = get_tree().root.get_node("Main/World/GridWorld")
+	var share: Dictionary = {}
+	for i in range(20):
+		var side: int = GridWorld.layout.ground_owner(scatter.next_cell(grid))
+		share[side] = share.get(side, 0) + 1
+	assert_eq(share.size(), 4)
+	for side: int in share:
+		assert_eq(share[side], 5)
