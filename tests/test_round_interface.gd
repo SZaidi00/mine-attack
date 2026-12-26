@@ -11,9 +11,14 @@ var _main: Node2D
 var _hud: Node
 var _grid: GridWorld
 var _director: FirstPersonDirector
+## Faction picks before this script: FactionManager.reset() keeps picks, so
+## restore them by hand or every later script inherits these factions.
+var _saved_factions: Array[String] = []
 
 
 func before_all() -> void:
+	_saved_factions = [FactionManager.player_faction_id, FactionManager.enemy_faction_id,
+		FactionManager.third_faction_id, FactionManager.fourth_faction_id]
 	GameManager.set_world_profile_request("round")
 	GameManager.set_map_seed(12)
 	GameManager.set_first_person_mode(true)
@@ -40,6 +45,10 @@ func after_all() -> void:
 	GameManager.clear_map_seed()
 	GridWorld.apply_world_profile(null)
 	FactionManager.reset()
+	FactionManager.player_faction_id = _saved_factions[0]
+	FactionManager.enemy_faction_id = _saved_factions[1]
+	FactionManager.third_faction_id = _saved_factions[2]
+	FactionManager.fourth_faction_id = _saved_factions[3]
 
 
 func _keep(team: GameManager.Team) -> Node2D:
