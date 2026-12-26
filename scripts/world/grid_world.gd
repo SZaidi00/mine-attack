@@ -530,6 +530,10 @@ func count_accessible_unmined_tiles(side: int, miner_level: int) -> int:
 	return _mining.count_accessible_unmined_tiles(side, miner_level)
 
 
+func gold_left(side: int, miner_level: int) -> int:
+	return _mining.gold_left(side, miner_level)
+
+
 func set_reveal_all(team: GameManager.Team, enabled: bool) -> void:
 	_fog.set_reveal_all(team, enabled)
 

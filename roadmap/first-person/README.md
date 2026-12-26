@@ -21,16 +21,20 @@ Two commanders left alone mass behind towers and trade three units at a time.
 
 | Phase | From | What changes |
 | --- | --- | --- |
-| Mustering | 0:00 | Keeps are warded (20% damage), so no rush ends the match |
-| Skirmish | 2:30 | Smaller, more frequent waves; 40% keep damage |
-| Open War | 5:30 | Waves ignore the "we would lose" veto and never retreat |
-| Total War | 9:00 | Keeps stop healing; armies stop turning back to defend |
-| Last Stand | 13:00 | Both keeps crumble at the same, growing rate |
+| Mustering | 0:00 | Keeps are warded: 10% damage, and never below 70% health |
+| Skirmish | 4:00 | Smaller, more frequent waves; 20% keep damage, never below 40% |
+| Open War | 10:00 | The wards are gone (40% damage). Waves ignore the "we would lose" veto and never retreat |
+| Total War | 16:00 | Keeps stop healing; armies stop turning back to defend; 90% damage |
+| Last Stand | 21:00 | Both keeps crumble at the same, growing rate; 200% damage |
 
 Both treasuries also get a stipend that grows by phase, so a side that lost its
 miners can still field armies. The last phase is the guarantee: two untouched
-keeps fall in under five minutes, so no match can run past about 18 minutes.
+keeps fall in under five minutes, so no match can run past about 26 minutes.
 Whoever did more damage before then wins.
+
+The health floor (`FP_WAR_KEEP_FLOOR`) is what sets the shortest match. A lower
+damage share alone does not: an army that wins the first big fight camps at the
+keep and grinds it down in a few minutes at any share.
 
 ## The player's career
 
@@ -48,6 +52,10 @@ Whoever did more damage before then wins.
   more damage or health, level 3 is 50%. The miner has armor; the pick is its
   weapon. Gear is kept when the class is lost, like the pick. Prices are in
   `Constants.FP_GEAR` and have not been measured in full matches yet.
+- Picks cost 90 and 250. Gold in the two layers of the first pick never grows
+  back, and the armies' miners dig there too, so a slow player could be stuck
+  with it for good. Once half of what is left there would not pay for the
+  second pick, the commander adds what is missing (`commander_pays_pick`).
 - Miner respawn: 12 s, plus 4 s per miner death in a row, at most 28 s.
 - Fallen miners drop their gold and any miner can pick it up.
 

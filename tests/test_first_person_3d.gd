@@ -126,6 +126,34 @@ func test_armory_opens_only_at_the_keep() -> void:
 	assert_false(_view.armory_open)
 
 
+func test_armory_shows_what_the_pick_costs_you() -> void:
+	var row: Dictionary = _view.hud._pick_row
+	_director.pick_level = 1
+	_director.purse = 60
+	_director._reach_counted_at = -999.0
+	_view.hud._refresh_armory()
+	assert_eq(row.price.text, str(Constants.FP_PICK_PRICE[2]))
+	assert_true(row.button.disabled, "not enough yet")
+	# The upper mine is dug out: the 60 coins have to do.
+	_director._reach_level = 1
+	_director._reach_counted_at = GameManager.match_time
+	_director._reach_gold = 0
+	_view.hud._refresh_armory()
+	assert_eq(row.price.text, "60")
+	assert_false(row.button.disabled)
+	assert_string_contains(row.detail.text, "commander pays")
+	_director.purse = 0
+	_view.hud._refresh_armory()
+	assert_eq(row.price.text, "Free")
+	assert_false(row.button.disabled)
+	_director.pick_level = 3
+	_view.hud._refresh_armory()
+	assert_eq(row.price.text, "Best")
+	assert_true(row.button.disabled)
+	_director.pick_level = 1
+	_director._reach_counted_at = -999.0
+
+
 func test_settings_can_open_from_the_pause_menu() -> void:
 	var hud: Control = _main.get_node("UI/HUD")
 	var panel := PanelContainer.new()

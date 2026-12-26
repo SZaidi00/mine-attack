@@ -569,11 +569,16 @@ func _refresh_armory() -> void:
 		(row.price as Label).text = "Current" if current else ("Owned" if director.owns(id) else str(price))
 		(row.button as Button).disabled = current or (not director.owns(id) and director.purse < price)
 		(row.button as Button).modulate.a = 0.55 if (row.button as Button).disabled and not current else 1.0
+	var best: bool = director.has_best_pick()
 	var next: int = director.next_pick_price()
-	(_pick_row.price as Label).text = str(next) if next > 0 else "Best"
-	(_pick_row.button as Button).disabled = next <= 0 or director.purse < next
-	(_pick_row.detail as Label).text = "Level %d now. The next one digs faster, deeper and carries more." % director.pick_level \
-		if next > 0 else "Level %d. Digs every layer." % director.pick_level
+	(_pick_row.price as Label).text = "Best" if best else (str(next) if next > 0 else "Free")
+	(_pick_row.button as Button).disabled = best or director.purse < next
+	if best:
+		(_pick_row.detail as Label).text = "Level %d. Digs every layer." % director.pick_level
+	elif director.commander_pays_pick():
+		(_pick_row.detail as Label).text = "Level %d now. Your layers are dug out, so the commander pays the rest." % director.pick_level
+	else:
+		(_pick_row.detail as Label).text = "Level %d now. The next one digs faster, deeper and carries more." % director.pick_level
 	for kind: String in _gear_rows:
 		_refresh_gear_row(kind)
 

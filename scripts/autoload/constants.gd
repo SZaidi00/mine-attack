@@ -1455,10 +1455,10 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 # every other mode stays on level 0.
 const FP_WAR_PHASES: Array[Dictionary] = [
 	{ "name": "Mustering", "at": 0.0, "blurb": "Both sides are digging in." },
-	{ "name": "Skirmish", "at": 150.0, "blurb": "First blades are crossing the snow." },
-	{ "name": "Open War", "at": 330.0, "blurb": "No more waiting. Every wave marches." },
-	{ "name": "Total War", "at": 540.0, "blurb": "No repairs, no retreat. Break their keep." },
-	{ "name": "Last Stand", "at": 780.0, "blurb": "The mountain is tearing both keeps down." },
+	{ "name": "Skirmish", "at": 240.0, "blurb": "First blades are crossing the snow." },
+	{ "name": "Open War", "at": 600.0, "blurb": "No more waiting. Every wave marches." },
+	{ "name": "Total War", "at": 960.0, "blurb": "No repairs, no retreat. Break their keep." },
+	{ "name": "Last Stand", "at": 1260.0, "blurb": "The mountain is tearing both keeps down." },
 ]
 # From this level waves ignore the combat-predictor veto, never retreat, and
 # the "defend" posture stops recalling the army.
@@ -1470,8 +1470,12 @@ const FP_WAR_WAVE_MULT: Array[float] = [1.0, 0.8, 0.75, 0.75, 0.6]
 const FP_WAR_INCOME_MULT: Array[float] = [1.0, 1.1, 1.35, 1.7, 2.0]
 # Damage keeps take, by level. Below 1 the wards hold: nobody wins the match
 # before open war, however lopsided the opening was. (Level 0 also applies to
-# other modes, where first_person_mode is off: see GameManager.siege_multiplier.)
-const FP_WAR_SIEGE_MULT: Array[float] = [0.2, 0.4, 0.8, 1.2, 2.0]
+# other modes, where first_person_mode is off: see GameManager.get_siege_multiplier.)
+const FP_WAR_SIEGE_MULT: Array[float] = [0.1, 0.2, 0.4, 0.9, 2.0]
+# Share of its health a keep cannot be beaten below, by level. An army that
+# breaks the other one early camps at the keep and would grind it down through
+# any multiplier: this is what gives the losing side time to come back.
+const FP_WAR_KEEP_FLOOR: Array[float] = [0.7, 0.4, 0.0, 0.0, 0.0]
 # Coins per second paid into BOTH commanders' treasuries, by level. Mining
 # alone fields armies of 3-5; this is what makes it look like a war.
 const FP_WAR_CHEST_PER_SEC: Array[float] = [4.0, 6.0, 9.0, 12.0, 15.0]
@@ -1538,7 +1542,11 @@ const FP_STRUCTURE_DAMAGE_MULT: float = 0.6
 # player may dig, like miner levels do for the armies.
 const FP_PICK_DAMAGE: Array[int] = [0, 7, 13, 22]
 const FP_PICK_CARRY: Array[int] = [0, 30, 60, 100]
-const FP_PICK_PRICE: Array[int] = [0, 0, 150, 350]
+const FP_PICK_PRICE: Array[int] = [0, 0, 90, 250]
+# Gold in the layers a level 1 pick digs never grows back, and the armies'
+# miners dig there too. Once the player's likely share of what is left cannot
+# pay for the level 2 pick, the commander pays the rest (next_pick_price).
+const FP_PICK_DRY_SHARE: float = 0.5
 const FP_MINE_REACH_PX: float = 42.0
 # Weapon and armor the player buys at the armory, per class, levels 1-3.
 # price[level] buys that level. The miner's weapon is the pick above.

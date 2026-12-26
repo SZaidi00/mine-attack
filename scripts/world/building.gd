@@ -558,8 +558,11 @@ func take_damage(amount: int) -> void:
 	# First-person war clock: keeps are warded early and crack faster late
 	# (1.0 in every other mode).
 	amount = maxi(1, roundi(amount * GameManager.get_siege_multiplier()))
-	_hp -= amount
 	_last_damage_time = GameManager.match_time
+	amount = mini(amount, _hp - ceili(max_hp * GameManager.get_keep_floor()))
+	if amount <= 0:
+		return
+	_hp -= amount
 	hp_changed.emit(_hp, max_hp)
 	queue_redraw()
 	_spawn_damage_popup(amount)

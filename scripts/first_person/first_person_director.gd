@@ -52,6 +52,10 @@ var _radio_tick: float = 0.0
 var _seen_waves: Dictionary = {}
 var _keep_alerts: Dictionary = {}
 var _keep_hit_said_at: float = -999.0
+var _pick_offer_said: bool = false
+var _reach_gold: int = 0
+var _reach_level: int = 0
+var _reach_counted_at: float = -999.0
 var _front_frame: int = -1
 var _front_point: Vector2 = Vector2.INF
 
@@ -293,14 +297,42 @@ func choose_class(id: String) -> bool:
 	return true
 
 
+func has_best_pick() -> bool:
+	return pick_level + 1 >= Constants.FP_PICK_PRICE.size()
+
+
+## What the next pick costs the player right now, 0 when there is none left to
+## buy (has_best_pick) or the commander pays for all of it.
 func next_pick_price() -> int:
-	return Constants.FP_PICK_PRICE[pick_level + 1] if pick_level + 1 < Constants.FP_PICK_PRICE.size() else 0
+	if has_best_pick():
+		return 0
+	return purse if commander_pays_pick() else Constants.FP_PICK_PRICE[pick_level + 1]
+
+
+## True when the player could be stuck with this pick for good: the gold it can
+## dig is (nearly) gone, does not grow back, and the purse is short. Whatever
+## the player has is then enough.
+func commander_pays_pick() -> bool:
+	if has_best_pick() or int(Constants.MINER_STATS[pick_level].max_layer) >= Constants.ORE_RESPAWN_MIN_LAYER:
+		return false
+	var missing: int = Constants.FP_PICK_PRICE[pick_level + 1] - purse
+	return missing > 0 and _gold_in_reach() * Constants.FP_PICK_DRY_SHARE < missing
+
+
+## Counting walks the whole mine, so the answer is kept for a few seconds.
+func _gold_in_reach() -> int:
+	var now: float = GameManager.match_time
+	if _reach_level != pick_level or absf(now - _reach_counted_at) >= 3.0:
+		_reach_level = pick_level
+		_reach_counted_at = now
+		_reach_gold = (get_node("/root/Main/World/GridWorld") as GridWorld).gold_left(GameManager.Team.PLAYER, pick_level)
+	return _reach_gold
 
 
 func buy_pick() -> bool:
-	var price := next_pick_price()
-	if price <= 0:
+	if has_best_pick():
 		return false
+	var price := next_pick_price()
 	var problem := armory_problem()
 	if problem == "" and purse < price:
 		problem = "%d more coins needed" % (price - purse)
@@ -427,6 +459,9 @@ func _on_phase_changed(level: int) -> void:
 
 
 func _run_radio() -> void:
+	if not _pick_offer_said and commander_pays_pick():
+		_pick_offer_said = true
+		radio.emit("The upper mine is dug out. Come to the keep, we pay for your better pick", false)
 	_announce_wave(commander, "Our wave is marching. Go with them")
 	for path: String in ["AIController", "ThirdCommander", "FourthCommander"]:
 		var enemy_ai := get_node_or_null("/root/Main/" + path) as AIController
@@ -448,6 +483,11 @@ func _run_radio() -> void:
 				_keep_alerts[key] = true
 				radio.emit("%s keep is down to %d%%" % [_keep_owner(team), roundi(mark * 100.0)],
 					team == GameManager.Team.PLAYER)
+		var ward: float = GameManager.get_keep_floor()
+		if ward > 0.0 and share <= ward + 0.001 and not _keep_alerts.has("%d:ward:%s" % [team, ward]):
+			_keep_alerts["%d:ward:%s" % [team, ward]] = true
+			radio.emit("The wards hold %s keep. It cannot fall before %s" % [
+				_keep_owner(team).to_lower(), WarClock.phase_name(Constants.FP_WAR_COMMIT_LEVEL).to_lower()], false)
 		if team == GameManager.Team.PLAYER and bool(building.call("is_under_attack")) \
 				and GameManager.match_time - _keep_hit_said_at > 45.0:
 			_keep_hit_said_at = GameManager.match_time

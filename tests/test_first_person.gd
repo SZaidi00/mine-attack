@@ -38,6 +38,7 @@ func after_all() -> void:
 	GameManager.set_first_person_mode(false)
 	GameManager.reset()
 	EconomyManager.reset()
+	FactionManager.reset()  # the staged fights at the keep give factions away
 	GameManager.clear_map_seed()
 	WeatherManager.set_weather_events_enabled(true)
 	WeatherManager.set_volcano_events_enabled(true)
@@ -114,6 +115,30 @@ func test_phases_escalate_in_order() -> void:
 		assert_eq(WarClock.level_at(at), i)
 		assert_gt(Constants.FP_WAR_SIEGE_MULT[i], Constants.FP_WAR_SIEGE_MULT[i - 1], "keeps crack faster")
 		assert_gte(Constants.FP_WAR_INCOME_MULT[i], Constants.FP_WAR_INCOME_MULT[i - 1], "income never drops")
+
+
+func test_no_keep_falls_before_open_war() -> void:
+	assert_gte(float(Constants.FP_WAR_PHASES[Constants.FP_WAR_COMMIT_LEVEL].at), 600.0, "ten minutes to get going")
+	var keep := _director.keep(GameManager.Team.ENEMY)
+	var before: int = keep._hp
+	keep._hp = keep.max_hp
+	for level in range(Constants.FP_WAR_COMMIT_LEVEL):
+		GameManager.war_level = level
+		for i in range(5):
+			keep.take_damage(1000000)
+		assert_eq(keep._hp, ceili(keep.max_hp * Constants.FP_WAR_KEEP_FLOOR[level]), "the wards hold at level %d" % level)
+		assert_true(keep.is_under_attack(), "but it is a siege all the same")
+	GameManager.war_level = Constants.FP_WAR_COMMIT_LEVEL
+	keep.take_damage(100)
+	assert_lt(keep._hp, ceili(keep.max_hp * Constants.FP_WAR_KEEP_FLOOR[1]), "open war lifts them")
+	GameManager.war_level = 0
+	keep._hp = before
+
+
+func test_no_wards_outside_the_mode() -> void:
+	GameManager.set_first_person_mode(false)
+	assert_eq(GameManager.get_keep_floor(), 0.0)
+	GameManager.set_first_person_mode(true)
 
 
 func test_last_stand_must_end_the_match() -> void:
@@ -264,6 +289,76 @@ func test_better_pick() -> void:
 	assert_eq(_director.avatar.unit.data.carry_capacity, Constants.FP_PICK_CARRY[2])
 	assert_eq(_director.avatar.unit.data.miner_level, 2, "digs the next layer")
 	assert_false(_director.buy_pick(), "level 3 costs more")
+
+
+## Set the gold left in the layers a level 1 pick digs, in one rock.
+func _leave_gold(amount: int) -> void:
+	var left: int = amount
+	for pos: Vector2i in _grid._cells:
+		var cell: GridWorld.Cell = _grid._cells[pos]
+		if cell.coin_remaining > 0 and cell.miner_level_required <= 1 and GridWorld.layout.mine_owner(pos) == GameManager.Team.PLAYER:
+			cell.coin_remaining = left if GridMining._is_diggable_type(cell.type) else 0
+			if cell.coin_remaining > 0:
+				left = 0
+	_director._reach_counted_at = -999.0
+
+
+func test_a_dug_out_upper_mine_never_strands_the_player() -> void:
+	var saved: Dictionary = {}
+	for pos: Vector2i in _grid._cells:
+		saved[pos] = _grid._cells[pos].coin_remaining
+	var price: int = Constants.FP_PICK_PRICE[2]
+	_director.earn(price - 30)
+	assert_false(_director.commander_pays_pick(), "there is still plenty to dig")
+	assert_eq(_director.next_pick_price(), price)
+	assert_false(_director.buy_pick(), "so the price stands")
+	_leave_gold(70)
+	assert_false(_director.commander_pays_pick(), "half of what is left still covers it")
+	_leave_gold(40)
+	assert_true(_director.commander_pays_pick(), "the armies' miners will take their share of this")
+	assert_eq(_director.next_pick_price(), price - 30, "whatever the player has is enough")
+	assert_true(_director.buy_pick())
+	assert_eq(_director.purse, 0)
+	assert_eq(_director.pick_level, 2)
+	assert_false(_director.commander_pays_pick(), "deeper gold grows back: level 3 has to be earned")
+	assert_eq(_director.next_pick_price(), Constants.FP_PICK_PRICE[3])
+	_director.pick_level = 1
+	_leave_gold(0)
+	assert_eq(_director.next_pick_price(), 0)
+	assert_true(_director.buy_pick(), "even with empty pockets")
+	_director.pick_level = 3
+	assert_true(_director.has_best_pick())
+	assert_false(_director.buy_pick())
+	for pos: Vector2i in saved:
+		_grid._cells[pos].coin_remaining = saved[pos]
+	_director._reach_counted_at = -999.0
+
+
+func test_the_commander_says_when_the_pick_is_on_the_house() -> void:
+	var said: Array[String] = []
+	var listen := func(text: String, _urgent: bool) -> void: said.append(text)
+	_director.radio.connect(listen)
+	_director._pick_offer_said = false
+	_director._reach_level = 1
+	_director._reach_counted_at = GameManager.match_time
+	_director._reach_gold = 0
+	_director._run_radio()
+	_director._run_radio()
+	_director.radio.disconnect(listen)
+	_director._reach_counted_at = -999.0
+	assert_eq(said.filter(func(t: String) -> bool: return t.contains("better pick")).size(), 1, "once")
+
+
+func test_the_mode_starts_at_normal_speed() -> void:
+	GameManager.set_game_speed(5.0)
+	GameManager.set_first_person_mode(true)
+	assert_eq(GameManager.game_speed, 1.0, "the speed buttons are hidden here")
+	assert_eq(Engine.time_scale, 1.0)
+	GameManager.set_game_speed(2.0)
+	GameManager.set_first_person_mode(false)
+	assert_eq(GameManager.game_speed, 2.0, "other modes keep the chosen speed")
+	GameManager.set_game_speed(1.0)
+	GameManager.set_first_person_mode(true)
 
 
 func test_better_sword_hits_harder() -> void:

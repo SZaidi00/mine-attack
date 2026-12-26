@@ -135,6 +135,17 @@ func count_accessible_unmined_tiles(side: int, miner_level: int) -> int:
 	return count
 
 
+## Coins still in the rock of `side`'s mine that a pick of this level can dig.
+func gold_left(side: int, miner_level: int) -> int:
+	var total: int = 0
+	for pos: Vector2i in grid._cells:
+		var cell: GridWorld.Cell = grid._cells[pos]
+		if cell.coin_remaining > 0 and cell.miner_level_required <= miner_level \
+				and _is_diggable_type(cell.type) and GridWorld.layout.mine_owner(pos) == side:
+			total += cell.coin_remaining
+	return total
+
+
 ## Diggable underground tile types (Revamp Phase 4 adds magma rock / fresh ore).
 static func _is_diggable_type(t: GridWorld.CellType) -> bool:
 	return t == GridWorld.CellType.DIRT or t == GridWorld.CellType.ORE \

@@ -94,11 +94,12 @@ This produces `build/MineAttack.html`, `build/MineAttack.app`, `build/MineAttack
 Pick **First Person** in the main menu (keyboard and mouse). Two AI commanders fight the war; you are one body in it.
 
 - You start as a **miner**. Climb down the shaft, dig gold, carry it to your keep. Or walk up to a tree near a friendly lumber camp and chop: wood pays less, but your commander gets it for building. It goes in your own purse, and your commander gets a bonus on top.
-- At your keep, press **E** for the armory and buy a class: Soldier 120, Archer 240, Wizard 420, Dragon 800. Better picks cost 150 and 350.
+- At your keep, press **E** for the armory and buy a class: Soldier 120, Archer 240, Wizard 420, Dragon 800. Better picks cost 90 and 250. If the gold your first pick can dig is running out, your commander pays what you are missing for the second one.
 - A class stays yours until you die in it. Switching between miner and classes you own is free at the keep.
 - Die in a bought class and you lose it. Die as a miner and you wait: 12 seconds, and longer each time in a row.
 - Attack enemies whenever you like. Kills, structures and keep damage pay a little coin.
-- The war has five phases. Armies march more often, keeps crack faster, and in the **Last Stand** both keeps crumble, so every match ends.
+- The war has five phases. Armies march more often, keeps crack faster, and in the **Last Stand** both keeps crumble, so every match ends. No keep can fall in the first ten minutes, before **Open War**.
+- First person always runs at normal speed.
 
 | Key | Action |
 | --- | --- |

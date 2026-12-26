@@ -433,8 +433,13 @@ func set_endless_mode(on: bool) -> void:
 
 
 ## Picks first-person mode (true) for the next Play.
+## First person hides the speed buttons, so a speed chosen in an earlier match
+## would stay on with nothing to show it or turn it off: a 5x match is over in
+## two or three minutes. The mode always starts at normal speed.
 func set_first_person_mode(on: bool) -> void:
 	first_person_mode = on
+	if on:
+		set_game_speed(1.0)
 	DebugLog.log_command("GameManager", "set_first_person_mode", str(on))
 
 
@@ -532,6 +537,12 @@ func get_ai_coin_multiplier(team: Team = Team.ENEMY) -> float:
 ## Damage multiplier on the two keeps (first-person war clock; 1.0 elsewhere).
 func get_siege_multiplier() -> float:
 	return float(Constants.FP_WAR_SIEGE_MULT[war_level]) if first_person_mode else 1.0
+
+
+## Share of its health the wards keep a keep at (first-person war clock; 0
+## elsewhere).
+func get_keep_floor() -> float:
+	return float(Constants.FP_WAR_KEEP_FLOOR[war_level]) if first_person_mode else 0.0
 
 
 ## AI training duration multiplier (lower = faster training).
