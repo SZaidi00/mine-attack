@@ -20,6 +20,10 @@ if [ -z "$GODOT" ]; then
 	fi
 fi
 
+# Exports read the same class cache as the tests; refresh it first so this also
+# works on its own or with SKIP_CHECKS=1.
+GODOT="$GODOT" ./tools/import_project.sh
+
 # Remove previous artifacts so every run produces a completely fresh set
 # (stale bundle contents or archive entries can survive a plain overwrite).
 rm -rf build/MineAttack.app build/MineAttack.exe build/MineAttack.pck \

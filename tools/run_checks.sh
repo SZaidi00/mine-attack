@@ -31,6 +31,11 @@ if [ -z "$GODOT" ]; then
 	exit 0
 fi
 
+if ! GODOT="$GODOT" ./tools/import_project.sh; then
+	echo "error: project import FAILED — fix the script errors above before pushing." >&2
+	exit 1
+fi
+
 echo "==> [2/2] GUT test suite ($GODOT)"
 if ! "$GODOT" --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit; then
 	echo "error: GUT test suite FAILED — fix the failing tests before pushing." >&2

@@ -616,6 +616,29 @@ Open with `R`. The tree has multiple discipline roots; tier-2 branches can both 
 - **Cave-ins** drop 3×3 rock blocks that deal damage and push units, after a short tremor.
 - **Treasure caves** — 3–4 sealed, mirrored caverns per side hold caches (shallow) or gem veins (deep); breaking in reveals the treasure to the digger's team. In 3D, opened caves glow (CaveAmbience3D) and are dressed with gem clusters, glowing fungus and dripstones (CaveDetail3D).
 
+## Script errors: required checks
+
+These rules are mandatory for every change, by people and by agents.
+
+1. **Zero script errors.** A change is not done while Godot prints any
+   `SCRIPT ERROR`, `Parse Error` or `Compile Error`. GUT can exit 0 even when
+   scripts fail to load, so read the output; a green exit code is not enough.
+2. **Refresh the class cache first.** Run `tools/import_project.sh` after every
+   pull, merge or branch switch, and after adding, renaming or deleting a
+   `class_name` script, before any direct `godot --headless` command. Godot
+   registers new global classes only during an editor/import pass. Without it,
+   one missing class gives `Identifier "X" not declared`, then a flood of
+   `... in base 'Nil'` errors from every autoload that did not compile.
+   `run_checks.sh`, `run_smoke.sh` and `export_all.sh` do this themselves.
+3. **Fix the first error first.** Later errors are usually fallout. Never hide
+   one with a null check, by deleting or skipping a test, or by untyping code.
+4. **Run `tools/run_checks.sh` before handing over or merging to `main`.** It
+   must end with `All checks passed.` With no Godot binary it skips the tests
+   and still exits 0: that does not count as a pass. Say what was not run.
+5. **Never push `main` with `SKIP_CHECKS=1` to get past an error.** The push
+   publishes a release, so players would get the broken build.
+6. **Commit the `.gd.uid` file** next to every new script.
+
 ## Development conventions
 
 - **Language:** English for code, comments, docs.
@@ -719,7 +742,7 @@ for quick iteration; the full suite below stays the pre-push gate.
 tools/run_checks.sh
 ```
 
-Runs the health checks in order: the budget gate above, then the headless GUT
+Runs the health checks in order: the budget gate above, the class-cache refresh, then the headless GUT
 suite (`godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests
 -gexit`) using the same Godot lookup as `tools/export_all.sh` (`godot` on
 PATH, then `~/Downloads/Godot.app`, then `/Applications/Godot.app`, then the

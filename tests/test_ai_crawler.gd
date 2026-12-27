@@ -31,6 +31,8 @@ func before_all() -> void:
 
 func after_all() -> void:
 	_main.free()
+	# One test plays Brute: never leak a faction into the next script.
+	FactionManager.set_player_faction("")
 
 
 func before_each() -> void:
