@@ -19,6 +19,8 @@ if ! command -v "$GODOT" >/dev/null 2>&1; then
 	exit 2
 fi
 
+GODOT="$GODOT" ./tools/import_project.sh || exit 1
+
 # -gtest takes a comma list; -gdir is omitted on purpose (it would union with
 # -gtest and run everything — see AGENTS.md "GUT filtering").
 list=""
